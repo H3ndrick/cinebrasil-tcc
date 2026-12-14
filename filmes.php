@@ -1,111 +1,40 @@
 <?php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
 include "includes/functions.php";
+
+// busca antiga (?query=) agora vive na busca geral
+if (isset($_GET["query"])) {
+    header("Location: busca.php?tipo=filmes&q=" . urlencode($_GET["query"]));
+    exit();
+}
+
 include "includes/head.php";
 include "includes/header.php";
 
+$fileiras = ($idLogadoHeader ? [['para=voce', 'Para você', 'voce']] : []);
+$fileiras[] = ['', 'Em alta', 'alta'];
+
+if (chatSql($conn, "SELECT 1 FROM filmes WHERE adicionado_por IS NOT NULL LIMIT 1")) $fileiras[] = ['equipe=1', 'Adicionados pela equipe', 'equipe'];
+foreach (GENEROS as $id => $nome) $fileiras[] = ["genero=$id", $nome, "genero-$id"];
 ?>
 
-<main class="d-flex align-items-center justify-content-center">
-    <div class="container-fluid pt-4 mt-4 container-grid-posters">
-        <div id="filmes-lista" class="d-flex align-items-center justify-content-center gap-3 flex-wrap mt-3 pt-3">
-            
-        </div>
-        
-        <div class="pagination-controls mt-4 d-flex align-items-center justify-content-center gap-3 <?= isset($_GET["query"]) ? 'hidden' : '' ?>">
-            <button id="prevPage" class="btn btn-secondary btn-paginacao-filmes" disabled>Anterior</button>
-            <span id="paginaAtual">1</span>
-            <button id="nextPage" class="btn btn-secondary btn-paginacao-filmes">Próximo</button>
-        </div>
-    </div>
+<main class="container page filmes-pagina">
+    <h1 class="page-eyebrow"><i class="bi bi-camera-reels"></i> Filmes</h1>
+
+    <?php foreach ($fileiras as [$fonte, $titulo, $ancora]): ?>
+        <section class="fileira" id="<?= $ancora ?>" data-fonte="<?= $fonte ?>">
+            <h2 class="fileira-titulo"><?= e($titulo) ?></h2>
+            <div class="carrossel">
+                <button type="button" class="carrossel-seta anterior" aria-label="Voltar"><i class="bi bi-chevron-left"></i></button>
+                <div class="carrossel-trilho"></div>
+                <button type="button" class="carrossel-seta proxima" aria-label="Avançar"><i class="bi bi-chevron-right"></i></button>
+            </div>
+        </section>
+    <?php endforeach; ?>
 </main>
 
-<?php
-    include ('includes/footer.php'); 
-?>
-
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<?php include "includes/footer.php"; ?>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
 <script src="assets/js/filme/createFilme.js"></script>
-<script>
-    function getQueryParam(param) {
-        const urlParams = new URLSearchParams(window.location.search);
-        return urlParams.get(param);
-    }
-
-    let paginaAtual = 1;
-
-    async function carregarFilmes(pagina, query = '') {
-        let url;
-        if (query) {
-            url = `filmes_search.php?query=${encodeURIComponent(query)}&page=${pagina}`;
-        } else {
-            url = `filmes_pagination.php?page=${pagina}`;
-        }
-
-        const resposta = await fetch(url);
-        const dados = await resposta.json();
-
-        const container = document.getElementById('filmes-lista');
-        container.innerHTML = '';
-        if(dados.total_results > 0){
-            dados.results.forEach(filme => {
-                const div = document.createElement('div');
-                div.classList.add('poster-container');
-                div.innerHTML = `
-                    <img src="https://image.tmdb.org/t/p/w200${filme.poster_path}" alt="${filme.title}" id="capaFilme-${filme.id}" />
-                    <div class="overlay" data-id="${filme.id}">
-                        <h3 id="tituloFilme-${filme.id}" data-id="${filme.id}">${filme.title}</h3>
-                    </div>
-                    <p class="hidden" id="sinopseFilme-${filme.id}">${filme.overview}</p>
-                    <p class="hidden" id="dataLancamentoFilme-${filme.id}">${filme.release_date}</p>
-                    <img class="hidden" src="https://image.tmdb.org/t/p/w200${filme.backdrop_path}" alt="${filme.title}" id="bannerFilme-${filme.id}" />
-                `;
-                container.appendChild(div);
-            });
-
-            document.getElementById('paginaAtual').textContent = `${dados.page} / ${dados.total_pages}`;
-            document.getElementById('prevPage').disabled = dados.page === 1;
-            document.getElementById('nextPage').disabled = dados.page === dados.total_pages;
-            paginaAtual = dados.page;
-        } else{
-            container.innerHTML = `<h3>Nenhum filme com nome ${query} encontrado.</h3>`;
-        }
-
-        document.querySelectorAll('.poster-container .overlay').forEach(img => {
-            img.addEventListener('click', (e) => {
-                const idFilme = e.target.getAttribute('data-id');
-                const titulo = document.getElementById(`tituloFilme-${idFilme}`).textContent;
-                const sinopse = document.getElementById(`sinopseFilme-${idFilme}`).textContent;
-                const dataLancamento = document.getElementById(`dataLancamentoFilme-${idFilme}`).textContent;
-                const capa = document.getElementById(`capaFilme-${idFilme}`).src;
-                const banner = document.getElementById(`bannerFilme-${idFilme}`).src;
-
-                cadastrarFilme(idFilme, titulo, dataLancamento, sinopse, capa, banner);
-            });
-        });
-    }
-
-    document.getElementById('prevPage').addEventListener('click', () => {
-        const query = getQueryParam('query') || '';
-        if (paginaAtual > 1) carregarFilmes(paginaAtual - 1, query);
-        document.documentElement.scrollTop = 0;
-        document.body.scrollTop = 0;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    });
-
-    document.getElementById('nextPage').addEventListener('click', () => {
-        const query = getQueryParam('query') || '';
-        carregarFilmes(paginaAtual + 1, query);
-        document.documentElement.scrollTop = 0;
-        document.body.scrollTop = 0;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    });
-
-    const termoBusca = getQueryParam('query') || '';
-    carregarFilmes(1, termoBusca);
-</script>
+<script src="assets/js/filme/fileiras.js?v=<?= filemtime('assets/js/filme/fileiras.js') ?>"></script>
+</body>
+</html>

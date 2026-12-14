@@ -13,7 +13,10 @@ function deletePost(idPost){
         return response.json(); 
     })
     .then(data => {
-        window.location.href = `comunidade.php?id=${data.idComunidade}`;    
+        if (!data.success) return;
+        // comentário excluído: continua no post; post excluído: volta para a comunidade
+        if (data.idPostPai) window.location.reload();
+        else window.location.href = `comunidade.php?id=${data.idComunidade}`;
         return;
     }).catch(error => {
         return;

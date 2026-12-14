@@ -1,0 +1,77 @@
+<?php
+include "includes/functions.php";
+include "includes/head.php";
+include "includes/header.php";
+
+$q = trim($_GET["q"] ?? '');
+$tipos = ['filmes' => ['Filmes', 'camera-reels'], 'usuarios' => ['Usuários', 'person'], 'listas' => ['Listas', 'collection'], 'comunidades' => ['Comunidades', 'people']];
+$tipo = isset($tipos[$_GET["tipo"] ?? '']) ? $_GET["tipo"] : 'filmes';
+
+$resultados = ['filmes' => null];
+if ($q !== '') {
+    $meBloquearam = $idLogadoHeader ? idsQueMeBloquearam($conn, $idLogadoHeader) : [];
+    $semQuemMeBloqueou = fn($lista, $campo) => array_values(array_filter($lista, fn($x) => !in_array((int)$x[$campo], $meBloquearam, true)));
+    $resultados['usuarios'] = $semQuemMeBloqueou(buscarNaTabela($conn, "SELECT * FROM usuarios WHERE username LIKE ? AND banido_em IS NULL ORDER BY username LIMIT 60", $q), 'id');
+    $resultados['listas'] = $semQuemMeBloqueou(buscarNaTabela($conn, "SELECT id, titulo, descricao, idCriadorLista, watchlist_de FROM listas l WHERE titulo LIKE ? AND watchlist_de IS NULL AND (privada = 0 OR idCriadorLista = " . (int)$idLogadoHeader . ") AND " . sqlPerfilVisivel('l.idCriadorLista', $idLogadoHeader) . " LIMIT 60", $q), 'idCriadorLista');
+    $resultados['comunidades'] = buscarNaTabela($conn, "SELECT id, titulo, descricao, criador_id, capa, banner, privada FROM comunidades WHERE titulo LIKE ? LIMIT 60", $q);
+}
+?>
+<main class="container page">
+    <h1 class="page-eyebrow"><i class="bi bi-search"></i> <?= $q !== '' ? '“' . e($q) . '”' : 'Buscar' ?></h1>
+
+    <nav class="busca-abas" aria-label="Tipo de resultado">
+        <?php foreach ($tipos as $chave => [$rotulo, $icone]): ?>
+            <a href="busca.php?tipo=<?= $chave ?>&q=<?= urlencode($q) ?>" class="<?= $tipo === $chave ? 'ativa' : '' ?>"<?= $tipo === $chave ? ' aria-current="page"' : '' ?>>
+                <i class="bi bi-<?= $icone ?>"></i> <?= $rotulo ?>
+                <?php if (isset($resultados[$chave])): ?><span class="post-qnt"><?= count($resultados[$chave]) ?></span><?php endif; ?>
+            </a>
+        <?php endforeach; ?>
+    </nav>
+
+    <?php if ($q === ''): ?>
+        <p class="empty-note">Digite algo na busca.</p>
+    <?php elseif ($tipo === 'filmes'): ?>
+        <div id="buscaFilmes" class="poster-grid poster-mosaico" data-q="<?= e($q) ?>"></div>
+        <p class="empty-note" id="buscaFilmesNota">Buscando…</p>
+    <?php elseif (!$resultados[$tipo]): ?>
+        <p class="empty-note">Nada encontrado.</p>
+    <?php elseif ($tipo === 'usuarios'): ?>
+        <div class="usuarios-grid">
+            <?php foreach ($resultados['usuarios'] as $u) {
+                $acao = $idLogadoHeader && bloqueou($conn, $idLogadoHeader, $u["id"]) ? '<span class="usuario-card-voce"><i class="bi bi-slash-circle"></i> Você bloqueou</span>' : '';
+                echo cardUsuarioHtml($conn, $u, $idLogadoHeader, $acao);
+            } ?>
+        </div>
+    <?php elseif ($tipo === 'listas'): ?>
+        <div class="listas-grid"><?php foreach ($resultados['listas'] as $l) echo cardListaHtml($conn, $l); ?></div>
+    <?php else: ?>
+        <div class="comu-grid"><?php foreach ($resultados['comunidades'] as $c) echo cardComunidadeHtml($conn, $c); ?></div>
+    <?php endif; ?>
+</main>
+
+<?php include "includes/footer.php"; ?>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+<script src="assets/js/filme/createFilme.js"></script>
+<script>
+    (async () => {
+        const grade = document.getElementById('buscaFilmes');
+        if (!grade) return;
+        const nota = document.getElementById('buscaFilmesNota');
+        try {
+            const dados = await (await fetch(`filmes_search.php?query=${encodeURIComponent(grade.dataset.q)}`)).json();
+            const filmes = (dados.results || []).filter(f => f.poster_path || f.poster_url);
+            grade.innerHTML = filmes.map(f => `
+                <button type="button" class="poster-container" data-tmdb="${f.id}" aria-label="${esc(f.title)}">
+                    <img src="${esc(f.poster_url || 'https://image.tmdb.org/t/p/w500' + f.poster_path)}" alt="" loading="lazy">
+                    <span class="overlay"><strong>${esc(f.title)}</strong><small>${esc((f.release_date || '').slice(0, 4))}</small></span>
+                </button>`).join('');
+            nota.textContent = 'Nenhum filme brasileiro encontrado.';
+            nota.hidden = filmes.length > 0;
+        } catch {
+            nota.textContent = 'Não foi possível buscar agora.';
+        }
+        grade.addEventListener('click', e => { const c = e.target.closest('[data-tmdb]'); if (c) cadastrarFilme(c.dataset.tmdb); });
+    })();
+</script>
+</body>
+</html>

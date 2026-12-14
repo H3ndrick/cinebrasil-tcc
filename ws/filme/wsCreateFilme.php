@@ -1,43 +1,32 @@
 <?php 
-    if(session_status()==PHP_SESSION_NONE){
-        session_start();
-    }
-
     include "../../includes/functions.php";
 
     if($_SERVER["REQUEST_METHOD"] == "POST"){
-        if(!(isset($_POST["id"]) || isset($_POST["titulo"]) || isset($_POST["dataLancamento"]) || isset($_POST["sinopse"]))){
-            $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios'];
-        } else{
-            $idFilme = $_POST["id"];
-            $conn = connect();
+        $idFilme = (int)($_POST["id"] ?? 0);
+        $conn = connect();
 
-            if(!filmeJaCadastrado($conn, $idFilme)){
-                $titulo = $_POST["titulo"];
-                $dataLancamento = $_POST["dataLancamento"];
-                $sinopse = $_POST["sinopse"];
-                $capa = $_POST["capa"];
-                $foto = $_POST["banner"];
+        if($idFilme <= 0 || chatSql($conn, "SELECT 1 FROM filmes_removidos WHERE id = ?", "i", $idFilme)){
+            $response = ['sucess' => false, 'mensagem' => 'Este filme não está disponível no CineBrasil.'];
+        } else if(filmeJaCadastrado($conn, $idFilme)){
+            $response = ['sucess' => true, 'mensagem' => 'Filme já foi cadastrado anteriormente no sistema', 'idFilme' => $idFilme];
+        } else {
+            // os dados vêm direto do TMDb, nunca do cliente
+            $filme = tmdbGet("movie/$idFilme");
+            $isBrasileiro = $filme && in_array('BR', array_column($filme["production_countries"] ?? [], 'iso_3166_1'));
 
-                if(empty($titulo) || empty($dataLancamento) || empty($sinopse)){
-                    $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
-                }
+            if(!$isBrasileiro || empty($filme["release_date"])){
+                $response = ['sucess' => false, 'mensagem' => 'Filme não encontrado.'];
+            } else {
+                $capa = $filme["poster_path"] ? "https://image.tmdb.org/t/p/w500" . $filme["poster_path"] : "assets/img/capa-filme.png";
+                $foto = $filme["backdrop_path"] ? "https://image.tmdb.org/t/p/w1280" . $filme["backdrop_path"] : $capa;
 
-                $idFilme= createFilme($conn, $idFilme, $titulo, $dataLancamento, $sinopse, $capa, $foto);
-                
-                disconnect($conn);
-
-                if($idFilme){
-                    $response = ['sucess' => true, 'mensagem' => 'Filme cadastrado com sucesso!', 'idFilme' => $idFilme];
-                } else{
-                    $response = ['sucess' => false, 'mensagem' => 'Algo deu errado, o filme não foi cadastrado com sucesso.'];
-                }
-            } else{
-                $response = ['sucess' => true, 'mensagem' => 'Filme já foi cadastrado anteriormente no sistema', 'idFilme' => $idFilme];
+                $ok = createFilme($conn, $idFilme, $filme["title"], $filme["release_date"], $filme["overview"] ?: 'Sinopse indisponível.', $capa, $foto);
+                $response = $ok
+                    ? ['sucess' => true, 'mensagem' => 'Filme cadastrado com sucesso!', 'idFilme' => $idFilme]
+                    : ['sucess' => false, 'mensagem' => 'Algo deu errado, o filme não foi cadastrado com sucesso.'];
             }
-            
         }
 
-        header('Content-Type: application/json');
-        echo json_encode($response);
+        disconnect($conn);
+        responderJson($response);
     }

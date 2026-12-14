@@ -1,41 +1,27 @@
 <?php 
-    if(session_status()==PHP_SESSION_NONE){
-        session_start();
-    }
-
     include "../../includes/functions.php";
 
     if($_SERVER["REQUEST_METHOD"] == "POST"){
-        if(!(isset($_POST["titulo"]) || isset($_POST["conteudo"]) || isset($_POST["idComunidade"]) || isset($_POST["idElementoPai"]))){
-            $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios'];
-        } else{
-            $titulo = $_POST["titulo"];
-            $conteudo = $_POST["conteudo"];
-            $idComunidade = $_POST["idComunidade"];
-            $idElementoPai = $_POST["idElementoPai"];
+        $conn = connect();
+        $idUser = exigirLogin($conn);
 
-            if(empty($titulo) || empty($conteudo) || empty($idComunidade) || empty($idElementoPai)){
-                $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
-            }
+        $titulo = trim($_POST["titulo"] ?? '');
+        $idComunidade = (int)($_POST["idComunidade"] ?? 0);
+        $conteudo = mencoesSoDeMembros($conn, mencoesPorNome($conn, sanitizeHtml($_POST["conteudo"] ?? '')), $idComunidade);
 
-            #var_dump($conteudo);
-            if($idElementoPai == 0){
-                $idElementoPai = null;
-            }
-            
-            $conn = connect();
-            $idUser = getIdUsuarioByToken($conn, $_COOKIE["token"]);
-            $dataCriacao = date("Y-m-d H:i:s");
-            $idPost = createPost($conn, $idElementoPai, $idComunidade, $idUser["id_usuario"], $titulo, $conteudo, $dataCriacao);
-            disconnect($conn);
+        if($titulo === '' || trim(strip_tags($conteudo)) === '' || !$idComunidade){
+            $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
+        } else if(!isMembro($conn, $idComunidade, $idUser)){
+            $response = ['sucess' => false, 'mensagem' => 'Entre na comunidade para publicar.'];
+        } else {
+            $idPost = createPost($conn, null, $idComunidade, $idUser, mb_substr($titulo, 0, 255), $conteudo, date("Y-m-d H:i:s"));
+            if ($idPost) notificarMencoes($conn, $conteudo, $idUser, "post.php?idPost=$idPost", 'em ' . getComunidadeById($conn, $idComunidade)["titulo"]);
 
-            if($idComunidade){
-                $response = ['sucess' => true, 'mensagem' => 'Publicação criada com sucesso!', 'idComunidade' => $idComunidade, 'conteudo' => $conteudo];
-            } else{
-                $response = ['sucess' => false, 'mensagem' => 'Algo deu errado, a comunidade não foi criada com sucesso.'];
-            }
+            $response = $idPost
+                ? ['sucess' => true, 'mensagem' => 'Publicação criada com sucesso!', 'idComunidade' => $idComunidade]
+                : ['sucess' => false, 'mensagem' => 'Algo deu errado, a publicação não foi criada.'];
         }
 
-        header('Content-Type: application/json');
-        echo json_encode($response);
+        disconnect($conn);
+        responderJson($response);
     }

@@ -1,28 +1,15 @@
-const baseUrl = window.location.origin + '/ws/';
+const baseUrl = 'ws/';
 
-function cadastrarFilme(idFilme, titulo, dataLancamento, sinopse, capa, banner){
-    let formData = new FormData();
+// O servidor busca título, sinopse e imagens no TMDb; basta o id
+function cadastrarFilme(idFilme) {
+    const formData = new FormData();
     formData.append('id', idFilme);
-    formData.append('titulo', titulo);
-    formData.append('dataLancamento', dataLancamento);
-    formData.append('sinopse', sinopse);
-    formData.append('capa', capa);
-    formData.append('banner', banner);
 
-
-    fetch(`${baseUrl}filme/wsCreateFilme.php`, {
-        'method' : 'POST',
-        'body' : formData
-    }).then(response => {
-        if(!response.ok){
-            throw new Error('Não foi possível cadastrar o filme.');
-        }
-        return response.json();
-    })
-    .then(data => {
-        window.location.href = `filme.php?id=${data.idFilme}`;
-        return;
-    }).catch(error => {
-        return;
-    });
+    fetch(`${baseUrl}filme/wsCreateFilme.php`, { method: 'POST', body: formData })
+        .then(response => response.json())
+        .then(data => {
+            if (data.idFilme) window.location.href = `filme.php?id=${data.idFilme}`;
+            else alert(data.mensagem || 'Não foi possível abrir este filme.');
+        })
+        .catch(() => alert('Não foi possível abrir este filme.'));
 }

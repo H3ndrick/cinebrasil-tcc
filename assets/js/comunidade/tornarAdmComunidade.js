@@ -1,6 +1,9 @@
-const baseUrl = window.location.origin + '/ws/';
+const baseUrl = 'ws/';
 
-function tornarAdmComunidade(idComunidade, idUsuario, isDono){
+async function tornarAdmComunidade(idComunidade, idUsuario, isDono){
+    const ok = await confirmar({ titulo: `Tornar ${document.querySelector(`#tr-usuario-${idUsuario} .membro-nome`)?.textContent ?? 'este membro'} Adm?`, texto: 'Adms removem membros e moderam publicações e comentários.', botao: 'Tornar Adm', icone: 'bi-shield-check' });
+    if (!ok) return;
+
     let formData = new FormData();
     formData.append('idComunidade', idComunidade);
     formData.append('idUsuario', idUsuario);
@@ -19,9 +22,11 @@ function tornarAdmComunidade(idComunidade, idUsuario, isDono){
 
         if(data.sucess){
             document.getElementById(`role-usuario-${idUsuario}`).innerHTML = `
-                <span class="badge rounded-pill tag-adm">ADM</span>
+                <span class="badge rounded-pill tag-adm">Adm</span>
             `;
-            document.getElementById(`gerenciar-usuario-${idUsuario}`).innerHTML = `<a href="#" class="" onclick="removerAdmComunidade(${idComunidade}, ${idUsuario}, ${isDono})">Remover ADM</a>`;
+            document.getElementById(`gerenciar-usuario-${idUsuario}`).innerHTML =
+                (isDono ? `<a href="#" onclick="tornarDono(${idComunidade}, ${idUsuario})">Tornar dono</a>` : '')
+                + `<a href="#" onclick="removerAdmComunidade(${idComunidade}, ${idUsuario}, ${isDono})">Remover Adm</a>`;
         }
     }).catch(error => {
         return;

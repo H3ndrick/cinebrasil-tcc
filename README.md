@@ -1,154 +1,138 @@
+# Cine Brasil
 
-🎬 Cine Brasil
+Cine Brasil é uma rede social voltada para o cinema brasileiro. O site reúne um catálogo de filmes nacionais em que os usuários podem avaliar o que assistiram, montar listas, participar de comunidades e conversar entre si.
 
-> Plataforma de análises de filmes nacionais, oferecendo conteúdos para ampliar o acesso ao cinema e à cultura brasileira.
+O projeto foi desenvolvido como Trabalho de Conclusão de Curso. A ideia surgiu da percepção de que os filmes brasileiros têm pouco espaço nas plataformas de cinema mais conhecidas, e de que falta um lugar onde as pessoas possam descobrir essas obras e discutir sobre elas.
 
+Site em produção: https://cinebrasil.gt.tc/
 
+## Imagens
 
-🌐 Acesse o site:
-https://cinebrasil.gt.tc/
+Página inicial:
 
+<img width="1600" height="771" alt="Página inicial" src="https://github.com/user-attachments/assets/23b8198c-c592-49a0-b4de-af7a7d688c70" />
 
----
+Catálogo de filmes:
 
-📖 Sobre o Projeto
+<img width="1600" height="770" alt="Catálogo de filmes" src="https://github.com/user-attachments/assets/31ff6f55-ffdc-4176-b3ca-70eec45be92a" />
 
-O Cine Brasil é uma plataforma web que disponibiliza um catálogo com informações sobre filmes brasileiros, tornando o conteúdo audiovisual mais acessível para pessoas.
+## Funcionalidades
 
-O objetivo do projeto é promover o conhecimento de obras cinematográficas criadas por brasileiros, permitindo que mais pessoas possam conhecer e discutir sobre o cinema nacional de forma dinâmica.
+### Catálogo de filmes
 
+Os filmes aparecem organizados em fileiras por gênero. As informações de cada filme (sinopse, elenco, direção, gêneros e onde assistir) vêm da API do TMDb.
 
----
+Existe também uma fileira chamada "Para você", que recomenda filmes com base nas notas que o usuário já deu. Se ele dá nota alta a um filme, os gêneros desse filme passam a pesar mais nas recomendações; se dá nota baixa, passam a pesar menos. Os gêneros favoritos escolhidos no cadastro também entram nesse cálculo.
 
-✨ Funcionalidades:
+Quando um filme brasileiro não está no catálogo, o usuário pode sugerir que ele seja adicionado. Também é possível reportar um filme com informações erradas.
 
-🎥 Catálogo de filmes
+### Avaliações
 
-🔎 Navegação
+Na página de cada filme o usuário dá uma nota de meia a cinco estrelas e pode escrever um comentário. As avaliações dos outros usuários ficam visíveis na mesma página e podem receber votos.
 
-📱 Interface responsiva
+### Listas e watchlist
 
-👥 Interação entre usuários
+O usuário pode criar listas de filmes, públicas ou privadas, e salvar listas feitas por outras pessoas. Todo usuário recebe automaticamente uma watchlist, que serve para guardar os filmes que ele quer assistir. Quando ele avalia um filme que estava na watchlist, o filme sai de lá sozinho.
 
+### Feed
 
----
+Depois do login, a página inicial vira um feed com as publicações de quem o usuário segue, das comunidades de que ele participa e as avaliações recentes dessas pessoas.
 
-🛠️ Tecnologias Utilizadas
+As publicações aceitam texto, imagem ou vídeo, e é possível mencionar pessoas, filmes, comunidades e listas usando @. Cada publicação pode receber votos e comentários.
 
-O projeto foi desenvolvido utilizando tecnologias web tradicionais:
+Ao lado do feed aparecem os filmes em alta na semana, sugestões de pessoas para seguir, um filme sorteado da watchlist, um resumo das avaliações do próprio usuário e os filmes que fazem aniversário de lançamento naquela semana.
 
-🖥️ Backend:
+### Comunidades
 
-PHP
+Comunidades são grupos de discussão sobre um tema. Podem ser públicas ou privadas; nas privadas, só entra quem tiver o pedido aceito ou receber um convite. O dono da comunidade pode nomear administradores, aprovar pedidos, convidar pessoas e moderar o conteúdo.
 
+Publicações e comentários com palavras proibidas ficam retidos até que um moderador decida se liberam ou excluem.
 
-🌐 Frontend:
+### Perfil
 
-HTML5
+Cada usuário tem um perfil com foto, banner, bio e gêneros favoritos, e com abas que mostram suas atividades, avaliações, comunidades e listas. Dá para seguir outras pessoas e ver quem segue quem.
 
-CSS3
+A conta pode ser privada. Nesse caso, seguir vira um pedido que o dono aceita ou recusa, e quem não segue vê apenas as informações básicas do perfil.
 
-JavaScript
+### Mensagens e notificações
 
-Bootstrap
+Os usuários podem conversar em particular ou em grupos. A primeira mensagem de alguém chega como uma solicitação, que pode ser aceita ou recusada.
 
+As notificações avisam sobre novos seguidores, pedidos para seguir, menções, movimentações nas comunidades que o usuário modera e sugestões de filmes que foram atendidas.
 
-🛢 Banco de Dados
+### Busca
 
-MySQL
+Uma única barra de busca, no topo do site, procura filmes, usuários, listas e comunidades.
 
+### Bloqueio e denúncia
 
+Um usuário pode bloquear outro, o que impede que um siga, veja o conteúdo ou mande mensagens para o outro. Perfis, publicações, comentários e avaliações podem ser denunciados.
 
----
+### Administração
 
-🏗️ Estrutura do Projeto (exemplo)
-```
-cinebrasil/
-│
-├── assets/                # Arquivos estáticos do site
-│   ├── css/               # Arquivos de estilos (CSS)
-│   ├── img/               # Imagens e ícones do site
-│   └── js/                # Scripts JavaScript
-│
-├── inclusas/              # Arquivos PHP reutilizáveis (header, footer, conexões, etc.)
-├── proc/                  # Scripts de processamento (requisições, formulários, lógica do sistema) / está em processo de substituição pelos webservices
-├── scripts/               # Scripts SQL
-├── uploads/               # Arquivos enviados pelos usuários ou pelo sistema
-├── ws/                    # Endpoints / serviços web
-│
-├── *.php                  # Páginas principais do site
-│
-└── README.md
-```
+Os administradores têm uma área própria para:
 
----
+- gerenciar usuários, podendo torná-los administradores, suspendê-los por três dias ou bani-los;
+- analisar denúncias e decidir o que fazer com cada uma;
+- liberar ou excluir conteúdo retido;
+- responder às sugestões de filmes e manter o catálogo, adicionando, editando ou excluindo filmes.
 
-🚀 Como Executar o Projeto
+### Conta e segurança
 
-1️⃣ Clonar o repositório
+O cadastro exige a confirmação do e-mail. A senha pode ser recuperada por um link enviado por e-mail, e a verificação em duas etapas é opcional, com um código também enviado por e-mail.
 
-git clone https://github.com/H3ndrick/cinebrasil-tcc.git
+As senhas são guardadas com hash, as consultas ao banco usam prepared statements e os arquivos enviados são verificados antes de serem aceitos. Login, cadastro e envio de mensagens têm limite de tentativas.
 
-2️⃣ Configurar o servidor
+### Privacidade
 
-Você pode usar:
+O site tem Termos de Uso e Política de Privacidade de acordo com a LGPD, e o aceite é obrigatório no cadastro. Na página de edição de perfil, o usuário pode baixar todos os seus dados ou excluir a conta.
 
-XAMPP (utilizado no desenvolvimento)
+### Aplicativo
 
-WAMP
+O site pode ser instalado como aplicativo (PWA) no Android, no iPhone e no computador, pela página `app.php`. A interface também foi adaptada para celular, com uma barra de navegação na parte de baixo da tela.
 
+## Tecnologias
 
-Coloque o projeto na pasta:
+- PHP 8, sem frameworks
+- MySQL / MariaDB
+- HTML, CSS e JavaScript
+- Bootstrap 5 e Bootstrap Icons
+- Quill, para o editor de texto das comunidades
+- API do TMDb, para os dados dos filmes
+- Brevo (SMTP), para o envio de e-mails
 
-htdocs/
-
-3️⃣ Configurar o banco de dados
-
-1. Crie um banco de dados no MySQL
-
-
-2. Importe o arquivo .sql do projeto: cinebrasil-tcc/scripts/banco.sql
-
-
-3. Configure a conexão no arquivo de configuração PHP:  cinebrasil-tcc/includes/functions.php
-
-
-
-Exemplo:
+## Estrutura do projeto
 
 ```
-function connect(){
-        $server = "localhost";
-        $user = "root";
-        $password = "";
-        $database = "cinema";
-        $port = 3306;
-
-        $conn = mysqli_connect($server, $user, $password, $database, $port);
-
-        if(!$conn){
-            die("Erro ao conectar no banco de dados ". mysqli_connect_error());
-        }
-
-        mysqli_set_charset($conn,"utf8mb4");
-
-        return $conn;
-}
+cinebrasil-tcc/
+├── *.php        páginas do site
+├── ws/          endpoints em JSON usados pelo JavaScript, separados por área
+├── includes/    funções compartilhadas, cabeçalho e rodapé
+├── config/      conexão com o banco, e-mail e chaves de API
+├── assets/      CSS, JavaScript e imagens
+├── scripts/     script SQL do banco e dados de exemplo
+├── uploads/     arquivos enviados pelos usuários
+└── storage/     cache do TMDb, logs e e-mails de teste
 ```
 
-4️⃣ Rodar o projeto
+## Como rodar o projeto
 
-Abra no navegador:
+1. Clone o repositório:
 
-http://localhost/cinebrasil-tcc
+   ```
+   git clone https://github.com/H3ndrick/cinebrasil-tcc.git
+   ```
 
----
+2. Coloque a pasta dentro de `htdocs` do XAMPP (ou da pasta equivalente no WAMP) e inicie o Apache e o MySQL.
 
-📸 Imagens do sistema web rodando:
+3. Importe o arquivo `scripts/banco.sql` no MySQL. Ele apaga e recria o banco `cinema` do zero. Se o seu banco foi criado antes da versão com confirmação de e-mail, rode também os arquivos da pasta `scripts/migrations`.
 
-início:
-<img width="1600" height="771" alt="Image" src="https://github.com/user-attachments/assets/23b8198c-c592-49a0-b4de-af7a7d688c70" />
+4. Copie `config/env.example.php` para `config/env.php` e preencha:
+   - `DB_*`: dados de conexão com o banco (no XAMPP, usuário `root` sem senha);
+   - `APP_URL`: endereço do site, usado nos links dos e-mails, por exemplo `http://localhost/cinebrasil-tcc`;
+   - `SMTP_*`: credenciais do Brevo para o envio de e-mails;
+   - `TMDB_API_KEY`: chave da API do TMDb.
 
-catálogo de filmes:
+   O arquivo `config/env.php` não vai para o Git. Sem SMTP configurado, os e-mails são gravados em `storage/mail.log`, o que basta para testar localmente.
 
-<img width="1600" height="770" alt="Image" src="https://github.com/user-attachments/assets/31ff6f55-ffdc-4176-b3ca-70eec45be92a" />
+5. Abra no navegador: http://localhost/cinebrasil-tcc

@@ -1,18 +1,154 @@
-<header>
-    <?php
-        $conn = connect();
-        if (isset($_COOKIE["token"])) {
-            $token = $_COOKIE["token"];
+<?php
+    // páginas usam o $conn aberto aqui
+    $conn = connect();
+    $idLogadoHeader = idUsuarioLogado($conn);
+    $isAdmHeader = isAdm($conn, $idLogadoHeader);
+    $pendenciasAdm = $isAdmHeader ? contagensAdmin($conn) : null;
+    $pendenciasChat = $idLogadoHeader ? chatPendencias($conn, $idLogadoHeader) : 0;
+    $naoLidas = $idLogadoHeader ? notificacoesNaoLidas($conn, $idLogadoHeader) : 0;
+    // celular: o menu hambúrguer ganha um ponto quando há algo novo lá dentro
+    $temNovidade = $naoLidas || $pendenciasChat || ($pendenciasAdm && array_sum($pendenciasAdm));
+    $paginaAtual = basename($_SERVER['SCRIPT_NAME']);
+    $links = [
+        'index.php' => ['Início', 'house'],
+        'filmes.php' => ['Filmes', 'camera-reels'],
+        'comunidades.php' => ['Comunidades', 'people'],
+        'listas.php' => ['Listas', 'collection'],
+    ];
+    // páginas internas acendem a seção do menu a que pertencem
+    $secoes = ['filme.php' => 'filmes.php', 'lista.php' => 'listas.php', 'criarLista.php' => 'listas.php', 'editarLista.php' => 'listas.php',
+        'comunidade.php' => 'comunidades.php', 'post.php' => 'comunidades.php', 'publicarComunidade.php' => 'comunidades.php',
+        'cadastroComunidades.php' => 'comunidades.php', 'comunidadeEdit.php' => 'comunidades.php', 'gerenciarComunidade.php' => 'comunidades.php',
+        'editarPerfil.php' => 'perfil.php'];
+    $secaoAtual = $secoes[$paginaAtual] ?? $paginaAtual;
+    // a nav é a mesma em todo o site; nas páginas com imagem no topo ela fica por cima da imagem
+    $headerSobreposto = in_array($paginaAtual, ['index.php', 'filme.php', 'perfil.php', 'comunidade.php', 'lista.php']);
+?>
+<header class="site-header<?= $headerSobreposto ? ' site-header--sobre' : '' ?>" id="siteHeader">
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container">
+            <a class="navbar-brand" href="index.php">
+                <img src="assets/img/logo-icone.png" alt="CineBrasil" width="40" height="37">
+            </a>
 
-            $idUser = getIdUsuarioByToken($conn, $token);
-            $user = getUsuarioById($conn, $idUser["id_usuario"]);
-            if ($user["role"] == 'user') {
-                include "includes/nav-auth.php";
-            } else {
-                include "includes/nav-adm.php";
-            }
-        } else {
-            include "includes/nav.php";
-        }
-    ?>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarResponsive" aria-controls="navbarResponsive" aria-expanded="false" aria-label="Abrir menu">
+                <i class="bi bi-list"></i><?php if ($temNovidade): ?><span class="toggler-ponto" aria-label="Há novidades"></span><?php endif; ?>
+            </button>
+
+            <div class="collapse navbar-collapse" id="navbarResponsive">
+                <ul class="navbar-nav me-lg-auto nav-principal">
+                    <?php foreach ($links as $href => [$rotulo]): ?>
+                        <li class="nav-item">
+                            <a class="nav-link<?= $secaoAtual === $href ? ' active' : '' ?>" href="<?= $href ?>"<?= $secaoAtual === $href ? ' aria-current="page"' : '' ?>><?= $rotulo ?></a>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+
+                <form class="search-form" action="busca.php" method="GET" role="search">
+                    <?php if ($paginaAtual === 'busca.php'): ?><input type="hidden" name="tipo" value="<?= e($_GET['tipo'] ?? 'filmes') ?>"><?php endif; ?>
+                    <input type="search" name="q" placeholder="Buscar" aria-label="Buscar filmes, usuários, listas e comunidades" value="<?= e($_GET['q'] ?? '') ?>" required>
+                    <button type="submit" aria-label="Pesquisar"><i class="bi bi-search"></i></button>
+                </form>
+
+                <ul class="navbar-nav nav-icons">
+                    <?php if ($isAdmHeader): ?>
+                        <li class="nav-item dropdown">
+                            <?php $totalPendencias = $pendenciasAdm['denuncias'] + $pendenciasAdm['retidos'] + $pendenciasAdm['sugestoes']; ?>
+                            <a class="nav-link admin-gatilho" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="Administração">
+                                <i class="bi bi-shield-lock"></i><span class="d-lg-none ms-2">Administração</span>
+                                <?php if ($totalPendencias): ?><span class="admin-pendencias" aria-label="<?= $totalPendencias ?> pendências"><?= $totalPendencias > 99 ? '99+' : $totalPendencias ?></span><?php endif; ?>
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-end menu-admin">
+                                <li class="menu-admin-topo">
+                                    <span class="menu-admin-icone destaque"><i class="bi bi-shield-lock-fill"></i></span>
+                                    <strong>Administração</strong>
+                                </li>
+                                <li><a class="menu-admin-item" href="usuarios.php">
+                                    <span class="menu-admin-icone"><i class="bi bi-people"></i></span>
+                                    <strong>Usuários</strong>
+                                </a></li>
+                                <li><a class="menu-admin-item" href="denuncias.php">
+                                    <span class="menu-admin-icone"><i class="bi bi-flag"></i></span>
+                                    <strong>Denúncias</strong>
+                                    <?php if ($pendenciasAdm['denuncias']): ?><span class="menu-admin-qnt"><?= $pendenciasAdm['denuncias'] ?></span><?php endif; ?>
+                                </a></li>
+                                <li><a class="menu-admin-item" href="comentariosRetidos.php">
+                                    <span class="menu-admin-icone"><i class="bi bi-hourglass-split"></i></span>
+                                    <strong>Comentários retidos</strong>
+                                    <?php if ($pendenciasAdm['retidos']): ?><span class="menu-admin-qnt"><?= $pendenciasAdm['retidos'] ?></span><?php endif; ?>
+                                </a></li>
+                                <li><a class="menu-admin-item" href="sugestoes.php">
+                                    <span class="menu-admin-icone"><i class="bi bi-lightbulb"></i></span>
+                                    <strong>Sugestões e catálogo</strong>
+                                    <?php if ($pendenciasAdm['sugestoes']): ?><span class="menu-admin-qnt"><?= $pendenciasAdm['sugestoes'] ?></span><?php endif; ?>
+                                </a></li>
+                            </ul>
+                        </li>
+                    <?php endif; ?>
+                    <?php if ($idLogadoHeader): ?>
+                        <?php $notificacoes = getNotificacoes($conn, $idLogadoHeader); ?>
+                        <li class="nav-item dropdown">
+                            <button class="nav-link nav-chat" type="button" id="notifBotao" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Notificações"><i class="bi bi-bell"></i><span class="d-lg-none ms-2">Notificações</span><span class="admin-pendencias" id="notifBadge"<?= $naoLidas ? '' : ' hidden' ?>><?= $naoLidas ?></span></button>
+                            <div class="dropdown-menu dropdown-menu-end menu-notif" aria-labelledby="notifBotao">
+                                <h2>Notificações</h2>
+                                <?php if ($notificacoes): ?>
+                                    <div class="menu-notif-lista"><?php foreach ($notificacoes as $n) echo notificacaoHtml($n); ?></div>
+                                <?php else: ?>
+                                    <p class="menu-notif-vazio"><i class="bi bi-bell-slash"></i> Nenhuma notificação ainda.</p>
+                                <?php endif; ?>
+                            </div>
+                            <script>
+                            // ao abrir, zera o contador; o destaque das novas some na próxima vez
+                            // pedidos para seguir: aceitar/recusar sem sair do menu
+                            document.querySelector('.menu-notif').addEventListener('click', async e => {
+                                const b = e.target.closest('[data-pedido]');
+                                if (!b) return;
+                                const dados = new FormData();
+                                dados.append('idUsuario', b.dataset.id);
+                                dados.append('acao', b.dataset.pedido);
+                                if (b.dataset.comunidade) dados.append('idComunidade', b.dataset.comunidade);
+                                const r = await (await fetch(b.dataset.comunidade ? 'ws/comunidade/wsPedidoComunidade.php' : 'ws/usuario/wsPedidoSeguir.php', { method: 'POST', body: dados })).json();
+                                const notif = b.closest('.notif');
+                                notif.querySelector('.notif-acoes').outerHTML = `<small>${r.sucess ? (b.dataset.pedido === 'aceitar' ? 'Pedido aceito' : 'Pedido recusado') : 'Pedido não encontrado'}</small>`;
+                            });
+                            document.getElementById('notifBotao').addEventListener('shown.bs.dropdown', () => {
+                                const badge = document.getElementById('notifBadge');
+                                if (badge.hidden) return;
+                                badge.hidden = true;
+                                fetch('ws/usuario/wsNotificacoes.php', { method: 'POST' });
+                            });
+                            </script>
+                        </li>
+                        <li class="nav-item"><a class="nav-link nav-chat<?= $paginaAtual === 'mensagens.php' ? ' active' : '' ?>" href="mensagens.php" title="Mensagens"><i class="bi bi-envelope"></i><span class="d-lg-none ms-2">Mensagens</span><span class="admin-pendencias" id="chatBadge"<?= $pendenciasChat ? '' : ' hidden' ?>><?= $pendenciasChat ?></span></a></li>
+                        <li class="nav-item"><a class="nav-link<?= $secaoAtual === 'perfil.php' ? ' active' : '' ?>" href="perfil.php" title="Meu perfil"><i class="bi bi-person-circle"></i><span class="d-lg-none ms-2">Meu perfil</span></a></li>
+                    <?php elseif (!in_array($paginaAtual, ['login.php', 'cadastro.php'])): ?>
+                        <li class="nav-item"><a class="btn btn-primary btn-sm px-3" href="login.php">Entrar</a></li>
+                    <?php endif; ?>
+                </ul>
+            </div>
+        </div>
+    </nav>
 </header>
+
+<!-- celular: navegação fixa embaixo, como em apps de rede social -->
+<nav class="tab-bar" aria-label="Navegação principal">
+    <?php foreach ($links as $href => [$rotulo, $icone]): $ativo = $secaoAtual === $href; ?>
+        <a href="<?= $href ?>" class="<?= $ativo ? 'active' : '' ?>"<?= $ativo ? ' aria-current="page"' : '' ?>>
+            <i class="bi bi-<?= $icone ?><?= $ativo ? '-fill' : '' ?>"></i><span><?= $rotulo ?></span>
+        </a>
+    <?php endforeach; ?>
+    <?php $ativo = $secaoAtual === 'perfil.php'; ?>
+    <a href="<?= $idLogadoHeader ? 'perfil.php' : 'login.php' ?>" class="<?= $ativo ? 'active' : '' ?>">
+        <i class="bi bi-person<?= $ativo ? '-fill' : '' ?>"></i><span><?= $idLogadoHeader ? 'Perfil' : 'Entrar' ?></span>
+    </a>
+</nav>
+
+<script>
+    // a nav escurece aos poucos conforme a rolagem (0 no topo, 1 após 300px)
+    (() => {
+        const header = document.getElementById('siteHeader');
+        const atualizar = () => header.style.setProperty('--escurecer', Math.min(scrollY / 300, 1).toFixed(3));
+        addEventListener('scroll', atualizar, { passive: true });
+        atualizar();
+    })();
+</script>

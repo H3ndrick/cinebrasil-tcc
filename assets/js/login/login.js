@@ -1,4 +1,4 @@
-const baseUrl = window.location.origin + '/ws/';
+const baseUrl = 'ws/';
 
 function validaEmail(email) {
     let erroEmail = document.getElementById("emailError");
@@ -69,11 +69,12 @@ function login() {
     .then(data => {
 
         if (data.success) {
-            // Redireciona para a página inicial em caso de sucesso
-            window.location.href = 'perfil.php';
+            window.location.href = data.doisFatores ? 'login2fa.php' : 'perfil.php';
         } else {
-            // Exibe a mensagem de erro caso o login não tenha sido bem-sucedido
-            document.getElementById('mensagemErro').textContent = data.mensagem;
+            // Exibe a mensagem de erro caso o login não tenha sido bem-sucedido; conta banida/suspensa vira um aviso destacado
+            const erro = document.getElementById('mensagemErro');
+            erro.textContent = data.mensagem;
+            erro.classList.toggle('aviso-bloqueio', !!data.bloqueada);
         }
     }).catch(error => {
     });

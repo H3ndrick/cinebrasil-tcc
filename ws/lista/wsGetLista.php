@@ -1,30 +1,15 @@
 <?php 
-    if(session_status()==PHP_SESSION_NONE){
-        session_start();
-    }
-
     include "../../includes/functions.php";
 
     if($_SERVER["REQUEST_METHOD"] == "GET"){
-
         $conn = connect();
-        $idUser = getIdUsuarioByToken($conn, $_COOKIE["token"]);
-        $listas = getListasByIdUsuario($conn, $idUser["id_usuario"]);
+        $idUser = exigirLogin($conn);
+        $listas = getListasByIdUsuario($conn, $idUser);
         
         foreach ($listas as $i => $lista) {
-            $filmes = getFilmesInLista($conn, $lista["id"]);
-            $lista["filmes"] = $filmes;
-            $listas[$i] = $lista;
+            $listas[$i]["filmes"] = getFilmesInLista($conn, $lista["id"]);
         }
 
         disconnect($conn);
-
-        if($listas){
-            $response = ['sucess' => true, 'mensagem' => 'Lista criada com sucesso!', 'listas' => $listas];
-        } else{
-            $response = ['sucess' => false, 'mensagem' => 'Erro ao carregar listas.', 'listas' => $listas];
-        }
-
-        header('Content-Type: application/json');
-        echo json_encode($response);
+        responderJson(['sucess' => true, 'listas' => $listas]);
     }

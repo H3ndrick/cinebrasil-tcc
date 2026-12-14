@@ -1,4 +1,4 @@
-const baseUrl = window.location.origin + '/ws/';
+const baseUrl = 'ws/';
 
 const btnCadastrar = document.getElementById('btnCadastrarComunidade');
 const form = document.getElementById('formCadastroComunidade');

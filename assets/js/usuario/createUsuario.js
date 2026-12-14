@@ -1,5 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
-    const baseUrl = window.location.origin + '/ws/';
+    const baseUrl = 'ws/';
     const btnCadastrar = document.getElementById('btnCadastrar');
     const btnCancelarFoto = document.getElementById('btnCancelarFoto');
     const fotoInput = document.getElementById('foto');
@@ -56,8 +56,8 @@ document.addEventListener('DOMContentLoaded', () => {
             erroSenha.textContent = 'Senha não pode estar vazia.';
             return false;
         }
-        if (senha.trim().length < 8) {
-            erroSenha.textContent = 'A senha deve ter no mínimo 8 caracteres.';
+        if (senha.length < 8 || !/[A-Z]/.test(senha) || !/\d/.test(senha)) {
+            erroSenha.textContent = 'Use ao menos 8 caracteres, com 1 letra maiúscula e 1 número.';
             return false;
         }
         erroSenha.textContent = '';
@@ -110,8 +110,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const isSenhaValid = validaSenha(senha);
         const isConfirmaSenhaValid = validaConfirmarSenha(senha, confirmaSenha);
         const isFotoValid = validaFoto();
+        const aceitouTermos = document.getElementById('termos').checked;
+        document.getElementById('termosError').textContent = aceitouTermos ? '' : 'É preciso aceitar os termos para criar a conta.';
 
-        if (isUsernameValid && isEmailValid && isSenhaValid && isConfirmaSenhaValid && isFotoValid) {
+        if (isUsernameValid && isEmailValid && isSenhaValid && isConfirmaSenhaValid && isFotoValid && aceitouTermos) {
             cadastrar();
         }
     });

@@ -1,73 +1,28 @@
 <?php 
-    if(session_status()==PHP_SESSION_NONE){
-        session_start();
-    }
-
     include "../../includes/functions.php";
 
     if($_SERVER["REQUEST_METHOD"] == "POST"){
-        if(!(isset($_POST["titulo"]) || isset($_POST["descricao"]))){
-            $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios'];
-        } else{
-            $titulo = $_POST["titulo"];
-            $descricao = $_POST["descricao"];
+        $conn = connect();
+        $idUser = exigirLogin($conn);
 
-            if(empty($titulo) || empty($descricao)){
-                $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
-            }
-            
-            if(isset($_FILES["capa"]) and isset($_FILES["banner"])){
-                if(!(empty($_FILES["capa"]) and empty($_FILES["banner"]))){
-                    $nomeImagemCapa = $_FILES["capa"]["name"];
-                    $tmpNameCapa = $_FILES["capa"]["tmp_name"];
+        $titulo = trim($_POST["titulo"] ?? '');
+        $descricao = trim($_POST["descricao"] ?? '');
 
-                    $nomeImagembanner = $_FILES["banner"]["name"];
-                    $tmpNamebanner = $_FILES["banner"]["tmp_name"];
-
-                    $extensaoCapa = pathinfo ($nomeImagemCapa, PATHINFO_EXTENSION);
-                    $extensaoCapa = strtolower ($extensaoCapa);
-
-                    $extensaobanner = pathinfo($nomeImagembanner, PATHINFO_EXTENSION);
-                    $extensaobanner = strtolower($extensaobanner);
-
-                    $tituloSemEspaco = str_replace(" ", "", $titulo);
-
-                    $uploadDirCapa = "../../uploads/comunidades/capas/";
-                    $capa = "capa-$tituloSemEspaco-". md5(uniqid()) . "-". time() .".$extensaoCapa";
-                    $uploadFileCapa = $uploadDirCapa . $capa;
-
-                    $uploadDirbanner = "../../uploads/comunidades/banners/";
-                    $banner = "banner-$tituloSemEspaco-". md5(uniqid()) . "-". time() .".$extensaobanner";
-                    $uploadFilebanner = $uploadDirbanner . $banner;
-
-                    if(!move_uploaded_file($tmpNameCapa, $uploadFileCapa)){
-                        $capa = "uploads/comunidades/capas/fotoCapaVazia.png";
-                    } else{
-                        $capa = "uploads/comunidades/capas/$capa";
-                    }
-
-                    if(!move_uploaded_file($tmpNamebanner, $uploadFilebanner)){
-                        $banner = "uploads/comunidades/banners/bannerVazio.png";
-                    } else{
-                        $banner = "uploads/comunidades/banners/$banner";
-                    }
-                }
-            }
-
-            $conn = connect();
-            $idUser = getIdUsuarioByToken($conn, $_COOKIE["token"]);
-            $dataCriação = date("Y-m-d H:i:s");
-            $idComunidade = createComunidade($conn, $titulo, $descricao, $idUser["id_usuario"], $idUser["id_usuario"], $dataCriação, $capa, $banner);
-            addMembroComunidade($conn, $idComunidade, $idUser["id_usuario"]);
-            disconnect($conn);
-
-            if($idComunidade){
-                $response = ['sucess' => true, 'mensagem' => 'Comunidade criada com sucesso!', 'idComunidade' => $idComunidade, 'descricao' => $descricao];
-            } else{
-                $response = ['sucess' => false, 'mensagem' => 'Algo deu errado, a comunidade não foi criada com sucesso.'];
-            }
+        if($titulo === '' || $descricao === ''){
+            responderJson(['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.']);
         }
 
-        header('Content-Type: application/json');
-        echo json_encode($response);
+        $capa = salvarImagemUpload($_FILES["capa"] ?? null, "uploads/comunidades/capas") ?? "uploads/comunidades/capas/fotoCapaVazia.png";
+        $banner = salvarImagemUpload($_FILES["banner"] ?? null, "uploads/comunidades/banners") ?? "uploads/comunidades/banners/bannerVazio.png";
+
+        $idComunidade = createComunidade($conn, mb_substr($titulo, 0, 255), mb_substr($descricao, 0, 255), $idUser, $idUser, date("Y-m-d H:i:s"), $capa, $banner);
+        if($idComunidade){
+            addMembroComunidade($conn, $idComunidade, $idUser);
+            if (!empty($_POST["privada"])) chatSql($conn, "UPDATE comunidades SET privada = 1 WHERE id = ?", "i", $idComunidade);
+        }
+        disconnect($conn);
+
+        responderJson($idComunidade
+            ? ['sucess' => true, 'mensagem' => 'Comunidade criada com sucesso!', 'idComunidade' => $idComunidade]
+            : ['sucess' => false, 'mensagem' => 'Algo deu errado, a comunidade não foi criada com sucesso.']);
     }

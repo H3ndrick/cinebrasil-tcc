@@ -1,0 +1,10 @@
+Options -Indexes
+
+# Bloqueia acesso direto a configurações, logs, scripts SQL e arquivos ocultos
+RedirectMatch 404 ^.*/(config|storage|scripts)/.*$
+<FilesMatch "\.(sql|md|log|ini|bak)$|^\.">
+    Require all denied
+</FilesMatch>
+
+AddType application/manifest+json .webmanifest
+

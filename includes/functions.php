@@ -1,19 +1,19 @@
 <?php 
+    require_once __DIR__ . '/../config/config.php';
+
+    ini_set('display_errors', '0');
+    ini_set('log_errors', '1');
+    ini_set('error_log', __DIR__ . '/../storage/php_errors.log');
+
+    if(!headers_sent()){
+        header('X-Content-Type-Options: nosniff');
+        header('X-Frame-Options: SAMEORIGIN');
+        header('Referrer-Policy: same-origin');
+    }
+
     function connect(){
-        $server = "localhost";
-        $user = "root";
-        $password = "";
-        $database = "cinema";
-        $port = 3306;
-
-        $conn = mysqli_connect($server, $user, $password, $database, $port);
-
-        if(!$conn){
-            die("Erro ao conectar no banco de dados ". mysqli_connect_error());
-        }
-
-        mysqli_set_charset($conn,"utf8mb4");
-
+        $conn = mysqli_connect(config('DB_HOST', 'localhost'), config('DB_USER', 'root'), config('DB_PASS'), config('DB_NAME', 'cinema'), (int)config('DB_PORT', '3306'));
+        mysqli_set_charset($conn, "utf8mb4");
         return $conn;
     }
 
@@ -26,34 +26,913 @@
         }
     }
 
+    // shortcut: chave antiga como padrão para clones sem env.php; gere uma nova no TMDb e deixe só no env.php
+    define('TMDB_API_KEY', config('TMDB_API_KEY', '8d5b72f8965d9a6a26a450ab2afcee77'));
+
+    // GET na API do TMDb; retorna o JSON decodificado ou null
+    function tmdbGet($caminho, $params = []){
+        $params = ['api_key' => TMDB_API_KEY, 'language' => 'pt-BR'] + $params;
+        $ch = curl_init("https://api.themoviedb.org/3/$caminho?" . http_build_query($params));
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
+        $resposta = curl_exec($ch);
+        curl_close($ch);
+        return $resposta ? json_decode($resposta, true) : null;
+    }
+
+    // Backdrop em alta resolução do TMDb (sm = 1280px, lg = original), com cache em disco.
+    // Sem resultado: usa a foto cadastrada. shortcut: cache nunca expira; apague storage/backdrops.json para renovar.
+    // filmes cadastrados à mão pelos admins (fora do TMDb) usam ids a partir daqui, longe dos ids do TMDb
+    const FILME_MANUAL = 900000000;
+
+    function backdropFilme($filme){
+        if ((int)$filme['id'] >= FILME_MANUAL) return ['sm' => $filme['foto'], 'lg' => $filme['foto']];
+        $arquivo = __DIR__ . '/../storage/backdrops.json';
+        $cache = is_file($arquivo) ? (json_decode(file_get_contents($arquivo), true) ?: []) : [];
+        $chave = (string)$filme['id'];
+
+        if(!array_key_exists($chave, $cache)){
+            $busca = tmdbGet('search/movie', ['query' => $filme['titulo'], 'year' => substr($filme['dataDeLancamento'] ?? '', 0, 4)]);
+            $caminho = null;
+            foreach($busca['results'] ?? [] as $resultado){
+                if(!empty($resultado['backdrop_path'])){ $caminho = $resultado['backdrop_path']; break; }
+            }
+            if($busca !== null){ // falha de rede não entra no cache
+                $cache[$chave] = $caminho;
+                @mkdir(dirname($arquivo), 0775, true);
+                file_put_contents($arquivo, json_encode($cache), LOCK_EX);
+            }
+        }
+
+        $caminho = $cache[$chave] ?? null;
+        return $caminho
+            ? ['sm' => "https://image.tmdb.org/t/p/w1280$caminho", 'lg' => "https://image.tmdb.org/t/p/original$caminho"]
+            : ['sm' => $filme['foto'], 'lg' => $filme['foto']];
+    }
+
+    // gêneros de filme do TMDb (ids fixos da API), em pt-BR
+    const GENEROS = [28 => 'Ação', 12 => 'Aventura', 16 => 'Animação', 35 => 'Comédia', 80 => 'Crime', 99 => 'Documentário', 18 => 'Drama',
+        10751 => 'Família', 14 => 'Fantasia', 36 => 'História', 27 => 'Terror', 10402 => 'Música', 9648 => 'Mistério', 10749 => 'Romance',
+        878 => 'Ficção científica', 53 => 'Suspense', 10752 => 'Guerra', 37 => 'Faroeste', 10770 => 'Filme para TV'];
+
+    function getGostos($conn, $idUsuario){
+        $stmt = mysqli_prepare($conn, "SELECT id_genero FROM usuario_generos WHERE id_usuario = ?");
+        mysqli_stmt_bind_param($stmt, "i", $idUsuario);
+        mysqli_stmt_execute($stmt);
+        return array_map('intval', array_column(mysqli_fetch_all(mysqli_stmt_get_result($stmt)), 0));
+    }
+
+    function setGostos($conn, $idUsuario, $generos){
+        $generos = array_intersect(array_map('intval', (array)$generos), array_keys(GENEROS));
+        $stmt = mysqli_prepare($conn, "DELETE FROM usuario_generos WHERE id_usuario = ?");
+        mysqli_stmt_bind_param($stmt, "i", $idUsuario);
+        mysqli_stmt_execute($stmt);
+        $stmt = mysqli_prepare($conn, "INSERT INTO usuario_generos (id_usuario, id_genero) VALUES (?, ?)");
+        foreach ($generos as $g) { mysqli_stmt_bind_param($stmt, "ii", $idUsuario, $g); mysqli_stmt_execute($stmt); }
+    }
+
+    // chips de gênero para escolher os gostos (cadastro e editar perfil)
+    function seletorGostosHtml($marcados = []){
+        $html = '<div class="gostos">';
+        foreach (GENEROS as $id => $nome) {
+            $html .= '<label class="gosto"><input type="checkbox" name="generos[]" value="' . $id . '"' . (in_array($id, $marcados) ? ' checked' : '') . '><span>' . e($nome) . '</span></label>';
+        }
+        return $html . '</div>';
+    }
+
+    // Gosto do usuário por gênero: cada gênero marcado no perfil vale +2, e cada filme avaliado soma (nota - 3)
+    // em cada gênero dele: 5 estrelas = +2, 3 = neutro, 1 = -2. Saldo positivo = recomendar, -1 ou menos = evitar.
+    function perfilGosto($conn, $idUsuario){
+        $pontos = array_fill_keys(getGostos($conn, $idUsuario), 2.0);
+        $vistos = [];
+        $stmt = mysqli_prepare($conn, "SELECT f.*, a.nota FROM analises a JOIN filmes f ON f.id = a.id_filme WHERE a.id_usuario = ? ORDER BY a.criado_em DESC LIMIT 40");
+        mysqli_stmt_bind_param($stmt, "i", $idUsuario);
+        mysqli_stmt_execute($stmt);
+        foreach (mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC) as $f) {
+            $d = detalhesFilme($f);
+            $vistos[] = $d['tmdb'] ?? (int)$f['id'];
+            foreach ($d['generos'] ?? [] as $g) $pontos[$g] = ($pontos[$g] ?? 0) + ($f['nota'] - 3);
+        }
+        arsort($pontos);
+        return [
+            'gosta' => array_slice(array_keys(array_filter($pontos, fn($p) => $p > 0)), 0, 3),
+            'evita' => array_keys(array_filter($pontos, fn($p) => $p <= -1)),
+            'vistos' => $vistos,
+        ];
+    }
+
+    // Direção, elenco e onde assistir no Brasil, do TMDb, com cache em disco de 7 dias.
+    // Filmes cadastrados pelo site têm o id do TMDb; os do script inicial são achados por título e ano.
+    function detalhesFilme($filme){
+        if ((int)$filme['id'] >= FILME_MANUAL) return ['direcao' => [], 'elenco' => [], 'onde' => [], 'link' => null, 'generos' => []];
+        $arquivo = __DIR__ . "/../storage/tmdb/" . (int)$filme['id'] . "-v3.json"; // v3: gêneros e id do TMDb
+        if(is_file($arquivo) && filemtime($arquivo) > time() - 7 * 86400){
+            return json_decode(file_get_contents($arquivo), true);
+        }
+
+        $extras = ['append_to_response' => 'credits,watch/providers'];
+        $dados = tmdbGet("movie/" . (int)$filme['id'], $extras);
+        if(mb_strtolower($dados['title'] ?? '') !== mb_strtolower($filme['titulo'])){
+            $busca = tmdbGet('search/movie', ['query' => $filme['titulo'], 'year' => substr($filme['dataDeLancamento'], 0, 4)]);
+            $idTmdb = $busca['results'][0]['id'] ?? null;
+            $dados = $idTmdb ? tmdbGet("movie/$idTmdb", $extras) : null;
+        }
+        if(!$dados || empty($dados['id'])){
+            return ['direcao' => [], 'elenco' => [], 'onde' => [], 'link' => null, 'generos' => []]; // falha de rede não entra no cache
+        }
+
+        $pessoa = fn($p) => [
+            'nome' => $p['name'],
+            'personagem' => $p['character'] ?? '',
+            'foto' => $p['profile_path'] ? "https://image.tmdb.org/t/p/w185{$p['profile_path']}" : null,
+        ];
+        $br = $dados['watch/providers']['results']['BR'] ?? [];
+        $onde = [];
+        foreach(['flatrate' => 'Streaming', 'rent' => 'Alugar', 'buy' => 'Comprar'] as $tipo => $rotulo){
+            foreach($br[$tipo] ?? [] as $p){
+                $onde[$rotulo][] = ['nome' => $p['provider_name'], 'logo' => "https://image.tmdb.org/t/p/w92{$p['logo_path']}"];
+            }
+        }
+        $detalhes = [
+            'direcao' => array_map($pessoa, array_values(array_filter($dados['credits']['crew'] ?? [], fn($c) => $c['job'] === 'Director'))),
+            'elenco' => array_map($pessoa, array_slice($dados['credits']['cast'] ?? [], 0, 12)),
+            'onde' => $onde,
+            'link' => $br['link'] ?? null,
+            'generos' => array_column($dados['genres'] ?? [], 'id'),
+            'tmdb' => $dados['id'],
+        ];
+        @mkdir(dirname($arquivo), 0775, true);
+        file_put_contents($arquivo, json_encode($detalhes), LOCK_EX);
+        return $detalhes;
+    }
+
+    // Caminho para url() dentro de variável CSS (--capa, --fundo-sm): o navegador resolve esse url()
+    // a partir do style.css, então caminhos do site viram absolutos (/pasta-do-site/uploads/...)
+    function urlCss($caminho){
+        if ($caminho === null || $caminho === '' || preg_match('#^(https?:)?//|^/#', $caminho)) return e($caminho ?? '');
+        $raiz = str_replace('\\', '/', realpath($_SERVER['DOCUMENT_ROOT'] ?? '') ?: '');
+        $site = str_replace('\\', '/', realpath(__DIR__ . '/..'));
+        $base = $raiz && str_starts_with($site, $raiz) ? rtrim(substr($site, strlen($raiz)), '/') . '/' : '';
+        return e($base . $caminho);
+    }
+
+    // Card padrão de filme (pôster com título no hover), usado em todas as grades de filmes
+    function cardFilme($filme){
+        return '<a class="poster-container" href="filme.php?id=' . (int)$filme['id'] . '">'
+            . '<img src="' . e($filme['capa']) . '" alt="" loading="lazy">'
+            . '<span class="overlay">' . e($filme['titulo']) . '</span></a>';
+    }
+
+    // card de lista: o card inteiro leva à lista; capas dos 4 primeiros filmes empilhadas (abrem em leque no hover)
+    function cardListaHtml($conn, $lista){
+        $filmes = getFilmesInLista($conn, $lista["id"]);
+        $criador = getUsuarioById($conn, $lista["idCriadorLista"]);
+        $colagem = '';
+        for ($i = 0; $i < 4; $i++) {
+            $filme = isset($filmes[$i]) ? getFilmeById($conn, $filmes[$i]["id_filme"]) : null;
+            $colagem .= $filme
+                ? '<img class="lista-poster" style="--i:' . $i . '" src="' . e($filme["capa"]) . '" alt="" loading="lazy">'
+                : '<span class="lista-poster vazio" style="--i:' . $i . '"></span>';
+        }
+        $qnt = count($filmes);
+        // fundo: a primeira capa bem desfocada vira um degradê leve com as cores da lista
+        $capa = $qnt ? (getFilmeById($conn, $filmes[0]["id_filme"])["capa"] ?? '') : '';
+        return '
+            <a class="lista-card" href="lista.php?id=' . (int)$lista["id"] . '"' . ($capa ? ' style="--capa: url(\'' . urlCss($capa) . '\')"' : '') . '>
+                <div class="lista-pilha">' . $colagem . '</div>
+                <div class="lista-info">
+                    <h2 class="lista-nome">' . (!empty($lista["watchlist_de"]) ? '<i class="bi bi-bookmark-star-fill" title="Watchlist"></i> ' : '') . e($lista["titulo"]) . '</h2>
+                    ' . ($lista["descricao"] !== '' ? '<p class="lista-desc">' . e($lista["descricao"]) . '</p>' : '') . '
+                    <div class="lista-meta">
+                        <span class="lista-meta-autor"><img src="' . e($criador["foto"] ?? '') . '" alt="">' . e($criador["username"] ?? '') . '</span>
+                        <span class="lista-meta-qnt">' . (!empty($lista["privada"]) ? '<i class="bi bi-lock-fill" title="Privada"></i> ' : '') . '<i class="bi bi-film"></i> ' . $qnt . '</span>
+                    </div>
+                </div>
+            </a>';
+    }
+
+    // painel visual do login/cadastro: mosaico inclinado de pôsteres do catálogo + chamada
+    function painelAuthHtml($conn, $titulo){
+        $filmes = getAllFilmes($conn);
+        shuffle($filmes);
+        // 5 colunas que deslizam sem parar (sentidos alternados); cada coluna repete os pôsteres para o laço não ter emenda
+        $colunas = '';
+        foreach (array_chunk(array_slice($filmes, 0, 30), 6) as $i => $grupo) {
+            $imgs = implode('', array_map(fn($f) => '<img src="' . e($f["capa"]) . '" alt="">', $grupo));
+            $colunas .= '<div class="auth-coluna" style="--dur: ' . (60 + $i * 9) . 's"><div class="auth-trilho">' . $imgs . $imgs . '</div></div>';
+        }
+        return '
+            <aside class="auth-visual" aria-hidden="true">
+                <div class="auth-mosaico">' . $colunas . '</div>
+                <div class="auth-visual-texto">
+                    <img src="assets/img/logo-icone.png" alt="" class="auth-logo">
+                    <h2>' . e($titulo) . '</h2>
+                </div>
+            </aside>';
+    }
+
+    // card de usuário (seguidores/seguindo): banner do perfil no fundo, foto, nome, bio e botão seguir
+    function cardUsuarioHtml($conn, $u, $idLogado, $acaoHtml = null, $extraHtml = ''){
+        $segue = isFollowing($conn, $idLogado, $u["id"]);
+        $pedido = !$segue && temPedidoSeguir($conn, $idLogado, $u["id"]);
+        $acao = $acaoHtml ?? ($u["id"] == $idLogado
+            ? '<span class="usuario-card-voce">Você</span>'
+            : ($pedido
+                ? '<button type="button" class="btn btn-pilula btn-neutro" data-seguir="' . (int)$u["id"] . '" data-seguindo="p"><i class="bi bi-hourglass-split"></i> Solicitado</button>'
+                : '<button type="button" class="btn btn-pilula ' . ($segue ? 'btn-marcado' : 'btn-primary') . '" data-seguir="' . (int)$u["id"] . '" data-seguindo="' . ($segue ? '1' : '0') . '">'
+                . ($segue ? '<i class="bi bi-person-check-fill"></i> Seguindo' : '<i class="bi bi-person-plus"></i> Seguir') . '</button>'));
+        return '<article class="usuario-card" data-usuario="' . (int)$u["id"] . '">'
+            . '<div class="usuario-card-banner" style="background-image: url(\'' . e(bannerPerfil($u["banner"] ?? '', $u["id"])) . '\')"></div>'
+            . '<a class="usuario-card-perfil" href="perfil.php?id=' . (int)$u["id"] . '"><img class="' . trim(fotoAdm($u["id"])) . '" src="' . e($u["foto"]) . '" alt=""><strong>' . e($u["username"]) . seloHtml($u["id"]) . '</strong></a>'
+            . ($u["bio"] ? '<p>' . e($u["bio"]) . '</p>' : '')
+            . ($extraHtml ? '<div class="usuario-card-acoes">' . $acao . $extraHtml . '</div>' : $acao) . '</article>';
+    }
+
+    function cardCriarListaHtml(){
+        return '
+            <a class="lista-card lista-criar" href="criarLista.php">
+                <div class="lista-pilha">
+                    <span class="lista-poster lista-criar-icone" style="--i:0"><i class="bi bi-plus-lg"></i></span>
+                    <span class="lista-poster vazio" style="--i:1"></span><span class="lista-poster vazio" style="--i:2"></span><span class="lista-poster vazio" style="--i:3"></span>
+                </div>
+                <div class="lista-info">
+                    <h2 class="lista-nome">Criar lista</h2>
+                    <p class="lista-desc">Junte seus filmes favoritos e compartilhe.</p>
+                </div>
+            </a>';
+    }
+
+    // Escapa qualquer valor antes de imprimir em HTML
+    function e($valor){
+        return htmlspecialchars((string)$valor, ENT_QUOTES, 'UTF-8');
+    }
+
+    // HTML vindo do editor (Quill): mantém só tags de formatação e remove atributos perigosos
+    function sanitizeHtml($html){
+        $permitidas = ['p','br','strong','b','em','i','u','s','ol','ul','li','blockquote','h1','h2','h3','pre','code','a','span'];
+        $html = strip_tags((string)$html, '<' . implode('><', $permitidas) . '>');
+
+        return preg_replace_callback('/<(\w+)((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>/', function($m) use ($permitidas){
+            $tag = strtolower($m[1]);
+            if(!in_array($tag, $permitidas)) return '';
+
+            $attrs = '';
+            if($tag === 'a' && preg_match('/\bhref\s*=\s*"(https?:\/\/[^"]*)"/i', $m[2], $href)){
+                $attrs .= ' href="' . e(html_entity_decode($href[1])) . '" target="_blank" rel="noopener noreferrer"';
+            }
+            if(preg_match('/\bclass\s*=\s*"((?:ql-[\w-]+\s*)+)"/i', $m[2], $classe)){
+                $attrs .= ' class="' . $classe[1] . '"';
+            }
+            return "<$tag$attrs>";
+        }, $html);
+    }
+
+    // Retorna o id do usuário do cookie (token válido e não expirado) ou null
+    function idUsuarioLogado($conn){
+        if(empty($_COOKIE["token"])) return null;
+        $token = getIdUsuarioByToken($conn, $_COOKIE["token"]);
+        return $token ? (int)$token["id_usuario"] : null;
+    }
+
+    function responderJson($response, $status = 200){
+        http_response_code($status);
+        header('Content-Type: application/json');
+        echo json_encode($response);
+        exit;
+    }
+
+    // Para os endpoints ws/: encerra com 401 se não houver login válido
+    function exigirLogin($conn){
+        $id = idUsuarioLogado($conn);
+        if(!$id){
+            responderJson(['sucess' => false, 'success' => false, 'mensagem' => 'Faça login para continuar.'], 401);
+        }
+        return $id;
+    }
+
+    // Para páginas: redireciona para o login se não houver sessão válida
+    function exigirLoginPagina($conn){
+        $id = idUsuarioLogado($conn);
+        if(!$id){
+            header("Location: login.php");
+            exit();
+        }
+        return $id;
+    }
+
+    function exigirAdm($conn){
+        $id = exigirLogin($conn);
+        if(!isAdm($conn, $id)){
+            responderJson(['sucess' => false, 'success' => false, 'mensagem' => 'Acesso negado.'], 403);
+        }
+        return $id;
+    }
+
+    // Salva upload apenas se for imagem real, com nome aleatório. Retorna o caminho relativo ou null
+    function salvarImagemUpload($arquivo, $pasta){
+        if(empty($arquivo) || ($arquivo["error"] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) return null;
+        if($arquivo["size"] > 5 * 1024 * 1024) return null;
+
+        $tipos = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp', IMAGETYPE_GIF => 'gif'];
+        $info = @getimagesize($arquivo["tmp_name"]);
+        if(!$info || !isset($tipos[$info[2]])) return null;
+
+        $nome = bin2hex(random_bytes(16)) . '.' . $tipos[$info[2]];
+        return move_uploaded_file($arquivo["tmp_name"], __DIR__ . "/../$pasta/$nome") ? "$pasta/$nome" : null;
+    }
+
     function numeroPraMes($mes){
         $meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
-        return $meses[$mes - 1];
+        return $meses[(int)$mes - 1] ?? '';
     }
 
     function isAdm($conn, $idUsuario){
-        $command = "SELECT id, username, email, foto, role FROM usuarios WHERE id = ?";
+        if(!$idUsuario) return false;
+        $user = getUsuarioById($conn, $idUsuario);
+        return $user && $user["role"] === 'admin';
+    }
 
-        $stmt = mysqli_prepare($conn, $command);
+    // ---------- Moderação: suspensão de 3 dias e banimento ----------
+    // Os dois só tiram o acesso: avaliações, posts, listas e seguidores continuam no site.
+    function bloqueioConta($conta){
+        if (!empty($conta["banido_em"])) return 'Esta conta foi banida por violar as regras do CineBrasil e não pode mais ser acessada.';
+        if (!empty($conta["suspenso_ate"]) && strtotime($conta["suspenso_ate"]) > time()) {
+            return 'Esta conta está suspensa até ' . date('d/m/Y \à\s H:i', strtotime($conta["suspenso_ate"])) . '. Tente entrar de novo depois disso.';
+        }
+        return null;
+    }
+
+    function moderarUsuario($conn, $idUsuario, $acao){
+        $sql = [
+            'suspender' => "UPDATE usuarios SET suspenso_ate = NOW() + INTERVAL 3 DAY WHERE id = ?",
+            'banir'     => "UPDATE usuarios SET banido_em = NOW(), suspenso_ate = NULL WHERE id = ?",
+            'reativar'  => "UPDATE usuarios SET banido_em = NULL, suspenso_ate = NULL WHERE id = ?",
+        ][$acao] ?? null;
+        if (!$sql) return false;
+
+        $stmt = mysqli_prepare($conn, $sql);
+        mysqli_stmt_bind_param($stmt, "i", $idUsuario);
+        $ok = mysqli_stmt_execute($stmt);
+
+        if ($ok && $acao !== 'reativar') { // derruba as sessões abertas na hora
+            $stmt = mysqli_prepare($conn, "DELETE FROM usuario_token WHERE id_usuario = ?");
+            mysqli_stmt_bind_param($stmt, "i", $idUsuario);
+            mysqli_stmt_execute($stmt);
+        }
+        return $ok;
+    }
+
+    // ---------- Bloqueios ----------
+    function bloqueou($conn, $idBloqueador, $idBloqueado){
+        $stmt = mysqli_prepare($conn, "SELECT 1 FROM bloqueios WHERE id_bloqueador = ? AND id_bloqueado = ?");
+        mysqli_stmt_bind_param($stmt, "ii", $idBloqueador, $idBloqueado);
+        mysqli_stmt_execute($stmt);
+        return (bool)mysqli_fetch_row(mysqli_stmt_get_result($stmt));
+    }
+
+    // ids de quem bloqueou este usuário: o conteúdo dessas pessoas some para ele
+    function idsQueMeBloquearam($conn, $idUsuario){
+        $stmt = mysqli_prepare($conn, "SELECT id_bloqueador FROM bloqueios WHERE id_bloqueado = ?");
+        $idUsuario = (int)$idUsuario;
         mysqli_stmt_bind_param($stmt, "i", $idUsuario);
         mysqli_stmt_execute($stmt);
-        $result = mysqli_stmt_get_result($stmt);
+        return array_map('intval', array_column(mysqli_fetch_all(mysqli_stmt_get_result($stmt)), 0));
+    }
 
-        $user = false;
+    // bloquear desfaz o seguir nos dois sentidos
+    function bloquearUsuario($conn, $idBloqueador, $idBloqueado){
+        $stmt = mysqli_prepare($conn, "INSERT IGNORE INTO bloqueios (id_bloqueador, id_bloqueado) VALUES (?, ?)");
+        mysqli_stmt_bind_param($stmt, "ii", $idBloqueador, $idBloqueado);
+        $ok = mysqli_stmt_execute($stmt);
+        $stmt = mysqli_prepare($conn, "DELETE FROM seguidores WHERE (id_usuario_seguidor = ? AND id_usuario_seguindo = ?) OR (id_usuario_seguidor = ? AND id_usuario_seguindo = ?)");
+        mysqli_stmt_bind_param($stmt, "iiii", $idBloqueador, $idBloqueado, $idBloqueado, $idBloqueador);
+        mysqli_stmt_execute($stmt);
+        return $ok;
+    }
 
-        if($result){
-            $user = mysqli_fetch_assoc($result);
+    function desbloquearUsuario($conn, $idBloqueador, $idBloqueado){
+        $stmt = mysqli_prepare($conn, "DELETE FROM bloqueios WHERE id_bloqueador = ? AND id_bloqueado = ?");
+        mysqli_stmt_bind_param($stmt, "ii", $idBloqueador, $idBloqueado);
+        return mysqli_stmt_execute($stmt);
+    }
+
+    function getBloqueados($conn, $idUsuario){
+        $stmt = mysqli_prepare($conn, "SELECT u.id, u.username, u.foto, u.bio, u.banner FROM bloqueios b JOIN usuarios u ON u.id = b.id_bloqueado WHERE b.id_bloqueador = ? ORDER BY b.criado_em DESC");
+        mysqli_stmt_bind_param($stmt, "i", $idUsuario);
+        mysqli_stmt_execute($stmt);
+        return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+    }
+
+    // ---------- Feed ----------
+    // ids com bloqueio em qualquer sentido: somem do feed e das sugestões
+    function idsBloqueioMutuo($conn, $eu){
+        return array_map('intval', array_column(chatSql($conn, "SELECT id_bloqueado AS id FROM bloqueios WHERE id_bloqueador = ? UNION SELECT id_bloqueador FROM bloqueios WHERE id_bloqueado = ?", "ii", $eu, $eu), 'id'));
+    }
+
+    // linha do tempo: posts do feed (meus e de quem sigo), publicações das minhas comunidades
+    // e avaliações de quem sigo, do mais novo ao mais antigo; $antes pagina pela data
+    function getFeed($conn, $eu, $antes = null, $limite = 25){
+        $sql = "SELECT * FROM (
+            SELECT 'feed' AS tipo, p.id, p.id_usuario AS autor, p.texto, p.id_filme, NULL AS comunidade_id, NULL AS titulo, NULL AS nota, p.midia, p.midia_tipo, p.criado_em AS data
+              FROM feed_posts p WHERE p.id_usuario = ? OR p.id_usuario IN (SELECT id_usuario_seguindo FROM seguidores WHERE id_usuario_seguidor = ?)
+            UNION ALL
+            SELECT 'comunidade', po.id, po.usuario_id, po.comentario, NULL, po.comunidade_id, po.titulo, NULL, NULL, NULL, po.data_hora
+              FROM post po WHERE po.elemento_pai_id IS NULL AND po.comunidade_id IN (SELECT id_comunidade FROM comunidade_usuarios WHERE id_usuario = ?)
+              AND po.id NOT IN (SELECT idPost FROM postsretidos) AND " . sqlPerfilVisivel('po.usuario_id', $eu) . "
+            UNION ALL
+            SELECT 'avaliacao', NULL, a.id_usuario, a.comentario, a.id_filme, NULL, NULL, a.nota, NULL, NULL, a.criado_em
+              FROM analises a WHERE a.id_usuario IN (SELECT id_usuario_seguindo FROM seguidores WHERE id_usuario_seguidor = ?)
+              AND NOT EXISTS (SELECT 1 FROM avaliacoesretidas r WHERE r.idFilme = a.id_filme AND r.idUsuario = a.id_usuario)
+        ) x WHERE data < ? ORDER BY data DESC LIMIT ?";
+        $antes = $antes ?: '9999-12-31';
+        $bloqueio = idsBloqueioMutuo($conn, $eu);
+        return array_values(array_filter(chatSql($conn, $sql, "iiiisi", $eu, $eu, $eu, $eu, $antes, $limite), fn($i) => !in_array((int)$i["autor"], $bloqueio, true)));
+    }
+
+    function getFeedDoUsuario($conn, $idUsuario){
+        return chatSql($conn, "SELECT 'feed' AS tipo, id, id_usuario AS autor, texto, id_filme, midia, midia_tipo, criado_em AS data FROM feed_posts WHERE id_usuario = ? ORDER BY criado_em DESC LIMIT 50", "i", $idUsuario);
+    }
+
+    // menções ficam salvas como @[u:5] (usuário), @[f:12] (filme), @[c:3] (comunidade) e @[l:7] (lista)
+    // e viram link com o nome atual; o que não existe mais vira texto simples
+    function textoComMencoes($conn, $texto){
+        return mencoesParaLinks($conn, nl2br(e($texto)));
+    }
+
+    // troca os marcadores num HTML já seguro (texto escapado ou sanitizeHtml) pelos links
+    function mencoesParaLinks($conn, $html){
+        return preg_replace_callback('/@\[(u|f|c|l):(\d+)\]/', function($m) use ($conn) {
+            $id = (int)$m[2];
+            [$linha, $href, $nome, $icone] = match ($m[1]) {
+                'u' => [$x = getUsuarioById($conn, $id), "perfil.php?id=$id", $x["username"] ?? '', ''],
+                'f' => [$x = getFilmeById($conn, $id), "filme.php?id=$id", $x["titulo"] ?? '', 'bi-film'],
+                'c' => [$x = getComunidadeById($conn, $id), "comunidade.php?id=$id", $x["titulo"] ?? '', 'bi-people'],
+                'l' => [$x = getListaById($conn, $id), "lista.php?id=$id", $x["titulo"] ?? '', 'bi-collection'],
+            };
+            // lista privada só aparece para o dono (o título não vaza pela menção)
+            if ($m[1] === 'l' && $linha && $linha["privada"] && $linha["idCriadorLista"] != idUsuarioLogado($conn)) $linha = null;
+            if (!$linha) return '@menção removida';
+            return '<a class="mencao" href="' . $href . '">' . ($icone ? '<i class="bi ' . $icone . '"></i> ' : '@') . e($nome) . '</a>';
+        }, $html);
+    }
+
+    // marcadores de volta para "@Nome", para editar o texto; devolve [texto, menções para o campo escondido]
+    function mencoesParaEdicao($conn, $texto){
+        $lista = [];
+        $texto = preg_replace_callback('/@\[(u|f|c|l):(\d+)\]/', function($m) use ($conn, &$lista) {
+            $id = (int)$m[2];
+            $nome = match ($m[1]) {
+                'u' => getUsuarioById($conn, $id)["username"] ?? null,
+                'f' => getFilmeById($conn, $id)["titulo"] ?? null,
+                'c' => getComunidadeById($conn, $id)["titulo"] ?? null,
+                'l' => getListaById($conn, $id)["titulo"] ?? null,
+            };
+            if ($nome === null) return '';
+            $lista[] = ['tipo' => $m[1], 'id' => $id];
+            return '@' . $nome;
+        }, $texto ?? '');
+        return [$texto, $lista];
+    }
+
+    // para trechos dentro de links (prévias), onde não cabe outro link
+    function mencoesComoTexto($conn, $texto){
+        return mencoesParaEdicao($conn, $texto)[0];
+    }
+
+    // "@username" digitado à mão (sem o autocompletar, ex.: editor das publicações) também vira menção de pessoa
+    function mencoesPorNome($conn, $texto){
+        return preg_replace_callback('/(?<![\w@])@([\w.]+)/u', function($m) use ($conn) {
+            $nome = rtrim($m[1], '.');
+            $id = chatSql($conn, "SELECT id FROM usuarios WHERE username = ?", "s", $nome)[0]["id"] ?? null;
+            return $id ? "@[u:$id]" . substr($m[1], strlen($nome)) : $m[0];
+        }, $texto);
+    }
+
+    // autocompletar + nomes digitados; devolve [texto com marcadores, primeiro filme mencionado].
+    // Numa comunidade só membros podem ser mencionados: o resto volta a ser texto simples
+    function prepararMencoes($conn, $texto, $mencoesJson, $idComunidade = null){
+        [$texto, $filme] = aplicarMencoes($conn, $texto, json_decode($mencoesJson ?? '[]', true));
+        $texto = mencoesPorNome($conn, $texto);
+        return $idComunidade ? [mencoesSoDeMembros($conn, $texto, $idComunidade), null] : [$texto, $filme];
+    }
+
+    function mencoesSoDeMembros($conn, $texto, $idComunidade){
+        return preg_replace_callback('/@\[(u|f|c|l):(\d+)\]/', function($m) use ($conn, $idComunidade) {
+            if ($m[1] === 'u' && isMembro($conn, $idComunidade, (int)$m[2])) return $m[0];
+            return mencoesComoTexto($conn, $m[0]);
+        }, $texto);
+    }
+
+    // ---------- notificações ----------
+    // seguir de novo só atualiza a notificação antiga; menção e entrada repetidas não notificam outra vez
+    function notificar($conn, $para, $de, $tipo, $link, $contexto = ''){
+        if (!$para || (int)$para === (int)$de || bloqueou($conn, $para, $de) || bloqueou($conn, $de, $para)) return;
+        $existe = chatSql($conn, "SELECT id FROM notificacoes WHERE id_usuario = ? AND id_autor = ? AND tipo = ? AND link = ?", "iiss", $para, $de, $tipo, $link)[0]["id"] ?? null;
+        if ($existe && $tipo === 'seguiu') chatSql($conn, "UPDATE notificacoes SET lida = 0, criado_em = NOW() WHERE id = ?", "i", $existe);
+        elseif (!$existe) chatSql($conn, "INSERT INTO notificacoes (id_usuario, id_autor, tipo, link, contexto) VALUES (?, ?, ?, ?, ?)", "iisss", $para, $de, $tipo, $link, mb_substr($contexto, 0, 255));
+    }
+
+    function notificarMencoes($conn, $texto, $de, $link, $contexto){
+        preg_match_all('/@\[u:(\d+)\]/', $texto, $m);
+        foreach (array_unique($m[1]) as $id) notificar($conn, (int)$id, $de, 'mencao', $link, $contexto);
+    }
+
+    function getNotificacoes($conn, $eu, $limite = 30){
+        $bloqueio = idsBloqueioMutuo($conn, $eu) ?: [0];
+        return chatSql($conn, "SELECT n.*, u.username, u.foto FROM notificacoes n JOIN usuarios u ON u.id = n.id_autor
+            WHERE n.id_usuario = ? AND n.id_autor NOT IN (" . implode(',', array_map('intval', $bloqueio)) . ")
+            ORDER BY n.criado_em DESC, n.id DESC LIMIT ?", "ii", $eu, $limite);
+    }
+
+    function notificacoesNaoLidas($conn, $eu){
+        return (int)chatSql($conn, "SELECT COUNT(*) n FROM notificacoes WHERE id_usuario = ? AND lida = 0", "i", $eu)[0]["n"];
+    }
+
+    function notificacaoHtml($n){
+        $acao = match ($n["tipo"]) {
+            'seguiu' => 'começou a seguir você',
+            'pedido' => 'pediu para seguir você',
+            'aceitou' => 'aceitou seu pedido para seguir',
+            'entrou' => 'entrou em <strong>' . e($n["contexto"]) . '</strong>',
+            'convite' => 'convidou você para <strong>' . e($n["contexto"]) . '</strong>',
+            'pedidocom' => 'pediu para entrar em <strong>' . e($n["contexto"]) . '</strong>',
+            'aceitocom' => 'aceitou você em <strong>' . e($n["contexto"]) . '</strong>',
+            'sugestao' => 'adicionou sua sugestão <strong>' . e($n["contexto"]) . '</strong> ao catálogo',
+            default => 'mencionou você ' . e($n["contexto"]),
+        };
+        // pedidos (seguir ou entrar na comunidade): aceitar/recusar ali mesmo (botão não pode ficar dentro do link)
+        if ($n["tipo"] === 'pedido' || $n["tipo"] === 'pedidocom') {
+            $alvo = $n["tipo"] === 'pedidocom' ? ' data-comunidade="' . (int)preg_replace('/\D/', '', $n["link"]) . '"' : '';
+            return '<div class="notif' . ($n["lida"] ? '' : ' nova') . '">
+                <a href="perfil.php?id=' . (int)$n["id_autor"] . '"><img class="' . trim(fotoAdm($n["id_autor"])) . '" src="' . e($n["foto"]) . '" alt=""></a>
+                <span><span class="notif-texto"><a href="perfil.php?id=' . (int)$n["id_autor"] . '"><strong>' . e($n["username"]) . '</strong></a> ' . $acao . '</span><small>' . e(tempoRelativo($n["criado_em"])) . '</small>
+                    <span class="notif-acoes"><button type="button" class="btn btn-primary btn-sm" data-pedido="aceitar" data-id="' . (int)$n["id_autor"] . '"' . $alvo . '>Aceitar</button><button type="button" class="btn btn-sm btn-neutro" data-pedido="recusar" data-id="' . (int)$n["id_autor"] . '"' . $alvo . '>Recusar</button></span></span>
+            </div>';
+        }
+        return '<a class="notif' . ($n["lida"] ? '' : ' nova') . '" href="' . e($n["link"]) . '">
+                <img src="' . e($n["foto"]) . '" alt="">
+                <span><span class="notif-texto"><strong>' . e($n["username"]) . '</strong> ' . $acao . '</span><small>' . e(tempoRelativo($n["criado_em"])) . '</small></span>
+            </a>';
+    }
+
+    // troca cada "@Nome" que o autocompletar inseriu pelo marcador @[tipo:id]; o nome vem do banco, nunca do cliente.
+    // Devolve [texto, id do primeiro filme mencionado]
+    function aplicarMencoes($conn, $texto, $mencoes){
+        $primeiroFilme = null;
+        foreach (array_slice((array)$mencoes, 0, 20) as $m) {
+            $tipo = $m["tipo"] ?? ''; $id = (int)($m["id"] ?? 0);
+            $nome = match ($tipo) {
+                'u' => getUsuarioById($conn, $id)["username"] ?? null,
+                'f' => getFilmeById($conn, $id)["titulo"] ?? null,
+                'c' => getComunidadeById($conn, $id)["titulo"] ?? null,
+                'l' => getListaById($conn, $id)["titulo"] ?? null,
+                default => null,
+            };
+            $pos = $nome !== null ? mb_strpos($texto, '@' . $nome) : false;
+            if ($pos === false) continue;
+            $texto = mb_substr($texto, 0, $pos) . "@[$tipo:$id]" . mb_substr($texto, $pos + mb_strlen($nome) + 1);
+            if ($tipo === 'f' && !$primeiroFilme) $primeiroFilme = $id;
+        }
+        return [$texto, $primeiroFilme];
+    }
+
+    // mídia do post: imagem (mesmas regras das outras imagens do site) ou vídeo MP4/WebM de até 25 MB
+    function salvarMidiaFeed($arquivo){
+        if (($imagem = salvarImagemUpload($arquivo, "uploads/feed"))) return [$imagem, 'imagem'];
+        if (($arquivo["error"] ?? 1) !== UPLOAD_ERR_OK || $arquivo["size"] > 25 * 1024 * 1024) return [null, null];
+        $ext = ['video/mp4' => 'mp4', 'video/webm' => 'webm'][(new finfo(FILEINFO_MIME_TYPE))->file($arquivo["tmp_name"])] ?? null;
+        if (!$ext) return [null, null];
+        $nome = "uploads/feed/" . bin2hex(random_bytes(16)) . ".$ext";
+        return move_uploaded_file($arquivo["tmp_name"], __DIR__ . "/../$nome") ? [$nome, 'video'] : [null, null];
+    }
+
+    function votosFeedHtml($conn, $idPost, $eu){
+        $v = chatSql($conn, "SELECT COALESCE(SUM(voto = 1), 0) AS up, COALESCE(SUM(voto = -1), 0) AS down, COALESCE(MAX(CASE WHEN id_usuario = ? THEN voto END), 0) AS meu FROM feed_votos WHERE id_post = ?", "ii", $eu, $idPost)[0];
+        return str_replace('data-post=', 'data-feed=', votosPostHtml($idPost, (int)$v["up"], (int)$v["down"], (int)$v["meu"]));
+    }
+
+    // card do feed (post livre, publicação de comunidade ou avaliação)
+    // um post do feed no mesmo formato de getFeed (para a página do post)
+    function getFeedPost($conn, $id){
+        return chatSql($conn, "SELECT 'feed' AS tipo, id, id_usuario AS autor, texto, id_filme, midia, midia_tipo, criado_em AS data FROM feed_posts WHERE id = ?", "i", $id)[0] ?? null;
+    }
+
+    // comentários do post, sem os de quem tem bloqueio comigo
+    function getFeedComentarios($conn, $idPost, $eu){
+        $bloqueio = idsBloqueioMutuo($conn, $eu) ?: [0];
+        return chatSql($conn, "SELECT c.*, u.username, u.foto FROM feed_comentarios c JOIN usuarios u ON u.id = c.id_usuario
+            WHERE c.id_post = ? AND c.id_usuario NOT IN (" . implode(',', array_map('intval', $bloqueio)) . ") AND " . sqlPerfilVisivel('c.id_usuario', $eu) . " ORDER BY c.criado_em, c.id", "i", $idPost);
+    }
+
+    // o autor do comentário e o dono do post podem apagar
+    function feedComentarioHtml($conn, $c, $eu, $donoPost){
+        $apagar = $eu == $c["id_usuario"] || $eu == $donoPost
+            ? '<button type="button" class="feed-acao" data-excluir-comentario="' . (int)$c["id"] . '"><i class="bi bi-trash3"></i> Excluir</button>' : '';
+        return '<article class="feed-comentario" id="comentario-' . (int)$c["id"] . '">
+                <a href="perfil.php?id=' . (int)$c["id_usuario"] . '"><img class="feed-avatar' . fotoAdm($c["id_usuario"]) . '" src="' . e($c["foto"]) . '" alt=""></a>
+                <div class="feed-corpo">
+                    <header><a href="perfil.php?id=' . (int)$c["id_usuario"] . '" class="feed-nome">' . e($c["username"]) . seloHtml($c["id_usuario"]) . '</a> <time datetime="' . e($c["criado_em"]) . '">' . tempoRelativo($c["criado_em"]) . '</time></header>
+                    <p class="feed-texto">' . textoComMencoes($conn, $c["texto"]) . '</p>
+                    ' . ($apagar ? '<footer class="feed-rodape">' . $apagar . '</footer>' : '') . '
+                </div>
+            </article>';
+    }
+
+    function feedItemHtml($conn, $item, $eu){
+        $autor = getUsuarioById($conn, $item["autor"]);
+        if (!$autor) return '';
+        $filme = $item["id_filme"] ? getFilmeById($conn, $item["id_filme"]) : null;
+        $filmeHtml = $filme ? '<a class="feed-filme" href="filme.php?id=' . (int)$filme["id"] . '"><img src="' . e($filme["capa"]) . '" alt=""><span><strong>' . e($filme["titulo"]) . '</strong><small>' . e(substr($filme["dataDeLancamento"], 0, 4)) . '</small></span></a>' : '';
+        $acao = ''; $corpo = ''; $rodape = '';
+
+        if ($item["tipo"] === 'feed') {
+            $midia = '';
+            if ($item["midia"]) $midia = $item["midia_tipo"] === 'video'
+                ? '<video class="feed-midia" src="' . e($item["midia"]) . '" controls preload="metadata"></video>'
+                : '<a href="' . e($item["midia"]) . '" target="_blank" rel="noopener"><img class="feed-midia" src="' . e($item["midia"]) . '" alt="" loading="lazy"></a>';
+            $corpo = '<p class="feed-texto">' . textoComMencoes($conn, $item["texto"]) . '</p>' . $midia . $filmeHtml;
+            $nComentarios = count(getFeedComentarios($conn, $item["id"], $eu)); // só os que eu consigo ver
+            $rodape = votosFeedHtml($conn, $item["id"], $eu)
+                . '<a class="feed-acao" href="postFeed.php?id=' . (int)$item["id"] . '#comentarios"><i class="bi bi-chat"></i> ' . ($nComentarios ?: 'Comentar') . '</a>'
+                . ($item["autor"] == $eu
+                    ? '<button type="button" class="feed-acao" data-excluir-feed="' . (int)$item["id"] . '"><i class="bi bi-trash3"></i> Excluir</button>'
+                    : ($eu ? '<button type="button" class="feed-acao" data-denunciar="feed" data-id-feed="' . (int)$item["id"] . '" data-nome="' . e($autor["username"]) . '"><i class="bi bi-flag"></i> Denunciar</button>' : ''));
+        } elseif ($item["tipo"] === 'comunidade') {
+            $comunidade = getComunidadeById($conn, $item["comunidade_id"]);
+            $acao = 'publicou em <a href="comunidade.php?id=' . (int)$item["comunidade_id"] . '">' . e($comunidade["titulo"] ?? 'comunidade') . '</a>';
+            $corpo = '<a class="feed-publicacao" href="post.php?idPost=' . (int)$item["id"] . '"><strong>' . e($item["titulo"]) . '</strong>'
+                . '<p>' . e(mb_strimwidth(trim(html_entity_decode(strip_tags(mencoesComoTexto($conn, $item["texto"])))), 0, 280, '…')) . '</p></a>';
+        } else {
+            $acao = 'avaliou <a href="filme.php?id=' . (int)$filme["id"] . '">' . e($filme["titulo"] ?? '') . '</a>';
+            $corpo = '<div class="feed-avaliacao">' . $filmeHtml . '<div>' . gerarEstrelas($item["nota"]) . ($item["texto"] !== '' ? '<p class="feed-texto">' . textoComMencoes($conn, $item["texto"]) . '</p>' : '') . '</div></div>';
         }
 
-        if($user["role"] == 'user'){
-            return false;
+        return '<article class="feed-item" data-tipo="' . $item["tipo"] . '"' . ($item["tipo"] === 'feed' ? ' id="feed-' . (int)$item["id"] . '"' : '') . ' data-data="' . e($item["data"]) . '">
+                <a href="perfil.php?id=' . (int)$autor["id"] . '"><img class="feed-avatar' . fotoAdm($autor["id"]) . '" src="' . e($autor["foto"]) . '" alt=""></a>
+                <div class="feed-corpo">
+                    <header><a href="perfil.php?id=' . (int)$autor["id"] . '" class="feed-nome">' . e($autor["username"]) . seloHtml($autor["id"]) . '</a>' . ($acao ? ' <span class="feed-verbo">' . $acao . '</span>' : '') . ' <time datetime="' . e($item["data"]) . '">' . tempoRelativo($item["data"]) . '</time></header>
+                    ' . $corpo . ($rodape ? '<footer class="feed-rodape">' . $rodape . '</footer>' : '') . '
+                </div>
+            </article>';
+    }
+
+
+
+    // quem é seguido por quem eu sigo (amigos de amigos), depois quem tem mais seguidores
+    function quemSeguir($conn, $eu, $limite = 4){
+        $bloqueio = idsBloqueioMutuo($conn, $eu);
+        $gente = chatSql($conn, "SELECT u.id, u.username, u.foto,
+                (SELECT COUNT(*) FROM seguidores s WHERE s.id_usuario_seguindo = u.id AND s.id_usuario_seguidor IN (SELECT id_usuario_seguindo FROM seguidores WHERE id_usuario_seguidor = ?)) AS em_comum,
+                (SELECT COUNT(*) FROM seguidores s WHERE s.id_usuario_seguindo = u.id) AS seguidores
+            FROM usuarios u WHERE u.id <> ? AND u.banido_em IS NULL
+            AND u.id NOT IN (SELECT id_usuario_seguindo FROM seguidores WHERE id_usuario_seguidor = ?)
+            ORDER BY em_comum DESC, seguidores DESC LIMIT 20", "iii", $eu, $eu, $eu);
+        return array_slice(array_values(array_filter($gente, fn($u) => !in_array((int)$u["id"], $bloqueio, true))), 0, $limite);
+    }
+
+
+    // ---------- lateral do feed ----------
+    // filmes mais comentados no site na semana (avaliações + posts do feed com o filme); sem nada, o mês
+    function emAlta($conn, $limite = 5){
+        foreach ([7, 30] as $dias) {
+            $r = chatSql($conn, "SELECT f.id, f.titulo, f.capa, COUNT(*) AS n FROM (
+                    SELECT id_filme FROM analises WHERE criado_em > NOW() - INTERVAL ? DAY
+                    UNION ALL SELECT id_filme FROM feed_posts WHERE id_filme IS NOT NULL AND criado_em > NOW() - INTERVAL ? DAY
+                ) x JOIN filmes f ON f.id = x.id_filme GROUP BY f.id ORDER BY n DESC LIMIT ?", "iii", $dias, $dias, $limite);
+            if ($r) return [$r, $dias];
+        }
+        return [[], 0];
+    }
+
+    // mais avaliados (quantidade) ou melhor nota média; a média exige 2+ avaliações para um 5 solitário não liderar
+    function rankingAvaliacoes($conn, $porNota, $limite = 5){
+        return chatSql($conn, "SELECT f.id, f.titulo, f.capa, COUNT(*) AS n, ROUND(AVG(a.nota), 1) AS media FROM analises a JOIN filmes f ON f.id = a.id_filme
+            WHERE NOT EXISTS (SELECT 1 FROM avaliacoesretidas r WHERE r.idFilme = a.id_filme AND r.idUsuario = a.id_usuario)
+            GROUP BY f.id " . ($porNota ? "HAVING n >= 2 ORDER BY media DESC, n DESC" : "ORDER BY n DESC, media DESC") . " LIMIT ?", "i", $limite);
+    }
+
+    // filmes do site que fazem aniversário de lançamento nesta semana (3 dias para cada lado)
+    function nestaSemanaNaHistoria($conn, $limite = 3){
+        return chatSql($conn, "SELECT id, titulo, capa, dataDeLancamento, YEAR(CURDATE()) - YEAR(dataDeLancamento) AS anos FROM filmes
+            WHERE YEAR(dataDeLancamento) < YEAR(CURDATE())
+            AND ABS(DATEDIFF(DATE(CONCAT(YEAR(CURDATE()), DATE_FORMAT(dataDeLancamento, '-%m-%d'))), CURDATE())) <= 3
+            ORDER BY anos DESC LIMIT ?", "i", $limite);
+    }
+
+    // números do usuário para a lateral: avaliações, média, gênero favorito, posts e saldo de votos
+    function meusNumeros($conn, $eu){
+        $a = chatSql($conn, "SELECT COUNT(*) AS n, AVG(nota) AS media FROM analises WHERE id_usuario = ?", "i", $eu)[0];
+        $p = chatSql($conn, "SELECT COUNT(DISTINCT p.id) AS posts, COALESCE(SUM(v.voto), 0) AS saldo FROM feed_posts p LEFT JOIN feed_votos v ON v.id_post = p.id WHERE p.id_usuario = ?", "i", $eu)[0];
+        $gosto = perfilGosto($conn, $eu)['gosta'][0] ?? null;
+        return ['avaliacoes' => (int)$a["n"], 'media' => $a["media"] ? round($a["media"], 1) : null, 'genero' => GENEROS[$gosto] ?? null, 'posts' => (int)$p["posts"], 'saldo' => (int)$p["saldo"]];
+    }
+
+    // ---------- Chat ----------
+    function chatSql($conn, $sql, $tipos = '', ...$valores){
+        $stmt = mysqli_prepare($conn, $sql);
+        if ($tipos) mysqli_stmt_bind_param($stmt, $tipos, ...$valores);
+        mysqli_stmt_execute($stmt);
+        $r = mysqli_stmt_get_result($stmt);
+        return $r ? mysqli_fetch_all($r, MYSQLI_ASSOC) : mysqli_stmt_affected_rows($stmt);
+    }
+
+    function membrosConversa($conn, $idConversa){
+        return chatSql($conn, "SELECT u.id, u.username, u.foto, m.status FROM conversa_membros m JOIN usuarios u ON u.id = m.id_usuario WHERE m.id_conversa = ? ORDER BY u.username", "i", $idConversa);
+    }
+
+    // a conversa como o usuário a vê (com o status dele), ou null se ele não participa
+    function conversaDoUsuario($conn, $idConversa, $idUsuario){
+        $c = chatSql($conn, "SELECT c.*, m.status, m.lida_ate FROM conversas c JOIN conversa_membros m ON m.id_conversa = c.id AND m.id_usuario = ? WHERE c.id = ?", "ii", $idUsuario, $idConversa)[0] ?? null;
+        if (!$c) return null;
+        $c["membros"] = membrosConversa($conn, $idConversa);
+        $outros = array_values(array_filter($c["membros"], fn($m) => $m["id"] != $idUsuario));
+        $c["outro"] = $c["grupo"] ? null : ($outros[0] ?? null);
+        // conversa privada com bloqueio em qualquer sentido fica só leitura
+        $c["bloqueada"] = $c["outro"] && (bloqueou($conn, $idUsuario, $c["outro"]["id"]) || bloqueou($conn, $c["outro"]["id"], $idUsuario));
+        return $c;
+    }
+
+    function getConversas($conn, $idUsuario){
+        $lista = [];
+        foreach (chatSql($conn, "SELECT m.id_conversa FROM conversa_membros m JOIN conversas c ON c.id = m.id_conversa WHERE m.id_usuario = ? ORDER BY c.atualizada_em DESC", "i", $idUsuario) as $r) {
+            $c = conversaDoUsuario($conn, $r["id_conversa"], $idUsuario);
+            $c["ultima"] = chatSql($conn, "SELECT m.texto, m.criada_em, m.id_usuario, u.username FROM mensagens m LEFT JOIN usuarios u ON u.id = m.id_usuario WHERE m.id_conversa = ? ORDER BY m.id DESC LIMIT 1", "i", $c["id"])[0] ?? null;
+            $c["nao_lidas"] = (int)chatSql($conn, "SELECT COUNT(*) n FROM mensagens WHERE id_conversa = ? AND id > ? AND (id_usuario IS NULL OR id_usuario <> ?)", "iii", $c["id"], $c["lida_ate"], $idUsuario)[0]["n"];
+            $lista[] = $c;
+        }
+        return $lista;
+    }
+
+    // número no ícone de mensagens: solicitações recebidas + conversas com mensagem não lida
+    function chatPendencias($conn, $idUsuario){
+        return (int)chatSql($conn, "SELECT COUNT(*) n FROM conversa_membros m WHERE m.id_usuario = ? AND (m.status = 'pendente'
+            OR EXISTS (SELECT 1 FROM mensagens x WHERE x.id_conversa = m.id_conversa AND x.id > m.lida_ate AND (x.id_usuario IS NULL OR x.id_usuario <> m.id_usuario)))", "i", $idUsuario)[0]["n"];
+    }
+
+    // conversa privada já existente entre os dois, ou uma nova: quem chama já aceita, o outro recebe a solicitação
+    function abrirConversaPrivada($conn, $idUsuario, $idOutro){
+        $existente = chatSql($conn, "SELECT c.id FROM conversas c JOIN conversa_membros a ON a.id_conversa = c.id AND a.id_usuario = ?
+            JOIN conversa_membros b ON b.id_conversa = c.id AND b.id_usuario = ? WHERE c.grupo = 0 LIMIT 1", "ii", $idUsuario, $idOutro);
+        if ($existente) return (int)$existente[0]["id"];
+        chatSql($conn, "INSERT INTO conversas (grupo, criador_id) VALUES (0, ?)", "i", $idUsuario);
+        $id = mysqli_insert_id($conn);
+        chatSql($conn, "INSERT INTO conversa_membros (id_conversa, id_usuario, status) VALUES (?, ?, 'aceito'), (?, ?, 'pendente')", "iiii", $id, $idUsuario, $id, $idOutro);
+        return $id;
+    }
+
+    function criarGrupo($conn, $idUsuario, $nome, $membros){
+        chatSql($conn, "INSERT INTO conversas (grupo, nome, criador_id) VALUES (1, ?, ?)", "si", $nome, $idUsuario);
+        $id = mysqli_insert_id($conn);
+        chatSql($conn, "INSERT INTO conversa_membros (id_conversa, id_usuario, status) VALUES (?, ?, 'aceito')", "ii", $id, $idUsuario);
+        foreach ($membros as $m) chatSql($conn, "INSERT IGNORE INTO conversa_membros (id_conversa, id_usuario, status) VALUES (?, ?, 'pendente')", "ii", $id, $m);
+        return $id;
+    }
+
+    function getMensagens($conn, $idConversa, $depoisDe = 0){
+        return chatSql($conn, "SELECT m.id, m.texto, m.criada_em, m.id_usuario, u.username, u.foto FROM mensagens m LEFT JOIN usuarios u ON u.id = m.id_usuario
+            WHERE m.id_conversa = ? AND m.id > ? ORDER BY m.id DESC LIMIT 200", "ii", $idConversa, $depoisDe);
+    }
+
+    function enviarMensagem($conn, $idConversa, $idUsuario, $texto){
+        chatSql($conn, "INSERT INTO mensagens (id_conversa, id_usuario, texto) VALUES (?, ?, ?)", "iis", $idConversa, $idUsuario, $texto);
+        $id = mysqli_insert_id($conn);
+        chatSql($conn, "UPDATE conversas SET atualizada_em = NOW() WHERE id = ?", "i", $idConversa);
+        chatSql($conn, "UPDATE conversa_membros SET lida_ate = ? WHERE id_conversa = ? AND id_usuario = ?", "iii", $id, $idConversa, $idUsuario);
+        return $id;
+    }
+
+    // ---------- Denúncias ----------
+    function motivosDenuncia(){
+        return [
+            'spam' => 'Spam ou propaganda',
+            'assedio' => 'Assédio ou bullying',
+            'odio' => 'Discurso de ódio ou discriminação',
+            'ofensivo' => 'Conteúdo ofensivo ou impróprio',
+            'spoiler' => 'Spoilers sem aviso',
+            'falso' => 'Perfil falso ou se passando por outra pessoa',
+            'outro' => 'Outro motivo',
+        ];
+    }
+
+    // o mesmo alvo (perfil, publicação ou avaliação) só tem uma denúncia aberta por pessoa
+    function temDenunciaAberta($conn, $idDenunciante, $tipo, $idDenunciado, $idPost = null, $idFilme = null, $idFeed = null){
+        $stmt = mysqli_prepare($conn, "SELECT 1 FROM denuncias WHERE id_denunciante = ? AND tipo = ? AND id_denunciado = ? AND id_post <=> ? AND id_filme <=> ? AND id_feed <=> ? AND status = 'aberta'");
+        mysqli_stmt_bind_param($stmt, "isiiii", $idDenunciante, $tipo, $idDenunciado, $idPost, $idFilme, $idFeed);
+        mysqli_stmt_execute($stmt);
+        return (bool)mysqli_fetch_row(mysqli_stmt_get_result($stmt));
+    }
+
+    function criarDenuncia($conn, $idDenunciante, $tipo, $idDenunciado, $idPost, $idFilme, $motivo, $detalhes, $idFeed = null){
+        $stmt = mysqli_prepare($conn, "INSERT INTO denuncias (tipo, id_denunciante, id_denunciado, id_post, id_filme, id_feed, motivo, detalhes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        mysqli_stmt_bind_param($stmt, "siiiiiss", $tipo, $idDenunciante, $idDenunciado, $idPost, $idFilme, $idFeed, $motivo, $detalhes);
+        return mysqli_stmt_execute($stmt);
+    }
+
+    // modal de denúncia do site inteiro; denunciar.js preenche o alvo a partir do botão [data-denunciar] clicado
+    function modalDenunciaHtml(){
+        $motivos = '';
+        foreach (motivosDenuncia() as $chave => $nome) {
+            $motivos .= '<label class="denuncia-motivo" data-motivo="' . e($chave) . '"><input type="radio" name="motivo" value="' . e($chave) . '"><span>' . e($nome) . '</span><i class="bi bi-check-circle-fill"></i></label>';
+        }
+        return '
+    <div class="modal fade" id="modalDenunciar" tabindex="-1" aria-labelledby="modalDenunciarTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content denuncia" id="formDenuncia" novalidate>
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalDenunciarTitulo"><i class="bi bi-flag"></i> <span>Denunciar</span></h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="denuncia-sub">Quem foi denunciado não fica sabendo quem denunciou.</p>
+                    <div class="denuncia-motivos">' . $motivos . '</div>
+                    <label for="denunciaDetalhes" class="form-label mt-3">Detalhes <span class="text-white-50">(opcional)</span></label>
+                    <textarea class="form-control" id="denunciaDetalhes" name="detalhes" rows="3" maxlength="500"></textarea>
+                    <div class="error mt-2" id="denunciaErro" role="alert"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger" id="btnEnviarDenuncia"><i class="bi bi-send"></i> Enviar denúncia</button>
+                </div>
+            </form>
+            <div class="modal-content denuncia denuncia-enviada" hidden>
+                <div class="modal-body">
+                    <span class="excluir-icone" data-tipo="sucesso"><i class="bi bi-check-lg"></i></span>
+                    <h5>Denúncia enviada</h5>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-primary" data-bs-dismiss="modal">Fechar</button></div>
+            </div>
+        </div>
+    </div>';
+    }
+
+    // filtro SQL que pega todas as denúncias abertas sobre o mesmo conteúdo da denúncia $d
+    function filtroConteudoDenuncia($d){
+        if ($d["tipo"] === 'feed') return ["tipo = 'feed' AND id_feed = ?", "i", [(int)$d["id_feed"]]];
+        return $d["tipo"] === 'post'
+            ? ["tipo = 'post' AND id_post = ?", "i", [(int)$d["id_post"]]]
+            : ["tipo = 'analise' AND id_filme = ? AND id_denunciado = ?", "ii", [(int)$d["id_filme"], (int)$d["id_denunciado"]]];
+    }
+
+    function excluirConteudoDenunciado($conn, $d){
+        if ($d["tipo"] === 'post') return !$d["id_post"] || deletarPost($conn, $d["id_post"]);
+        if ($d["tipo"] === 'analise') return deleteAnalise($conn, $d["id_filme"], $d["id_denunciado"]);
+        if ($d["tipo"] === 'feed') return !$d["id_feed"] || chatSql($conn, "DELETE FROM feed_posts WHERE id = ?", "i", $d["id_feed"]) !== false;
+        return true;
+    }
+
+    function getDenuncias($conn, $status){
+        $stmt = mysqli_prepare($conn, "SELECT d.*, a.username AS denunciante, a.foto AS foto_denunciante,
+                b.username AS denunciado, b.foto AS foto_denunciado, b.role AS role_denunciado, b.banido_em, b.suspenso_ate,
+                (SELECT COUNT(*) FROM denuncias x WHERE x.id_denunciado = d.id_denunciado AND x.status = 'aberta') AS abertas_contra,
+                p.titulo AS post_titulo, p.comentario AS post_texto, p.elemento_pai_id AS post_pai, c.id AS comunidade_id, c.titulo AS comunidade,
+                an.comentario AS analise_texto, an.nota AS analise_nota, f.titulo AS filme, f.capa AS filme_capa, fp.texto AS feed_texto
+            FROM denuncias d JOIN usuarios a ON a.id = d.id_denunciante JOIN usuarios b ON b.id = d.id_denunciado
+            LEFT JOIN post p ON p.id = d.id_post LEFT JOIN comunidades c ON c.id = p.comunidade_id
+            LEFT JOIN analises an ON d.tipo = 'analise' AND an.id_filme = d.id_filme AND an.id_usuario = d.id_denunciado
+            LEFT JOIN filmes f ON f.id = d.id_filme LEFT JOIN feed_posts fp ON fp.id = d.id_feed
+            WHERE d.status = ? ORDER BY " . ($status === 'aberta' ? 'd.criada_em' : 'd.resolvida_em DESC LIMIT 30'));
+        mysqli_stmt_bind_param($stmt, "s", $status);
+        mysqli_stmt_execute($stmt);
+        return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+    }
+
+    function getDenunciaById($conn, $id){
+        $stmt = mysqli_prepare($conn, "SELECT * FROM denuncias WHERE id = ?");
+        mysqli_stmt_bind_param($stmt, "i", $id);
+        mysqli_stmt_execute($stmt);
+        return mysqli_fetch_assoc(mysqli_stmt_get_result($stmt)) ?: false;
+    }
+
+    // descartar (OK) fecha a denúncia (num conteúdo, todas sobre ele); excluir apaga o conteúdo e fecha as dele;
+    // suspender/banir pune o autor, fecha todas as abertas contra a pessoa e, numa aba de conteúdo,
+    // apaga tudo dela que foi denunciado naquela aba (comentários ou avaliações)
+    function resolverDenuncia($conn, $d, $idAdm, $acao){
+        $conteudo = $d["tipo"] !== 'usuario';
+        $punir = in_array($acao, ['suspender', 'banir'], true);
+        if ($acao === 'excluir' && !$conteudo) return false;
+        if ($punir && !moderarUsuario($conn, $d["id_denunciado"], $acao)) return false;
+        $apagar = [$d];
+        if ($punir && $conteudo) {
+            $stmt = mysqli_prepare($conn, "SELECT * FROM denuncias WHERE status = 'aberta' AND id_denunciado = ? AND tipo = ?");
+            mysqli_stmt_bind_param($stmt, "is", $d["id_denunciado"], $d["tipo"]);
+            mysqli_stmt_execute($stmt);
+            $apagar = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
         }
 
+        if ($punir) [$onde, $tipos, $valores] = ["id_denunciado = ?", "i", [(int)$d["id_denunciado"]]];
+        elseif ($conteudo) [$onde, $tipos, $valores] = filtroConteudoDenuncia($d);
+        else [$onde, $tipos, $valores] = ["id = ?", "i", [(int)$d["id"]]];
+
+        // fecha antes de apagar: o id_post vira NULL quando a publicação some
+        $stmt = mysqli_prepare($conn, "UPDATE denuncias SET status = 'resolvida', acao = ?, resolvida_por = ?, resolvida_em = NOW() WHERE status = 'aberta' AND $onde");
+        mysqli_stmt_bind_param($stmt, "si" . $tipos, $acao, $idAdm, ...$valores);
+        if (!mysqli_stmt_execute($stmt)) return false;
+        if ($acao === 'descartar' || !$conteudo) return true;
+        foreach ($apagar as $x) excluirConteudoDenunciado($conn, $x);
         return true;
     }
 
     function getAllusuarios($conn, $idUsuarioLogado){
-        $command = "SELECT id, username, email, foto, bio, role FROM usuarios WHERE id != 1 AND id != ?";
+        $command = "SELECT id, username, email, foto, bio, role, suspenso_ate, banido_em FROM usuarios WHERE id != 1 AND id != ? ORDER BY username";
 
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_bind_param($stmt, "i", $idUsuarioLogado);
@@ -72,7 +951,7 @@
     }
 
     function getUsuarioById($conn, $idUsuario){
-        $command = "SELECT id, username, email, foto, bio, role FROM usuarios WHERE id = ?";
+        $command = "SELECT id, username, foto, bio, role, banner, privado FROM usuarios WHERE id = ?";
 
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_bind_param($stmt, "i", $idUsuario);
@@ -90,7 +969,9 @@
 
     function getIdUsuarioByToken($conn,$token){
        
-        $sql = "Select id_usuario, data_expiracao from usuario_token where token = ?";
+        // conta banida ou suspensa não tem sessão válida, mesmo com token antigo
+        $sql = "SELECT t.id_usuario, t.data_expiracao FROM usuario_token t JOIN usuarios u ON u.id = t.id_usuario
+                WHERE t.token = ? AND t.data_expiracao > NOW() AND u.banido_em IS NULL AND (u.suspenso_ate IS NULL OR u.suspenso_ate <= NOW())";
     
         $usuarioToken = false;
     
@@ -154,11 +1035,52 @@
         return $result ? mysqli_insert_id($conn) : false;
     }
 
-    function updateUsuario($conn, $id, $username, $foto, $bio){
-        $command = "UPDATE `usuarios` SET `username`= ?,`foto`= ?, `bio`= ?   WHERE id = ?";
+    // banners pré-definidos do perfil: slug => nome (arquivo em assets/img/banners/<slug>.jpg)
+    function bannersPerfil(){
+        return ['azul' => 'Azul', 'roxo' => 'Roxo', 'neon' => 'Neon', 'oceano' => 'Oceano', 'aurora' => 'Aurora',
+                'floresta' => 'Floresta', 'por-do-sol' => 'Pôr do sol', 'brasa' => 'Brasa', 'cinema' => 'Cinema'];
+    }
+
+    // "cinebrasil" (arte da marca) é opção exclusiva de admins
+    function bannersDisponiveis($idUsuario){
+        return bannersPerfil() + ($idUsuario && ehAdmSite($idUsuario) ? ['cinebrasil' => 'CineBrasil'] : []);
+    }
+
+    function bannerPerfil($slug, $idUsuario = null){
+        return 'assets/img/banners/' . (isset(bannersDisponiveis($idUsuario)[$slug]) ? $slug : 'azul') . '.jpg';
+    }
+
+    // admins do site (borda dourada na foto) e contas oficiais (selo); lidos uma vez por requisição
+    function marcasUsuarios(){
+        static $m;
+        if ($m === null) {
+            $c = connect();
+            $m = ['adm' => [], 'oficial' => []];
+            foreach (chatSql($c, "SELECT id, role = 'admin' AS adm, verificado FROM usuarios WHERE role = 'admin' OR verificado = 1") as $u) {
+                if ($u["adm"]) $m['adm'][] = (int)$u["id"];
+                if ($u["verificado"]) $m['oficial'][] = (int)$u["id"];
+            }
+            disconnect($c);
+        }
+        return $m;
+    }
+    function ehAdmSite($id){ return in_array((int)$id, marcasUsuarios()['adm'], true); }
+    function ehOficial($id){ return in_array((int)$id, marcasUsuarios()['oficial'], true); }
+    function fotoAdm($id){ return ehAdmSite($id) && !ehOficial($id) ? ' foto-adm' : ''; } // a conta oficial já tem o selo
+    function seloHtml($id){
+        return ehOficial($id) ? '<i class="bi bi-patch-check-fill selo-oficial" title="Conta oficial" aria-label="Conta oficial"></i>' : '';
+    }
+
+    function updateUsuario($conn, $id, $username, $foto, $bio, $banner){
+        $command = "UPDATE `usuarios` SET `username`= ?,`foto`= ?, `bio`= ?, `banner` = ?   WHERE id = ?";
         $stmt = mysqli_prepare($conn, $command);
-        mysqli_stmt_bind_param($stmt, "sssi", $username, $foto, $bio, $id);
+        mysqli_stmt_bind_param($stmt, "ssssi", $username, $foto, $bio, $banner, $id);
         $result = mysqli_stmt_execute($stmt);
+
+        // o nome da watchlist não é editável: acompanha o username
+        $stmt = mysqli_prepare($conn, "UPDATE listas SET titulo = CONCAT('Watchlist de ', ?) WHERE watchlist_de = ?");
+        mysqli_stmt_bind_param($stmt, "si", $username, $id);
+        mysqli_stmt_execute($stmt);
 
         return $result ? true : false;
     }
@@ -200,7 +1122,7 @@
             if(!password_verify($password, $user["senha"])){
                 $user = false;
             } else{
-                unset($user["password"]);
+                unset($user["senha"]);
             }
         }
 
@@ -211,7 +1133,7 @@
         $bytes = random_bytes(16);
         $token = bin2hex($bytes);
     
-        $validade = date('Y-m-d H:i:s', strtotime('+10 days'));
+        $validade = date('Y-m-d H:i:s', strtotime('+30 days'));
     
         $sql = "Insert into usuario_token(id_usuario, token, data_expiracao) values (?, ?, ?)";
     
@@ -222,32 +1144,6 @@
         $result = mysqli_stmt_execute($stmt);
     
         return $result ? $token : false;    
-    }
-
-    function adicionaTokenUsuario($conexao, $idUsuario, $token, $validade) {
-        if (!$conexao || !$idUsuario || !$token || !$validade) {
-            return false;
-        }
-    
-        $sql = "INSERT INTO usuario_token (id_usuario, token, data_expiracao) 
-                VALUES (?, ?, ?)
-                ON DUPLICATE KEY UPDATE token = ?, data_expiracao = ?";
-    
-        $stmt = mysqli_prepare($conexao, $sql);
-    
-        if (!$stmt) {
-            return false;
-        }
-    
-        mysqli_stmt_bind_param($stmt, "issss", $idUsuario, $token, $validade, $token, $validade);
-    
-        if (!mysqli_stmt_execute($stmt)) {
-            mysqli_stmt_close($stmt);
-            return false;
-        }
-    
-        mysqli_stmt_close($stmt);
-        return true;
     }
 
     //filme
@@ -298,7 +1194,7 @@
     }
 
     function getAllFilmes($conn){
-        $command = "SELECT id, titulo, capa, foto FROM filmes";
+        $command = "SELECT id, titulo, capa, foto, dataDeLancamento FROM filmes";
 
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_execute($stmt);
@@ -337,6 +1233,7 @@
     }
 
     function deleteAnalise($conn, $idFilme, $idUsuario){
+        permitirAvaliacaoRetida($conn, $idFilme, $idUsuario);
         $command = "DELETE FROM analises WHERE id_filme = ? AND id_usuario = ?";
 
         $stmt = mysqli_prepare($conn, $command);
@@ -353,6 +1250,54 @@
         $result = mysqli_stmt_execute($stmt);
 
         return $result ? true : false;
+    }
+
+    // ---------- Watchlist ----------
+    // a watchlist é uma lista comum do usuário marcada com watchlist_de = id do dono (UNIQUE: uma por usuário).
+    // Sempre existe: é criada na primeira vez que alguém pede por ela. Pode ser editada, nunca excluída.
+    function idWatchlist($conn, $idUsuario){
+        $buscar = function() use ($conn, $idUsuario){
+            $stmt = mysqli_prepare($conn, "SELECT id FROM listas WHERE watchlist_de = ?");
+            mysqli_stmt_bind_param($stmt, "i", $idUsuario);
+            mysqli_stmt_execute($stmt);
+            return mysqli_fetch_row(mysqli_stmt_get_result($stmt))[0] ?? null;
+        };
+        $id = $buscar();
+        if (!$id) {
+            $stmt = mysqli_prepare($conn, "INSERT IGNORE INTO listas (titulo, descricao, idCriadorLista, watchlist_de) SELECT CONCAT('Watchlist de ', username), '', id, id FROM usuarios WHERE id = ?");
+            mysqli_stmt_bind_param($stmt, "i", $idUsuario);
+            mysqli_stmt_execute($stmt);
+            $id = $buscar();
+        }
+        return (int)$id;
+    }
+
+    function naWatchlist($conn, $idUsuario, $idFilme){
+        $stmt = mysqli_prepare($conn, "SELECT 1 FROM lista_filmes lf JOIN listas l ON l.id = lf.id_lista WHERE l.watchlist_de = ? AND lf.id_filme = ?");
+        mysqli_stmt_bind_param($stmt, "ii", $idUsuario, $idFilme);
+        mysqli_stmt_execute($stmt);
+        return (bool)mysqli_fetch_row(mysqli_stmt_get_result($stmt));
+    }
+
+    // adiciona se não está, remove se está; devolve o novo estado
+    function alternarWatchlist($conn, $idUsuario, $idFilme){
+        $esta = naWatchlist($conn, $idUsuario, $idFilme);
+        $esta ? removeFilmeLista($conn, idWatchlist($conn, $idUsuario), $idFilme)
+              : addFilmeInLista($conn, idWatchlist($conn, $idUsuario), $idFilme);
+        return !$esta;
+    }
+
+    function removerDaWatchlist($conn, $idUsuario, $idFilme){
+        $stmt = mysqli_prepare($conn, "DELETE lf FROM lista_filmes lf JOIN listas l ON l.id = lf.id_lista WHERE l.watchlist_de = ? AND lf.id_filme = ?");
+        mysqli_stmt_bind_param($stmt, "ii", $idUsuario, $idFilme);
+        mysqli_stmt_execute($stmt);
+    }
+
+    function getWatchlist($conn, $idUsuario){
+        $stmt = mysqli_prepare($conn, "SELECT f.id, f.titulo, f.capa FROM lista_filmes lf JOIN listas l ON l.id = lf.id_lista JOIN filmes f ON f.id = lf.id_filme WHERE l.watchlist_de = ? ORDER BY lf.ordem");
+        mysqli_stmt_bind_param($stmt, "i", $idUsuario);
+        mysqli_stmt_execute($stmt);
+        return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
     }
 
     function jaAnalisei($conn, $idFilme, $idUsuario){
@@ -387,15 +1332,51 @@
 
         if($result){
             while($analise = mysqli_fetch_assoc($result)){
-                $conn = connect();
                 if(!isAvaliacaoRetida($conn, $analise["id_filme"], $analise["id_usuario"])){
                     array_push($analises, $analise);
                 }
-                disconnect($conn);
             }
         }
 
         return $analises;
+    }
+
+    // análises visíveis do filme com autor, contagem de votos e o voto de quem está logado
+    function getAnalisesFilmeComVotos($conn, $idFilme, $idLogado){
+        $command = "SELECT a.id_filme, a.id_usuario, a.comentario, a.nota, a.criado_em, u.username, u.foto,
+                COALESCE(SUM(v.voto = 1), 0) AS up, COALESCE(SUM(v.voto = -1), 0) AS down,
+                COALESCE(MAX(CASE WHEN v.id_usuario = ? THEN v.voto END), 0) AS meu_voto
+            FROM analises a
+            JOIN usuarios u ON u.id = a.id_usuario
+            LEFT JOIN votos_analises v ON v.id_filme = a.id_filme AND v.id_autor = a.id_usuario
+            WHERE a.id_filme = ?
+              AND NOT EXISTS (SELECT 1 FROM avaliacoesretidas r WHERE r.idFilme = a.id_filme AND r.idUsuario = a.id_usuario)
+              AND NOT EXISTS (SELECT 1 FROM bloqueios b WHERE b.id_bloqueador = a.id_usuario AND b.id_bloqueado = ?)
+              AND " . sqlPerfilVisivel('a.id_usuario', $idLogado) . "
+            GROUP BY a.id_filme, a.id_usuario
+            ORDER BY a.criado_em DESC";
+        $stmt = mysqli_prepare($conn, $command);
+        $idLogado = (int)$idLogado;
+        mysqli_stmt_bind_param($stmt, "iii", $idLogado, $idFilme, $idLogado);
+        mysqli_stmt_execute($stmt);
+        return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+    }
+
+    // mesmo voto de novo desfaz; voto oposto troca
+    function votarAnalise($conn, $idFilme, $idAutor, $idUsuario, $voto){
+        $stmt = mysqli_prepare($conn, "SELECT voto FROM votos_analises WHERE id_filme = ? AND id_autor = ? AND id_usuario = ?");
+        mysqli_stmt_bind_param($stmt, "iii", $idFilme, $idAutor, $idUsuario);
+        mysqli_stmt_execute($stmt);
+        $atual = mysqli_fetch_row(mysqli_stmt_get_result($stmt));
+
+        if ($atual && (int)$atual[0] === $voto) {
+            $stmt = mysqli_prepare($conn, "DELETE FROM votos_analises WHERE id_filme = ? AND id_autor = ? AND id_usuario = ?");
+            mysqli_stmt_bind_param($stmt, "iii", $idFilme, $idAutor, $idUsuario);
+        } else {
+            $stmt = mysqli_prepare($conn, "INSERT INTO votos_analises (id_filme, id_autor, id_usuario, voto) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE voto = VALUES(voto)");
+            mysqli_stmt_bind_param($stmt, "iiii", $idFilme, $idAutor, $idUsuario, $voto);
+        }
+        return mysqli_stmt_execute($stmt);
     }
 
     function getAnalisesByIdUsuario($conn, $idUsuario){
@@ -410,11 +1391,9 @@
 
         if($result){
             while($analise = mysqli_fetch_assoc($result)){
-                $conn = connect();
                 if(!isAvaliacaoRetida($conn, $analise["id_filme"], $analise["id_usuario"])){
                     array_push($analises, $analise);
                 }
-                disconnect($conn);
             }
         }
 
@@ -459,26 +1438,15 @@
         return false;
     }
 
+    // estrela com preenchimento parcial (0–100%): a parte vazia fica apagada
+    function estrelaHtml($pct, $valor = null){
+        return '<span class="est"' . ($valor ? ' data-value="' . (int)$valor . '"' : '') . ' style="--p:' . (int)$pct . '%"><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i></span>';
+    }
+
     function gerarEstrelas($nota){
         $estrelas = '';
-
-        for ($i = 1; $i <= 5; $i++) {
-            if($nota >= $i){
-                $estrelas .= '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-star-fill estrela" viewBox="0 0 16 16">
-                                <path d="M3.612 15.443c-.386.198-.824-.149-.746-.592l.83-4.73L.173 6.765c-.329-.314-.158-.888.283-.95l4.898-.696L7.538.792c.197-.39.73-.39.927 0l2.184 4.327 4.898.696c.441.062.612.636.282.95l-3.522 3.356.83 4.73c.078.443-.36.79-.746.592L8 13.187l-4.389 2.256z"/>
-                            </svg>';
-            } else if($nota == $i - 0.5){
-                $estrelas .= '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-star-half meia-estrela" viewBox="0 0 16 16">
-                                    <path d="M5.354 5.119 7.538.792A.52.52 0 0 1 8 .5c.183 0 .366.097.465.292l2.184 4.327 4.898.696A.54.54 0 0 1 16 6.32a.55.55 0 0 1-.17.445l-3.523 3.356.83 4.73c.078.443-.36.79-.746.592L8 13.187l-4.389 2.256a.5.5 0 0 1-.146.05c-.342.06-.668-.254-.6-.642l.83-4.73L.173 6.765a.55.55 0 0 1-.172-.403.6.6 0 0 1 .085-.302.51.51 0 0 1 .37-.245zM8 12.027a.5.5 0 0 1 .232.056l3.686 1.894-.694-3.957a.56.56 0 0 1 .162-.505l2.907-2.77-4.052-.576a.53.53 0 0 1-.393-.288L8.001 2.223 8 2.226z"/>
-                                </svg>';
-            } else{
-                $estrelas .= '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="#5f66f8" class="bi bi-star estrela-vazia" viewBox="0 0 16 16">
-                                <path d="M2.866 14.85c-.078.444.36.791.746.593l4.39-2.256 4.389 2.256c.386.198.824-.149.746-.592l-.83-4.73 3.522-3.356c.33-.314.16-.888-.282-.95l-4.898-.696L8.465.792a.513.513 0 0 0-.927 0L5.354 5.12l-4.898.696c-.441.062-.612.636-.283.95l3.523 3.356-.83 4.73zm4.905-2.767-3.686 1.894.694-3.957a.56.56 0 0 0-.163-.505L1.71 6.745l4.052-.576a.53.53 0 0 0 .393-.288L8 2.223l1.847 3.658a.53.53 0 0 0 .393.288l4.052.575-2.906 2.77a.56.56 0 0 0-.163.506l.694 3.957-3.686-1.894a.5.5 0 0 0-.461 0z"/>
-                            </svg>';
-            }
-        }
-
-        return $estrelas;
+        for ($i = 1; $i <= 5; $i++) $estrelas .= estrelaHtml(max(0, min(1, $nota - $i + 1)) * 100);
+        return '<span class="estrelas" aria-label="' . number_format((float)$nota, 1, '.', '') . ' de 5">' . $estrelas . '</span>';
     }
 
     //lista
@@ -515,7 +1483,7 @@
     }
 
     function getListaById($conn, $idLista){
-        $command = "SELECT id, titulo, descricao, idCriadorLista FROM listas WHERE id = ?";
+        $command = "SELECT id, titulo, descricao, idCriadorLista, watchlist_de, privada FROM listas WHERE id = ?";
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_bind_param($stmt, "i", $idLista);
         mysqli_stmt_execute($stmt);
@@ -531,7 +1499,7 @@
     }
 
     function getAllListas($conn){
-        $command = "SELECT id, titulo, descricao, idCriadorLista FROM listas";
+        $command = "SELECT id, titulo, descricao, idCriadorLista, watchlist_de, privada FROM listas WHERE watchlist_de IS NULL"; // watchlists não entram na vitrine pública
 
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_execute($stmt);
@@ -556,6 +1524,51 @@
         $result = mysqli_stmt_execute($stmt);
 
         return $result ? true : false;
+    }
+
+    // adiciona vários filmes de uma vez; ignora ids que não são filmes e os que já estão na lista
+    function addFilmesInLista($conn, $idLista, $idsFilmes){
+        $validos = array_intersect(array_map('intval', (array)$idsFilmes), array_map('intval', array_column(getAllFilmes($conn), 'id')));
+        $stmt = mysqli_prepare($conn, "INSERT IGNORE INTO lista_filmes(id_lista, id_filme) VALUES (?, ?)");
+        foreach (array_unique($validos) as $idFilme) {
+            mysqli_stmt_bind_param($stmt, "ii", $idLista, $idFilme);
+            mysqli_stmt_execute($stmt);
+        }
+        return count($validos);
+    }
+
+    // aba (modal) com todos os filmes e busca; os que já estão na lista aparecem marcados e travados
+    function seletorFilmesHtml($conn, $idsNaLista = [], $botao = 'Adicionar'){
+        $itens = '';
+        $filmes = getAllFilmes($conn);
+        usort($filmes, fn($a, $b) => strcoll($a["titulo"], $b["titulo"]));
+        foreach ($filmes as $filme) {
+            $naLista = in_array((int)$filme["id"], array_map('intval', $idsNaLista), true);
+            $itens .= '<button type="button" class="seletor-filme" data-id="' . (int)$filme["id"] . '" data-busca="' . e(mb_strtolower($filme["titulo"])) . '" aria-pressed="' . ($naLista ? 'true' : 'false') . '"' . ($naLista ? ' disabled title="Já está na lista"' : '') . '>'
+                . '<img src="' . e($filme["capa"]) . '" alt="" loading="lazy"><span class="seletor-check"><i class="bi bi-check-lg"></i></span>'
+                . '<span class="seletor-nome">' . e($filme["titulo"]) . '<small>' . e(substr($filme["dataDeLancamento"] ?? '', 0, 4)) . '</small></span></button>';
+        }
+        return '
+        <div class="modal fade" id="modalSeletorFilmes" tabindex="-1" aria-labelledby="modalSeletorFilmesTitulo" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+                <div class="modal-content seletor">
+                    <div class="modal-header seletor-topo">
+                        <h5 class="modal-title" id="modalSeletorFilmesTitulo">Adicionar filmes</h5>
+                        <label class="seletor-busca"><i class="bi bi-search"></i><input type="search" id="buscaSeletor" placeholder="Buscar filme" autocomplete="off" aria-label="Buscar filme"></label>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="seletor-grid">' . $itens . '</div>
+                        <p class="empty-note" id="seletorVazio" hidden>Nenhum filme encontrado.</p>
+                    </div>
+                    <div class="modal-footer seletor-rodape">
+                        <span id="seletorQnt">Nenhum filme selecionado</span>
+                        <button type="button" class="comu-btn" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="button" class="btn btn-primary btn-pilula" id="seletorConfirmar" disabled><i class="bi bi-plus-lg"></i> ' . e($botao) . '</button>
+                    </div>
+                </div>
+            </div>
+        </div>';
     }
 
     function removeFilmeLista($conn, $idLista, $idFilme){
@@ -588,8 +1601,10 @@
         return $result;
     }
 
+    // a watchlist vem sempre primeiro
     function getListasByIdUsuario($conn, $idUsuario){
-        $command = "SELECT id, titulo, descricao, idCriadorLista FROM listas WHERE idCriadorLista = ?";
+        idWatchlist($conn, $idUsuario);
+        $command = "SELECT id, titulo, descricao, idCriadorLista, watchlist_de, privada FROM listas WHERE idCriadorLista = ? ORDER BY watchlist_de IS NULL, id";
 
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_bind_param($stmt, "i", $idUsuario);
@@ -631,7 +1646,7 @@
 
 
     function getFilmesInLista($conn, $idLista){
-        $command = "SELECT id_filme FROM lista_filmes WHERE id_lista = ?";
+        $command = "SELECT id_filme FROM lista_filmes WHERE id_lista = ? ORDER BY ordem"; // ordem de inserção: o primeiro adicionado vem primeiro
 
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_bind_param($stmt, "i", $idLista);
@@ -695,12 +1710,40 @@
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_bind_param($stmt, "ssiisss", $titulo, $descricao, $criadorId, $donoId, $dataCriacao, $capa, $banner);
         $result = mysqli_stmt_execute($stmt);
+        if(!$result) return false;
 
-        return $result ? mysqli_insert_id($conn) : false;
+        $idComunidade = mysqli_insert_id($conn);
+        tornarDonoComunidade($conn, $idComunidade, $donoId);
+        return $idComunidade;
+    }
+
+    function cardComunidadeHtml($conn, $comunidade){
+        $qntMembros = getQntUsuariosComunidade($conn, $comunidade["id"])["qntUsers"];
+        $criador = getUsuarioById($conn, $comunidade["criador_id"]);
+        return '<a class="comu-card" href="comunidade.php?id=' . (int)$comunidade["id"] . '">
+                <div class="comu-banner" style="background-image: url(\'' . e($comunidade["banner"]) . '\')"></div>
+                <div class="comu-body">
+                    <img class="comu-avatar" src="' . e($comunidade["capa"]) . '" alt="">
+                    <div class="comu-text">
+                        <h2>' . (!empty($comunidade["privada"]) ? '<i class="bi bi-lock-fill" title="Privada"></i> ' : '') . e($comunidade["titulo"]) . '</h2>
+                        <p>' . e($comunidade["descricao"]) . '</p>
+                        <span class="comu-meta"><i class="bi bi-people"></i> ' . (int)$qntMembros . ' membros · por ' . e($criador["username"] ?? 'usuário removido') . '</span>
+                    </div>
+                </div>
+            </a>';
+    }
+
+    // busca geral: texto em qualquer parte do campo; % e _ digitados valem como texto
+    function buscarNaTabela($conn, $sql, $termo){
+        $like = '%' . addcslashes($termo, '%_\\') . '%';
+        $stmt = mysqli_prepare($conn, $sql);
+        mysqli_stmt_bind_param($stmt, "s", $like);
+        mysqli_stmt_execute($stmt);
+        return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
     }
 
     function getAllComunidades($conn){
-        $command = "SELECT id, titulo, descricao, criador_id, capa, banner FROM comunidades";
+        $command = "SELECT id, titulo, descricao, criador_id, capa, banner, privada FROM comunidades";
 
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_execute($stmt);
@@ -718,7 +1761,7 @@
     }
 
     function getComunidadeById($conn, $id){
-        $command = "SELECT id, titulo, descricao, criador_id, dono_id, criado_em, capa, banner, dono_id FROM comunidades WHERE id = ?";
+        $command = "SELECT id, titulo, descricao, criador_id, dono_id, criado_em, capa, banner, dono_id, privada FROM comunidades WHERE id = ?";
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_bind_param($stmt, "i", $id);
         mysqli_stmt_execute($stmt);
@@ -842,6 +1885,172 @@
         return $result;
     }
 
+    // admin do site, dono ou Adm da comunidade podem reter/liberar/excluir conteúdo dela
+    function podeModerarComunidade($conn, $idComunidade, $idUsuario){
+        if(!$idUsuario) return false;
+        $comunidade = getComunidadeById($conn, $idComunidade);
+        return $comunidade && (isAdm($conn, $idUsuario) || isDonoComunidade($conn, $idComunidade, $idUsuario) || isAdmComunidade($conn, $idComunidade, $idUsuario));
+    }
+
+    // para endpoints de moderação: o post existe e quem chama pode moderar a comunidade dele, senão encerra
+    function exigirModeradorDoPost($conn, $idPost){
+        $idUsuario = exigirLogin($conn);
+        $post = getPostById($conn, $idPost);
+        if(!$post || !podeModerarComunidade($conn, $post["comunidade_id"], $idUsuario)){
+            responderJson(['sucess' => false, 'success' => false, 'mensagem' => 'Acesso negado.'], 403);
+        }
+        return $post;
+    }
+
+    // cartão de conteúdo retido: chip com o tipo, onde foi feito, autor, conteúdo e a origem (post respondido ou filme)
+    function cartaoRetidoHtml($tipo, $rotulo, $icone, $ondeHtml, $autor, $dataHora, $extraAutor, $corpoHtml, $origemHtml, $dados){
+        return '
+            <article class="retido" data-tipo-retido="' . $tipo . '" ' . $dados . '>
+                <header class="retido-cab">
+                    <span class="retido-tipo"><i class="bi ' . $icone . '"></i> ' . $rotulo . '</span>
+                    ' . ($ondeHtml ? '<span class="retido-onde">' . $ondeHtml . '</span>' : '') . '
+                    <time datetime="' . e($dataHora) . '">' . tempoRelativo($dataHora) . '</time>
+                </header>
+                <div class="retido-autor">
+                    <a href="perfil.php?id=' . (int)$autor["id"] . '"><img src="' . e($autor["foto"]) . '" alt="" class="membro-foto"></a>
+                    <a href="perfil.php?id=' . (int)$autor["id"] . '" class="membro-nome">' . e($autor["username"]) . '</a>
+                    ' . $extraAutor . '
+                </div>
+                ' . $corpoHtml . '
+                ' . $origemHtml . '
+                <footer class="retido-rodape">
+                    <div class="membro-acoes retido-acoes">
+                        <a href="#" data-retido="excluir"><i class="bi bi-trash3"></i> Excluir</a>
+                        <a href="#" data-retido="liberar"><i class="bi bi-check2"></i> Liberar</a>
+                    </div>
+                </footer>
+            </article>';
+    }
+
+    // aba Retidos do gerenciar comunidade e central de comentários retidos ($comComunidade mostra em qual comunidade foi feito)
+    function retidoHtml($conn, $post, $comComunidade = false){
+        $autor = getUsuarioById($conn, $post["usuario_id"]);
+        $id = (int)$post["id"];
+        $pai = $post["elemento_pai_id"] ? getPostById($conn, $post["elemento_pai_id"]) : null;
+        $ehResposta = $pai && $pai["elemento_pai_id"];
+        $raiz = $ehResposta ? getPostById($conn, $pai["elemento_pai_id"]) : $pai;
+
+        if (!$post["elemento_pai_id"]) [$tipo, $rotulo, $icone] = ['publicacao', 'Publicação', 'bi-file-earmark-text'];
+        elseif ($ehResposta) [$tipo, $rotulo, $icone] = ['comentario', 'Resposta', 'bi-reply'];
+        else [$tipo, $rotulo, $icone] = ['comentario', 'Comentário', 'bi-chat-left-text'];
+
+        $comunidade = $comComunidade ? getComunidadeById($conn, $post["comunidade_id"]) : null;
+        $onde = $comunidade ? 'em <a href="comunidade.php?id=' . (int)$comunidade["id"] . '"><i class="bi bi-people"></i> ' . e($comunidade["titulo"]) . '</a>' : '';
+
+        $origem = '';
+        if ($pai) {
+            $autorPai = getUsuarioById($conn, $pai["usuario_id"]);
+            $trecho = mb_strimwidth(trim(html_entity_decode(strip_tags(mencoesComoTexto($conn, $pai["comentario"])), ENT_QUOTES, 'UTF-8')), 0, 140, '…');
+            $origem = '
+                <a class="retido-origem" href="post.php?idPost=' . (int)($raiz["id"] ?? 0) . '#comentarios">
+                    <span class="retido-origem-rotulo">' . ($ehResposta ? 'Respondendo a' : 'Na publicação') . '</span>
+                    <span class="retido-origem-linha">
+                        <img src="' . e($autorPai["foto"] ?? '') . '" alt="" class="retido-origem-foto">
+                        <span class="retido-origem-texto">
+                            <strong>' . ($ehResposta ? '@' . e($autorPai["username"] ?? '') : e($pai["titulo"])) . '</strong>
+                            <small>' . e($trecho) . '</small>
+                        </span>
+                        <i class="bi bi-arrow-up-right"></i>
+                    </span>
+                </a>';
+        }
+        $corpo = ($post["titulo"] !== '' && !$post["elemento_pai_id"] ? '<h3 class="retido-titulo">' . e($post["titulo"]) . '</h3>' : '')
+            . '<div class="post-conteudo retido-conteudo">' . mencoesParaLinks($conn, sanitizeHtml($post["comentario"])) . '</div>';
+
+        return cartaoRetidoHtml($tipo, $rotulo, $icone, $onde, $autor, $post["data_hora"], '', $corpo, $origem,
+            'id="retido-' . $id . '" data-tipo="post" data-id="' . $id . '"');
+    }
+
+    // ---------- Central de comentários retidos (admin do site) ----------
+    function getTodosPostsRetidos($conn){
+        return mysqli_fetch_all(mysqli_query($conn, "SELECT p.* FROM postsretidos r JOIN post p ON p.id = r.idPost ORDER BY p.data_hora DESC"), MYSQLI_ASSOC);
+    }
+
+    function getTodasAvaliacoesRetidas($conn){
+        return mysqli_fetch_all(mysqli_query($conn, "SELECT a.id_filme, a.id_usuario, a.comentario, a.nota, a.criado_em, f.titulo AS filme, f.capa AS filme_capa, f.dataDeLancamento
+            FROM avaliacoesretidas r JOIN analises a ON a.id_filme = r.idFilme AND a.id_usuario = r.idUsuario JOIN filmes f ON f.id = a.id_filme
+            ORDER BY a.criado_em DESC"), MYSQLI_ASSOC);
+    }
+
+    function avaliacaoRetidaHtml($conn, $a){
+        $autor = getUsuarioById($conn, $a["id_usuario"]);
+        $onde = 'em <a href="filme.php?id=' . (int)$a["id_filme"] . '"><i class="bi bi-film"></i> ' . e($a["filme"]) . '</a>';
+        $temTexto = $a["comentario"] !== '' && $a["comentario"] !== null;
+        $corpo = '
+                <div class="retido-avaliacao">
+                    <a href="filme.php?id=' . (int)$a["id_filme"] . '" class="retido-poster" title="' . e($a["filme"]) . '"><img src="' . e($a["filme_capa"]) . '" alt=""><span>' . e(substr($a["dataDeLancamento"] ?? '', 0, 4)) . '</span></a>
+                    ' . ($temTexto ? '<div class="post-conteudo retido-conteudo">' . textoComMencoes($conn, $a["comentario"]) . '</div>' : '<p class="retido-sem-texto">Só a nota, sem comentário.</p>') . '
+                </div>';
+        return cartaoRetidoHtml('avaliacao', 'Avaliação', 'bi-star-fill', $onde, $autor, $a["criado_em"], '<span class="retido-nota">' . gerarEstrelas($a["nota"]) . '</span>', $corpo, '',
+            'data-tipo="avaliacao" data-filme="' . (int)$a["id_filme"] . '" data-usuario="' . (int)$a["id_usuario"] . '"');
+    }
+
+    // pendências mostradas no menu de administração
+    function contagensAdmin($conn){
+        $r = mysqli_fetch_row(mysqli_query($conn, "SELECT (SELECT COUNT(*) FROM denuncias WHERE status = 'aberta'),
+            (SELECT COUNT(*) FROM postsretidos) + (SELECT COUNT(*) FROM avaliacoesretidas),
+            (SELECT COUNT(*) FROM sugestoes WHERE status = 'aberta') + (SELECT COUNT(DISTINCT id_filme) FROM reportes_filme WHERE status = 'aberto')"));
+        return ['denuncias' => (int)$r[0], 'retidos' => (int)$r[1], 'sugestoes' => (int)$r[2]];
+    }
+
+    // filme no formato do TMDb (id, title, poster_path...) para as grades de JS; poster_url vale para capa local
+    function filmeComoTmdb($f){
+        return ['id' => (int)$f['id'], 'title' => $f['titulo'], 'release_date' => $f['dataDeLancamento'], 'poster_path' => null, 'poster_url' => $f['capa']];
+    }
+
+    function motivosReporteFilme(){
+        return ['info' => 'Título, data ou sinopse errados', 'imagem' => 'Capa ou imagem errada', 'nao_br' => 'Não é um filme brasileiro',
+            'duplicado' => 'Filme duplicado', 'improprio' => 'Conteúdo impróprio', 'outro' => 'Outro motivo'];
+    }
+
+    // fecha os reportes abertos de um filme com a ação tomada (ok, editado ou excluido)
+    function resolverReportesFilme($conn, $idFilme, $acao, $eu){
+        chatSql($conn, "UPDATE reportes_filme SET status = 'resolvido', acao = ?, resolvido_por = ?, resolvido_em = NOW() WHERE id_filme = ? AND status = 'aberto'", "sii", $acao, $eu, $idFilme);
+    }
+
+    // apaga o filme e tudo o que depende dele; ele entra em filmes_removidos para não voltar pelo TMDb
+    function excluirFilme($conn, $idFilme, $eu){
+        $filme = getFilmeById($conn, $idFilme);
+        if (!$filme) return false;
+        mysqli_begin_transaction($conn);
+        try {
+            chatSql($conn, "INSERT IGNORE INTO filmes_removidos (id, titulo, removido_por) VALUES (?, ?, ?)", "isi", $idFilme, $filme["titulo"], $eu);
+            foreach (["DELETE FROM votos_analises WHERE id_filme = ?", "DELETE FROM avaliacoesretidas WHERE idFilme = ?", "DELETE FROM analises WHERE id_filme = ?",
+                "DELETE FROM lista_filmes WHERE id_filme = ?", "DELETE FROM watchlist WHERE id_filme = ?", "UPDATE feed_posts SET id_filme = NULL WHERE id_filme = ?",
+                "UPDATE sugestoes SET id_filme = NULL WHERE id_filme = ?", "DELETE FROM filmes WHERE id = ?"] as $sql) chatSql($conn, $sql, "i", $idFilme);
+            mysqli_commit($conn);
+        } catch (Throwable $e) {
+            mysqli_rollback($conn);
+            return false;
+        }
+        resolverReportesFilme($conn, $idFilme, 'excluido', $eu);
+        foreach ([$filme["capa"], $filme["foto"]] as $arquivo) {
+            if (str_starts_with($arquivo, 'uploads/filmes/') && is_file(__DIR__ . "/../$arquivo")) @unlink(__DIR__ . "/../$arquivo");
+        }
+        @unlink(__DIR__ . "/../storage/tmdb/" . (int)$idFilme . "-v3.json");
+        return true;
+    }
+
+    // marca a sugestão como atendida e avisa quem sugeriu
+    function atenderSugestao($conn, $idSugestao, $idFilme, $eu){
+        $s = chatSql($conn, "SELECT * FROM sugestoes WHERE id = ? AND status = 'aberta'", "i", $idSugestao)[0] ?? null;
+        if (!$s) return;
+        chatSql($conn, "UPDATE sugestoes SET status = 'adicionada', id_filme = ?, resolvido_por = ?, resolvido_em = NOW() WHERE id = ?", "iii", $idFilme, $eu, $idSugestao);
+        notificar($conn, $s["id_usuario"], $eu, 'sugestao', "filme.php?id=$idFilme", getFilmeById($conn, $idFilme)["titulo"] ?? $s["titulo"]);
+    }
+
+    function getPostsRetidosComunidade($conn, $idComunidade){
+        $stmt = mysqli_prepare($conn, "SELECT p.* FROM postsretidos r JOIN post p ON p.id = r.idPost WHERE p.comunidade_id = ? ORDER BY p.data_hora DESC");
+        mysqli_stmt_bind_param($stmt, "i", $idComunidade);
+        mysqli_stmt_execute($stmt);
+        return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+    }
+
     function isAdmComunidade($conn, $idComunidade, $idUsuario){
         $command = "SELECT count(id_usuario) as isAdm FROM comunidade_adm WHERE id_comunidade = ? AND id_usuario = ?";
 
@@ -874,62 +2083,66 @@
     }
 
     function isDonoComunidade($conn, $idComunidade, $idUsuario){
-        $comunidade = getComunidadeById($conn, $idComunidade);
-
-        if($comunidade["dono_id"] != $idUsuario){
-            return false;
-        }
-
-        return true;
+        $stmt = mysqli_prepare($conn, "SELECT 1 FROM comunidade_donos WHERE id_comunidade = ? AND id_usuario = ?");
+        mysqli_stmt_bind_param($stmt, "ii", $idComunidade, $idUsuario);
+        mysqli_stmt_execute($stmt);
+        return (bool)mysqli_fetch_row(mysqli_stmt_get_result($stmt));
     }
 
-    function passarPosseComunidade($conn, $idComunidade, $idUsuario){
-        $command = "UPDATE `comunidades` SET `dono_id`= ? WHERE id = ?";
-        $stmt = mysqli_prepare($conn, $command);
-        mysqli_stmt_bind_param($stmt, "ii", $idUsuario, $idComunidade);
-        $result = mysqli_stmt_execute($stmt);
+    function getIdsDonosComunidade($conn, $idComunidade){
+        $stmt = mysqli_prepare($conn, "SELECT id_usuario FROM comunidade_donos WHERE id_comunidade = ?");
+        mysqli_stmt_bind_param($stmt, "i", $idComunidade);
+        mysqli_stmt_execute($stmt);
+        return array_map('intval', array_column(mysqli_fetch_all(mysqli_stmt_get_result($stmt)), 0));
+    }
 
-        return $result ? true : false;
+    // dono novo deixa de ser Adm (dono já pode tudo)
+    function tornarDonoComunidade($conn, $idComunidade, $idUsuario){
+        removerAdmComunidade($conn, $idComunidade, $idUsuario);
+        $stmt = mysqli_prepare($conn, "INSERT IGNORE INTO comunidade_donos (id_comunidade, id_usuario) VALUES (?, ?)");
+        mysqli_stmt_bind_param($stmt, "ii", $idComunidade, $idUsuario);
+        return mysqli_stmt_execute($stmt);
+    }
+
+    // só renuncia quem não é o último dono; se era o dono principal, outro dono assume a coluna dono_id
+    function renunciarPosseComunidade($conn, $idComunidade, $idUsuario){
+        $outros = array_values(array_diff(getIdsDonosComunidade($conn, $idComunidade), [$idUsuario]));
+        if(!$outros || !isDonoComunidade($conn, $idComunidade, $idUsuario)) return false;
+
+        $stmt = mysqli_prepare($conn, "DELETE FROM comunidade_donos WHERE id_comunidade = ? AND id_usuario = ?");
+        mysqli_stmt_bind_param($stmt, "ii", $idComunidade, $idUsuario);
+        mysqli_stmt_execute($stmt);
+
+        $stmt = mysqli_prepare($conn, "UPDATE comunidades SET dono_id = ? WHERE id = ? AND dono_id = ?");
+        mysqli_stmt_bind_param($stmt, "iii", $outros[0], $idComunidade, $idUsuario);
+        return mysqli_stmt_execute($stmt);
     }
 
     function excluirComunidade($conn, $idComunidade) {
-        $command1 = "DELETE FROM post WHERE comunidade_id = ?";
-        $stmt1 = mysqli_prepare($conn, $command1);
-        mysqli_stmt_bind_param($stmt1, "i", $idComunidade);
-        $result1 = mysqli_stmt_execute($stmt1);
+        // ordem importa por causa das FKs: votos/retidos -> comentários -> posts -> membros/adms -> comunidade
+        $commands = [
+            "DELETE v FROM votos_posts v JOIN post p ON p.id = v.id_post WHERE p.comunidade_id = ?",
+            "DELETE r FROM postsretidos r JOIN post p ON p.id = r.idPost WHERE p.comunidade_id = ?",
+            "DELETE FROM post WHERE comunidade_id = ? AND elemento_pai_id IS NOT NULL",
+            "DELETE FROM post WHERE comunidade_id = ?",
+            "DELETE FROM comunidade_usuarios WHERE id_comunidade = ?",
+            "DELETE FROM comunidade_adm WHERE id_comunidade = ?",
+            "DELETE FROM comunidades WHERE id = ?",
+        ];
 
-        if (!$result1) {
+        mysqli_begin_transaction($conn);
+        try {
+            foreach ($commands as $command) {
+                $stmt = mysqli_prepare($conn, $command);
+                mysqli_stmt_bind_param($stmt, "i", $idComunidade);
+                mysqli_stmt_execute($stmt);
+            }
+            return mysqli_commit($conn);
+        } catch (mysqli_sql_exception $erro) {
+            mysqli_rollback($conn);
+            error_log($erro->getMessage());
             return false;
         }
-
-        $command3 = "DELETE FROM comunidade_usuarios WHERE id_comunidade = ?";
-        $stmt3 = mysqli_prepare($conn, $command3);
-        mysqli_stmt_bind_param($stmt3, "i", $idComunidade);
-        $result3 = mysqli_stmt_execute($stmt3);
-
-        if (!$result3) {
-            return false;
-        }
-
-        $command4 = "DELETE FROM comunidade_adm WHERE id_comunidade = ?";
-        $stmt4 = mysqli_prepare($conn, $command4);
-        mysqli_stmt_bind_param($stmt4, "i", $idComunidade);
-        $result4 = mysqli_stmt_execute($stmt4);
-
-        if (!$result4) {
-            return false;
-        }
-
-        $command5 = "DELETE FROM comunidades WHERE id = ?";
-        $stmt5 = mysqli_prepare($conn, $command5);
-        mysqli_stmt_bind_param($stmt5, "i", $idComunidade);
-        $result5 = mysqli_stmt_execute($stmt5);
-
-        if (!$result5) {
-            return false;
-        }
-
-        return true;
     }
 
     //postagem comunidade
@@ -964,7 +2177,7 @@
     }
 
     function getPostById($conn, $idPost){
-        $command = "SELECT id, comunidade_id, usuario_id, titulo, comentario, data_hora, up_votes, down_votes FROM post WHERE id = ?";
+        $command = "SELECT id, elemento_pai_id, comunidade_id, usuario_id, titulo, comentario, data_hora, up_votes, down_votes FROM post WHERE id = ?";
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_bind_param($stmt, "i", $idPost);
         mysqli_stmt_execute($stmt);
@@ -979,117 +2192,89 @@
         return $post;
     }
 
-    function exibirPost($post){
-        $votouUp = '';
-        if($post["votouUp"])
-            $votouUp = 'btnUpVoteFeito';
-
-        $votouDown = '';
-        if($post["votouDown"])
-            $votouDown = "btnDownFeito";
-        
-        $conn = connect();
-        $idUsuarioAtivo = getIdUsuarioByToken($conn, $_COOKIE["token"]);
-        $isAdm = isAdm($conn,$idUsuarioAtivo["id_usuario"]);
-        disconnect($conn);
-
-        if($isAdm){
-            echo'
-                <div class="post p-3 d-flex gap-2" data-post-id="'.$post["id"].'" id="containerPost-'.$post["id"].'">
-                    <div class="w-100">
-                        <div class="d-flex align-itens-center justify-content-between w-100">
-                            <div class="d-flex gap-3">
-                                <div class="foto-perfil-post">
-                                    <img src="'.$post["usuario"]["foto"].'" alt="" width="30px">
-                                </div>
-                                <span class="nomeUsuario"><a href="perfil.php?id='.$post["usuario"]["id"].'" class="link-secondary">'.$post["usuario"]["username"].'</a></span>
-                                <p>'. $post["elementoPai"].'</p>
-                            </div>
-                        </div>
-                        <div>
-                            <p class="fs-4">'.$post["titulo"].'</p>
-                            <div class="comentario-limitado">
-                                '.$post["comentario"].'
-                            </div>
-                        </div>
-                        <div class="d-flex gap-3 align-items-center mt-3">
-                            <div class="d-flex gap-2 align-items-center div-up-vote rounded-5">
-                                <div class="child-div-up-vote p-1 rounded-5 '. $votouUp .'" id="btnUpVote-'.$post["id"].'" role="button" tabindex="0" data-action="upvote">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" fill="currentColor" class="bi bi-chevron-up" viewBox="0 0 19 19">
-                                        <path fill-rule="evenodd" d="M7.646 4.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1-.708.708L8 5.707l-5.646 5.647a.5.5 0 0 1-.708-.708z"/>
-                                    </svg>
-                                </div>
-
-                                '.$post["qntUpVotes"].'
-                                
-
-                                <div class="child-div-up-vote p-1 rounded-5 '. $votouDown .'" id="btnDownVote-'.$post["id"].'" role="button" tabindex="0" data-action="downvote">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" fill="currentColor" class="bi bi-chevron-down"  viewBox="0 0 19 19">
-                                        <path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708"/>
-                                    </svg>
-                                </div>
-                            </div>
-                            
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-chat-square-dots" viewBox="0 0 16 16">
-                                <path d="M14 1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-2.5a2 2 0 0 0-1.6.8L8 14.333 6.1 11.8a2 2 0 0 0-1.6-.8H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1zM2 0a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2.5a1 1 0 0 1 .8.4l1.9 2.533a1 1 0 0 0 1.6 0l1.9-2.533a1 1 0 0 1 .8-.4H14a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2z"/>
-                                <path d="M5 6a1 1 0 1 1-2 0 1 1 0 0 1 2 0m4 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0m4 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/>
-                            </svg>
-
-                            <button class="btn-adm bg-gradient-dark p-2" data-action="reterPost">
-                                Reter publicação
-                            </button>
-                        </div>
-                    </div>
+    // linha da lista de membros (gerenciar comunidade e administração de usuários).
+    // Os ids role-usuario-X e gerenciar-usuario-X são atualizados pelos scripts de promover/remover.
+    function membroHtml($usuario, $tag, $status, $acoes = '', $email = null){
+        $id = (int)$usuario["id"];
+        return '
+            <div class="membro" id="tr-usuario-' . $id . '">
+                <a href="perfil.php?id=' . $id . '"><img src="' . e($usuario["foto"]) . '" alt="" class="membro-foto' . fotoAdm($id) . '"></a>
+                <div class="membro-info">
+                    <span class="membro-linha">
+                        <a href="perfil.php?id=' . $id . '" class="membro-nome">' . e($usuario["username"]) . seloHtml($id) . '</a>
+                        <span class="membro-status" id="role-usuario-' . $id . '"><span class="badge rounded-pill ' . $tag . '">' . $status . '</span></span>
+                    </span>
+                    ' . ($email !== null ? '<small>' . e($email) . '</small>' : '') . '
                 </div>
-            ';
-        }else{
-            echo'
-                <div class="post p-3 d-flex gap-2" data-post-id="'.$post["id"].'" id="containerPost-'.$post["id"].'">
-                    <div class="w-100">
-                        <div class="d-flex align-itens-center justify-content-between w-100">
-                            <div class="d-flex gap-3">
-                                <div class="foto-perfil-post">
-                                    <img src="'.$post["usuario"]["foto"].'" alt="" width="30px">
-                                </div>
-                                <span class="nomeUsuario"><a href="perfil.php?id='.$post["usuario"]["id"].'" class="link-secondary">'.$post["usuario"]["username"].'</a></span>
+                <div class="membro-acoes" id="gerenciar-usuario-' . $id . '">' . $acoes . '</div>
+            </div>';
+    }
 
-                                <p>'. $post["elementoPai"].'</p>
-                            </div>
-                        </div>
-                        <div>
-                            <p class="fs-4">'.$post["titulo"].'</p>
-                            <div class="comentario-limitado">
-                                '.$post["comentario"].'
-                            </div>
-                        </div>
-                        <div class="d-flex gap-3 align-items-center mt-3">
-                            <div class="d-flex gap-2 align-items-center div-up-vote rounded-5">
-                                <div class="child-div-up-vote p-1 rounded-5 '. $votouUp .'" id="btnUpVote-'.$post["id"].'" role="button" tabindex="0" data-action="upvote">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" fill="currentColor" class="bi bi-chevron-up" viewBox="0 0 19 19">
-                                        <path fill-rule="evenodd" d="M7.646 4.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1-.708.708L8 5.707l-5.646 5.647a.5.5 0 0 1-.708-.708z"/>
-                                    </svg>
-                                </div>
+    // "há 3 dias" para datas recentes, data por extenso para as antigas
+    function tempoRelativo($dataHora){
+        $ts = strtotime($dataHora);
+        $dias = (int)floor((time() - $ts) / 86400);
+        if ($dias < 1) return 'hoje';
+        if ($dias === 1) return 'ontem';
+        if ($dias < 30) return "há $dias dias";
+        return date('j', $ts) . ' de ' . mb_strtolower(numeroPraMes(date('n', $ts))) . ' de ' . date('Y', $ts);
+    }
 
-                                '.$post["qntUpVotes"].'
-                                
+    // [up, down, voto de quem está logado (1, -1 ou 0)]
+    function getVotosPost($conn, $idPost, $idUsuario){
+        $stmt = mysqli_prepare($conn, "SELECT COALESCE(SUM(up_vote), 0), COALESCE(SUM(down_vote), 0),
+                COALESCE(MAX(CASE WHEN id_usuario = ? THEN up_vote - down_vote END), 0) FROM votos_posts WHERE id_post = ?");
+        $idUsuario = (int)$idUsuario;
+        mysqli_stmt_bind_param($stmt, "ii", $idUsuario, $idPost);
+        mysqli_stmt_execute($stmt);
+        return array_map('intval', mysqli_fetch_row(mysqli_stmt_get_result($stmt)));
+    }
 
-                                <div class="child-div-up-vote p-1 rounded-5 '. $votouDown .'" id="btnDownVote-'.$post["id"].'" role="button" tabindex="0" data-action="downvote">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" fill="currentColor" class="bi bi-chevron-down"  viewBox="0 0 19 19">
-                                        <path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708"/>
-                                    </svg>
-                                </div>
-                            </div>
-                            
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-chat-square-dots" viewBox="0 0 16 16">
-                                <path d="M14 1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-2.5a2 2 0 0 0-1.6.8L8 14.333 6.1 11.8a2 2 0 0 0-1.6-.8H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1zM2 0a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2.5a1 1 0 0 1 .8.4l1.9 2.533a1 1 0 0 0 1.6 0l1.9-2.533a1 1 0 0 1 .8-.4H14a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2z"/>
-                                <path d="M5 6a1 1 0 1 1-2 0 1 1 0 0 1 2 0m4 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0m4 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/>
-                            </svg>
-                        </div>
-                    </div>
-                </div>
-            ';
-        }
-        
+    function getQntComentarios($conn, $idPost){
+        $stmt = mysqli_prepare($conn, "SELECT count(*) FROM post WHERE elemento_pai_id = ? AND id NOT IN (SELECT idPost FROM postsretidos)");
+        mysqli_stmt_bind_param($stmt, "i", $idPost);
+        mysqli_stmt_execute($stmt);
+        return (int)mysqli_fetch_row(mysqli_stmt_get_result($stmt))[0];
+    }
+
+    // pílula de up/downvote, a mesma das análises; votosPost.js cuida do clique
+    function votosPostHtml($idPost, $up, $down, $meu){
+        return '<div class="votos" data-post="' . (int)$idPost . '" data-meu="' . (int)$meu . '">
+                <button type="button" class="voto voto-up' . ($meu === 1 ? ' ativo' : '') . '" data-voto="1" aria-label="Upvote" aria-pressed="' . ($meu === 1 ? 'true' : 'false') . '"><i class="bi bi-arrow-up"></i><span>' . $up . '</span></button>
+                <span class="votos-sep"></span>
+                <button type="button" class="voto voto-down' . ($meu === -1 ? ' ativo' : '') . '" data-voto="-1" aria-label="Downvote" aria-pressed="' . ($meu === -1 ? 'true' : 'false') . '"><i class="bi bi-arrow-down"></i><span>' . $down . '</span></button>
+            </div>';
+    }
+
+    // card de publicação: no feed vira link para o post; $completo mostra o texto inteiro (página do post)
+    function exibirPost($conn, $post, $idUsuario, $isAdm = false, $completo = false){
+        $autor = getUsuarioById($conn, $post["usuario_id"]);
+        [$up, $down, $meu] = getVotosPost($conn, $post["id"], $idUsuario);
+        $qntComentarios = count(array_filter(getComentariosByIdElementoPai($conn, $post["id"]), fn($c) => podeVerPerfil($conn, $idUsuario, $c["usuario_id"]))); // só os que eu consigo ver
+        $link = 'post.php?idPost=' . (int)$post["id"];
+        $titulo = e($post["titulo"]);
+
+        echo '
+            <article class="post-card' . ($completo ? ' post-completo' : '') . '" id="containerPost-' . (int)$post["id"] . '" data-post-id="' . (int)$post["id"] . '" data-data="' . e($post["data_hora"]) . '">
+                <header class="post-autor">
+                    <a href="perfil.php?id=' . (int)$autor["id"] . '"><img src="' . e($autor["foto"]) . '" alt="" class="analise-avatar' . fotoAdm($autor["id"]) . '"></a>
+                    <a href="perfil.php?id=' . (int)$autor["id"] . '" class="post-nome">' . e($autor["username"]) . seloHtml($autor["id"]) . '</a>
+                    <time datetime="' . e($post["data_hora"]) . '">' . tempoRelativo($post["data_hora"]) . '</time>
+                </header>
+                ' . ($completo ? '<h1 class="post-titulo">' . $titulo . '</h1>' : '<h3 class="post-titulo"><a href="' . $link . '" class="post-link">' . $titulo . '</a></h3>') . '
+                <div class="post-conteudo' . ($completo ? '' : ' comentario-limitado') . '">' . mencoesParaLinks($conn, sanitizeHtml($post["comentario"])) . '</div>
+                <footer class="post-rodape">
+                    ' . votosPostHtml($post["id"], $up, $down, $meu) . '
+                    <a href="' . $link . '#comentarios" class="post-acao"><i class="bi bi-chat"></i> ' . $qntComentarios . '</a>
+                    ' . ($isAdm ? '<button type="button" class="post-acao" data-action="reterPost"><i class="bi bi-eye-slash"></i> Reter</button>' : '') . '
+                    ' . ($idUsuario && $post["usuario_id"] != $idUsuario ? botaoDenunciarPost($post["id"], $autor["username"]) : '') . '
+                    ' . ($completo && $post["usuario_id"] == $idUsuario ? '<button type="button" class="post-acao perigo" onclick="deletePost(' . (int)$post["id"] . ')"><i class="bi bi-trash3"></i> Excluir</button>' : '') . '
+                </footer>
+            </article>';
+    }
+
+    function botaoDenunciarPost($idPost, $autor){
+        return '<button type="button" class="post-acao" data-denunciar="post" data-id-post="' . (int)$idPost . '" data-nome="' . e($autor) . '"><i class="bi bi-flag"></i> Denunciar</button>';
     }
 
     function reterPostParaAnalise($conn, $idPost){
@@ -1289,9 +2474,7 @@
 
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_bind_param($stmt, "iiii", $idPost, $idUser, $upVote, $downVote);
-        $result = mysqli_stmt_execute($stmt);
-
-        return $result ? mysqli_insert_id($conn) : false;
+        return mysqli_stmt_execute($stmt);
     }
 
     function upVote($conn, $idPost, $idUser){
@@ -1364,6 +2547,90 @@
         }
 
         return $qntUpVotes;
+    }
+
+    // ---------- privacidade ----------
+    // perfil privado: só o dono, quem segue e admins do site veem avaliações, listas e atividade
+    // (vale para tudo o que a pessoa publica: avaliações, listas, feed, publicações e comentários em comunidades)
+    function podeVerPerfil($conn, $eu, $idUsuario){
+        static $cache = [];
+        if ((int)$eu === (int)$idUsuario) return true;
+        return $cache["$eu-$idUsuario"] ??= (function() use ($conn, $eu, $idUsuario) {
+            $u = getUsuarioById($conn, $idUsuario);
+            return $u && (!$u["privado"] || isFollowing($conn, $eu, $idUsuario)); // vale até para admin do site
+        })();
+    }
+
+    // publicação/comentário de comunidade: comunidade aberta para mim e autor com perfil aberto para mim
+    function podeVerPost($conn, $post, $eu){
+        return podeVerPerfil($conn, $eu, $post["usuario_id"]) && podeVerComunidade($conn, getComunidadeById($conn, $post["comunidade_id"]), $eu);
+    }
+
+    // lista privada só para o dono; as outras seguem o perfil do dono
+    function podeVerLista($conn, $eu, $lista){
+        if ((int)$eu === (int)$lista["idCriadorLista"]) return true;
+        return !$lista["privada"] && podeVerPerfil($conn, $eu, $lista["idCriadorLista"]);
+    }
+
+    // SQL: o autor (coluna $colAutor) tem perfil aberto para mim
+    function sqlPerfilVisivel($colAutor, $eu){
+        $eu = (int)$eu;
+        return "($colAutor = $eu OR NOT EXISTS (SELECT 1 FROM usuarios pv WHERE pv.id = $colAutor AND pv.privado = 1)
+            OR EXISTS (SELECT 1 FROM seguidores sv WHERE sv.id_usuario_seguidor = $eu AND sv.id_usuario_seguindo = $colAutor))";
+    }
+
+    function temConviteComunidade($conn, $idComunidade, $idUsuario){
+        return (bool)chatSql($conn, "SELECT 1 FROM comunidade_convites WHERE id_comunidade = ? AND id_usuario = ?", "ii", $idComunidade, $idUsuario);
+    }
+
+    // comunidade privada: publicações só para membros (e admins do site, para moderar)
+    function podeVerComunidade($conn, $comunidade, $eu){
+        return !$comunidade["privada"] || isMembro($conn, $comunidade["id"], $eu); // vale até para admin do site
+    }
+
+    function temPedidoComunidade($conn, $idComunidade, $idUsuario){
+        return (bool)chatSql($conn, "SELECT 1 FROM comunidade_pedidos WHERE id_comunidade = ? AND id_usuario = ?", "ii", $idComunidade, $idUsuario);
+    }
+
+    // donos e admins da comunidade (quem recebe pedidos de entrada e avisos de novos membros)
+    function moderadoresComunidade($conn, $idComunidade){
+        return array_map('intval', array_column(chatSql($conn, "SELECT id_usuario FROM comunidade_donos WHERE id_comunidade = ? UNION SELECT id_usuario FROM comunidade_adm WHERE id_comunidade = ?", "ii", $idComunidade, $idComunidade), 'id_usuario'));
+    }
+
+    // aceitar: vira membro e recebe o aviso; recusar/cancelar só apaga o pedido e os avisos dos moderadores
+    function resolverPedidoComunidade($conn, $idComunidade, $idUsuario, $aceitar, $quem){
+        if (!temPedidoComunidade($conn, $idComunidade, $idUsuario)) return false;
+        chatSql($conn, "DELETE FROM comunidade_pedidos WHERE id_comunidade = ? AND id_usuario = ?", "ii", $idComunidade, $idUsuario);
+        chatSql($conn, "DELETE FROM notificacoes WHERE id_autor = ? AND tipo = 'pedidocom' AND link = ?", "is", $idUsuario, "comunidade.php?id=$idComunidade");
+        if ($aceitar) {
+            addMembroComunidade($conn, $idComunidade, $idUsuario);
+            notificar($conn, $idUsuario, $quem, 'aceitocom', "comunidade.php?id=$idComunidade", getComunidadeById($conn, $idComunidade)["titulo"]);
+        }
+        return true;
+    }
+
+    function getPedidosComunidade($conn, $idComunidade){
+        return chatSql($conn, "SELECT u.id, u.username, u.foto, u.bio, p.criado_em FROM comunidade_pedidos p JOIN usuarios u ON u.id = p.id_usuario WHERE p.id_comunidade = ? ORDER BY p.criado_em", "i", $idComunidade);
+    }
+
+    function getPedidosSeguir($conn, $eu){
+        return chatSql($conn, "SELECT u.id, u.username, u.foto, u.bio, u.banner, p.criado_em FROM pedidos_seguir p JOIN usuarios u ON u.id = p.id_solicitante WHERE p.id_alvo = ? ORDER BY p.criado_em DESC", "i", $eu);
+    }
+
+    function temPedidoSeguir($conn, $de, $para){
+        return (bool)chatSql($conn, "SELECT 1 FROM pedidos_seguir WHERE id_solicitante = ? AND id_alvo = ?", "ii", $de, $para);
+    }
+
+    // aceitar: passa a seguir e avisa quem pediu; recusar/cancelar só apaga o pedido e o aviso
+    function resolverPedidoSeguir($conn, $de, $para, $aceitar){
+        if (!temPedidoSeguir($conn, $de, $para)) return false;
+        chatSql($conn, "DELETE FROM pedidos_seguir WHERE id_solicitante = ? AND id_alvo = ?", "ii", $de, $para);
+        chatSql($conn, "DELETE FROM notificacoes WHERE id_usuario = ? AND id_autor = ? AND tipo = 'pedido'", "ii", $para, $de);
+        if ($aceitar) {
+            followUser($conn, $de, $para);
+            notificar($conn, $de, $para, 'aceitou', "perfil.php?id=$para");
+        }
+        return true;
     }
 
     function isFollowing($conn, $idSeguidor, $idSeguido) {
@@ -1443,7 +2710,8 @@
     //abraham linconler
     function updateComunidade($conn, $idComunidade, $titulo, $descricao, $capa, $banner){
         $stmt = $conn->prepare("UPDATE comunidades SET titulo=?, descricao=?, capa=?, banner=? WHERE id=?");
-        return $stmt->execute([$titulo, $descricao, $capa, $banner, $idComunidade]);
+        $stmt->bind_param("ssssi", $titulo, $descricao, $capa, $banner, $idComunidade);
+        return $stmt->execute();
     }
 
     function deleteComentariosPost($conn, $idPost){
@@ -1467,8 +2735,13 @@
     }
 
     function deletarPost($conn, $idPost){
+        foreach (getComentariosByIdElementoPai($conn, $idPost) as $comentario) {
+            deleteVotosPost($conn, $comentario["id"]);
+            permitirPostRetido($conn, $comentario["id"]);
+        }
         deleteComentariosPost($conn, $idPost); 
         deleteVotosPost($conn, $idPost);
+        permitirPostRetido($conn, $idPost);
         
         $command = "DELETE FROM post WHERE id = ?"; 
 
@@ -1478,31 +2751,3 @@
 
         return $result; 
     }
-
-    //similares
-    /* function exibirCarouselSimilares($conn, $categorias, $jogoAtual){
-        $idJogosUnicos = array();
-
-        foreach ($categorias as $i => $categoria) 
-        {
-            $idJogos = getIdJogosByCategoria($conn, $categoria["id"]);
-            foreach ($idJogos as $i => $idJogo) {
-                array_push($idJogosUnicos, $idJogo["idJogoCategoria"]);
-            }
-        }
-
-        $idJogosUnicos = array_unique($idJogosUnicos);
-        foreach ($idJogosUnicos as $i => $idJogo) {
-            if($jogoAtual != $idJogo){
-                $jogo = getJogoById($conn ,$idJogo);
-                echo '
-                    <div style="width: 18rem; height: 180px; overflow:hidden; cursor: pointer;" class="div-imagem-card-jogo swiper-slide position-relative rounded-3 m-2 pe-auto" onclick="window.location=\'jogo.php?id='.$jogo["id"].'\'">
-                        <img src="'.$jogo["capa"].'" alt="" class="img-card-jogo h-100 d-block rounded-3">
-                        <div class="titulo-card-jogo w-100 position-absolute top-0 start-0 d-flex align-items-end">
-                            <p class="text-white px-2 dt">'.$jogo["titulo"].'</p>
-                        </div>
-                    </div>
-                ';
-            }
-        }
-    } */

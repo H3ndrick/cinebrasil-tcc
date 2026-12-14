@@ -1,58 +1,196 @@
 <?php
-    include "includes/functions.php";
+    include "includes/conta.php";
+
+    $conn = connect();
+    $idUsuarioLogado = idUsuarioLogado($conn);
+    if (!$idUsuarioLogado) {
+        header("Location: login.php");
+        exit();
+    }
+    $usuario = getContaById($conn, $idUsuarioLogado);
+
     include "includes/head.php";
     include "includes/header.php";
-
-    $idUsuarioLogado = getIdUsuarioByToken($conn, $_COOKIE["token"])["id_usuario"];
-    $usuario = getUsuarioById($conn, $idUsuarioLogado);
+    $scripts = ['assets/js/usuario/updateUsuario.js', 'assets/js/usuario/conta.js'];
 ?>
-
-    <div class="container mt-5 p-2">
-        <main class="mt-3 d-flex align-items-center justify-content-center main">
-            <div class="div-form w-50 p-3 rounded-2">
-                <h3 class="text-center text-white">Editar - perfil</h3>
-                <div class="w-100 d-flex align-items-center justify-content-center">
-                    <form method="post" enctype="multipart/form-data" id="formEditarPerfil">
-                        <input type="hidden" name="idUsuario" value="<?= $idUsuarioLogado ?>">
-                        <div class="mb-3 w-100">
-                            <label for="username">Username:</label>
-                            <input type="text" name="username" id="username" class="form-control" value="<?= $usuario["username"] ?>">
-                            <div class="error" id="usernameError"></div>
-                        </div>
-    
-                        <div class="mb-3 w-75">
-                            <label for="bio">Biografia:</label>
-                            <textarea name="bio" id="bio" class="form-control"><?= $usuario["bio"] ?></textarea>
-                            <div class="error" id="bioError"></div>
-                        </div>
-
-                        <div class="mb-3 w-75">
-                            <label for="imgUser">Foto:</label>
-                            <input type="file" name="imgUser" id="foto" class="form-control" accept=".jpeg, .jpg, png, .webp">
-                            <input type="hidden" name="fotoAtual" value="<?= $usuario["foto"] ?>">
-                            <div class="error" id="fotoError"></div>
-                        </div>
-                        <div class="mb-3 w-75 d-flex align-items-center gap-2">
-                            <button type="button" id="btnCancelarFoto" class="btn btn-secondary">Cancelar Foto</button>
-                            <input type="hidden" name="fotoAtual" value="<?= $usuario["foto"] ?>">
-                            <div class="error" id="fotoError"></div>
-                        </div>
-
-    
-                        <div class="d-flex gap-3 py-3 align-items-center justify-content-center">                    
-                            <button class="btn btn-primary" id="btnEditar">Atualizar perfil</button>
-                            <a href="perfil.php?id=<?= $usuario['id'] ?>" class="btn btn-secondary">Cancelar</a>
-                        </div>
-
-                        <div class="error" id="erroCadastro"></div>
-                    </form>
-                </div>
+    <main class="container page-narrow">
+        <div class="page-head">
+            <div>
+                <h1 class="page-eyebrow"><i class="bi bi-person-gear"></i> Editar perfil</h1>
             </div>
-        </main>
+        </div>
+
+        <section class="card-soft mb-4">
+            <h2 class="section-title">Perfil público</h2>
+            <form method="post" enctype="multipart/form-data" id="formEditarPerfil" novalidate>
+                <!-- foto: o avatar e o botão abrem o seletor; a prévia aparece na hora -->
+                <div class="foto-editar mb-3">
+                    <input type="file" name="imgUser" id="foto" class="visually-hidden" accept=".jpeg,.jpg,.png,.webp,.gif">
+                    <label class="auth-foto foto-editar-avatar" for="foto" title="Trocar foto">
+                        <img src="<?= e($usuario["foto"]) ?>" alt="" id="previewFoto">
+                        <span class="auth-foto-icone"><i class="bi bi-camera-fill"></i></span>
+                    </label>
+                    <div>
+                        <strong>Foto de perfil</strong>
+                        <span class="text-white-50 small d-block">PNG, JPG, WEBP ou GIF</span>
+                        <div class="foto-editar-acoes">
+                            <label for="foto" class="btn btn-pilula btn-neutro btn-sm"><i class="bi bi-upload"></i> Trocar foto</label>
+                            <button type="button" id="btnCancelarFoto" class="btn btn-pilula btn-sm perigo-suave" hidden><i class="bi bi-x-lg"></i> Desfazer</button>
+                        </div>
+                        <div class="error" id="fotoError"></div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="username" class="form-label">Nome de usuário</label>
+                    <input type="text" name="username" id="username" class="form-control" value="<?= e($usuario["username"]) ?>" maxlength="20">
+                    <div class="error" id="usernameError"></div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="bio" class="form-label">Biografia</label>
+                    <textarea name="bio" id="bio" class="form-control" rows="3" maxlength="140"><?= e($usuario["bio"]) ?></textarea>
+                    <div class="error" id="bioError"></div>
+                </div>
+
+                <fieldset class="mb-3">
+                    <legend class="form-label fs-6">Banner do perfil</legend>
+                    <div class="banner-opcoes">
+                        <?php $opcoesBanner = bannersDisponiveis($usuario["id"]); $bannerAtual = isset($opcoesBanner[$usuario["banner"] ?? '']) ? $usuario["banner"] : 'azul'; ?>
+                        <?php foreach ($opcoesBanner as $slug => $nome): ?>
+                            <label class="banner-opcao">
+                                <input type="radio" name="banner" value="<?= e($slug) ?>"<?= $slug === $bannerAtual ? ' checked' : '' ?>>
+                                <img src="<?= e(bannerPerfil($slug, $usuario["id"])) ?>" alt="" loading="lazy">
+                                <span><?= e($nome) ?></span>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
+                </fieldset>
+
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" name="privado" id="privado" value="1"<?= $usuario["privado"] ? ' checked' : '' ?>>
+                    <label class="form-check-label" for="privado">Conta privada</label>
+                    <div class="form-text">Só quem você aceitar vê suas avaliações, listas e atividade.</div>
+                </div>
+
+                <fieldset class="mb-3" id="gostos">
+                    <legend class="form-label fs-6">Gêneros favoritos</legend>
+                    <?= seletorGostosHtml(getGostos($conn, $idUsuarioLogado)) ?>
+                </fieldset>
+
+                <div class="error mb-2" id="erroCadastro" role="alert"></div>
+                <div class="d-flex gap-2 justify-content-end">
+                    <a href="perfil.php" class="btn btn-outline-light">Cancelar</a>
+                    <button class="btn btn-primary" id="btnEditar">Salvar perfil</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="card-soft mb-4">
+            <h2 class="section-title">Conta e segurança</h2>
+            <div id="mensagemConta" class="alert d-none" role="status"></div>
+
+            <div class="setting-row">
+                <div>
+                    <strong>E-mail</strong>
+                    <p class="text-white-50 mb-0"><?= e($usuario["email"]) ?>
+                        <?php if ($usuario["email_verificado_em"]): ?>
+                            <span class="badge text-bg-success ms-1">confirmado</span>
+                        <?php else: ?>
+                            <span class="badge text-bg-warning ms-1">não confirmado</span>
+                        <?php endif; ?>
+                    </p>
+                </div>
+                <?php if (!$usuario["email_verificado_em"]): ?>
+                    <button type="button" class="btn btn-outline-light btn-sm" id="btnReenviarConfirmacao">Reenviar confirmação</button>
+                <?php endif; ?>
+            </div>
+
+            <div class="setting-row">
+                <div>
+                    <strong>Verificação em duas etapas</strong>
+                    <p class="text-white-50 mb-0">A cada login, pedimos um código enviado para o seu e-mail.</p>
+                </div>
+                <button type="button" class="btn btn-sm <?= $usuario["twofa_email"] ? 'btn-outline-light' : 'btn-primary' ?>" id="btnTwofa" data-ativar="<?= $usuario["twofa_email"] ? '0' : '1' ?>">
+                    <?= $usuario["twofa_email"] ? 'Desativar' : 'Ativar' ?>
+                </button>
+            </div>
+
+            <div class="setting-row">
+                <div>
+                    <strong>Senha</strong>
+                    <p class="text-white-50 mb-0"><?= $usuario["email_verificado_em"] ? 'Para trocar, enviaremos um link para o seu e-mail.' : 'Confirme seu e-mail para poder trocar a senha.' ?></p>
+                </div>
+                <form method="post" action="esqueciSenha.php">
+                    <input type="hidden" name="email" value="<?= e($usuario["email"]) ?>">
+                    <button type="submit" class="btn btn-outline-light btn-sm"<?= $usuario["email_verificado_em"] ? '' : ' disabled' ?>>Trocar senha</button>
+                </form>
+            </div>
+        </section>
+
+        <section class="card-soft mb-4">
+            <h2 class="section-title">Privacidade (LGPD)</h2>
+            <p class="text-white-50">Termos aceitos <?= $usuario["termos_aceitos_em"] ? 'em ' . e(date('d/m/Y \à\s H:i', strtotime($usuario["termos_aceitos_em"]))) . ' (versão ' . e($usuario["termos_versao"]) . ')' : 'antes do registro de aceite' ?>. <a href="termos.php">Ler os termos</a></p>
+
+            <div class="setting-row">
+                <div>
+                    <strong>Baixar meus dados</strong>
+                    <p class="text-white-50 mb-0">Um arquivo JSON com todos os dados da sua conta.</p>
+                </div>
+                <a href="ws/usuario/wsConta.php?acao=exportar" class="btn btn-outline-light btn-sm">Baixar</a>
+            </div>
+
+            <?php if ($usuario["id"] != 1): ?>
+                <div class="setting-row">
+                    <div>
+                        <strong class="text-danger">Excluir conta</strong>
+                        <p class="text-white-50 mb-0">Apaga sua conta, avaliações, listas, publicações e as comunidades das quais você é dono. Não pode ser desfeito.</p>
+                    </div>
+                    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalExcluirConta">Excluir</button>
+                </div>
+            <?php endif; ?>
+        </section>
+    </main>
+
+    <!-- Confirmação com senha (2FA e exclusão de conta) -->
+    <div class="modal fade" id="modalSenha" tabindex="-1" aria-labelledby="modalSenhaTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content bg-dark text-white" id="formSenha">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalSenhaTitulo">Confirme sua senha</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <label for="senhaConfirmacao" class="form-label">Senha atual</label>
+                    <input type="password" class="form-control" id="senhaConfirmacao" autocomplete="current-password" required>
+                    <div class="error" id="senhaErro"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Confirmar</button>
+                </div>
+            </form>
+        </div>
     </div>
-    <script src="assets/js/usuario/updateUsuario.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="assets/js/grafico.js"></script>
-</body>
-</html>
+
+    <div class="modal fade" id="modalExcluirConta" tabindex="-1" aria-labelledby="modalExcluirTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content bg-dark text-white" id="formExcluirConta">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalExcluirTitulo">Excluir conta</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Esta ação apaga todos os seus dados e não pode ser desfeita.</p>
+                    <label for="senhaExcluir" class="form-label">Digite sua senha para confirmar</label>
+                    <input type="password" class="form-control" id="senhaExcluir" autocomplete="current-password" required>
+                    <div class="error" id="excluirErro"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger">Excluir minha conta</button>
+                </div>
+            </form>
+        </div>
+    </div>
+<?php include "includes/fim.php"; ?>

@@ -1,61 +1,36 @@
 <?php 
-    if(session_status()==PHP_SESSION_NONE){
-        session_start();
-    }
-    include "../../includes/functions.php";
+    include "../../includes/conta.php";
 
     if($_SERVER["REQUEST_METHOD"] == "POST"){
-        if(!(isset($_POST["username"]) || isset($_POST["fotoAtual"]) || isset($_POST["idUsuario"]))){
-            $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obtigatórios.'];
-        }else{
-            $id = $_POST["idUsuario"];
-            $username = $_POST["username"];
-            $bio = $_POST["bio"];
-            $foto = $_POST["fotoAtual"];
-            
-            $conn = connect();
+        $conn = connect();
+        $id = exigirLogin($conn);
 
-            if(empty($username) || empty($id) || empty($foto)){
-                $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
-            }
-            
-            $usuario = getUsuarioById($conn, $id);
-            $usernameIsUsado = $username == $usuario["username"] ? 0 : verificarUsernameUsuario($conn, $username);
-            
-            if($usernameIsUsado > 0){
-                $response = ['sucess' => false, 'mensagem' => 'Esse username já está sendo usado por outra conta.'];
-            } else{
-                if(isset($_FILES["imgUser"])){
-                    if(!empty($_FILES["imgUser"])){
-                        $nomeImagem = $_FILES["imgUser"]["name"];
-                        $tmpName = $_FILES["imgUser"]["tmp_name"];
-    
-                        $extensao = pathinfo ($nomeImagem, PATHINFO_EXTENSION);
-                        $extensao = strtolower ($extensao);
-    
-                        $uploadDir = "../../uploads/users/fotoPerfil/";
-                        $uploadFile = $uploadDir . $username . "Perfil.$extensao";
-    
-                        if(!move_uploaded_file($tmpName, $uploadFile)){
-                            $foto = $_POST["fotoAtual"];
-                        } else{
-                            $foto = "uploads/users/fotoPerfil/".$username."Perfil.$extensao";
-                        }
-                    }
-                }
-    
-                $usuario = updateUsuario($conn, $id, $username, $foto, $bio);
-    
-                disconnect($conn);
-    
-                if($usuario){
-                    $response = ['sucess' => true, 'mensagem' => 'Perfil atualizado com sucesso.'];
-                } else{
-                    $response = ['sucess' => false, 'mensagem' => 'Não foi possível atualizar o perfil.'];
-                }
-            }
+        $usuario = getUsuarioById($conn, $id);
+        $username = trim($_POST["username"] ?? '');
+        $bio = mb_substr(trim($_POST["bio"] ?? ''), 0, 140);
 
-            header('Content-Type: application/json');
-            echo json_encode($response);
+        if(!usernameValido($username)){
+            responderJson(['sucess' => false, 'mensagem' => 'O username deve ter de 3 a 20 letras, números, espaços, "_", "." ou "-".']);
         }
+        if($username !== $usuario["username"] && verificarUsernameUsuario($conn, $username) > 0){
+            responderJson(['sucess' => false, 'mensagem' => 'Esse username já está sendo usado por outra conta.']);
+        }
+
+        // a foto atual vem do banco, nunca do formulário
+        $foto = salvarImagemUpload($_FILES["imgUser"] ?? null, "uploads/users/fotoPerfil") ?? $usuario["foto"];
+        // só aceita um dos banners pré-definidos
+        $banner = isset(bannersDisponiveis($id)[$_POST["banner"] ?? '']) ? $_POST["banner"] : $usuario["banner"];
+        $ok = updateUsuario($conn, $id, $username, $foto, $bio, $banner);
+        if($ok) setGostos($conn, $id, $_POST["generos"] ?? []);
+        if($ok) {
+            $privado = !empty($_POST["privado"]) ? 1 : 0;
+            chatSql($conn, "UPDATE usuarios SET privado = ? WHERE id = ?", "ii", $privado, $id);
+            // ao abrir a conta, quem estava esperando passa a seguir
+            if (!$privado) foreach (chatSql($conn, "SELECT id_solicitante FROM pedidos_seguir WHERE id_alvo = ?", "i", $id) as $p) resolverPedidoSeguir($conn, (int)$p["id_solicitante"], $id, true);
+        }
+        disconnect($conn);
+
+        responderJson($ok
+            ? ['sucess' => true, 'mensagem' => 'Perfil atualizado com sucesso.']
+            : ['sucess' => false, 'mensagem' => 'Não foi possível atualizar o perfil.']);
     }

@@ -1,32 +1,22 @@
 <?php 
-    if(session_status()==PHP_SESSION_NONE){
-        session_start();
-    }
-
     include "../../includes/functions.php";
 
     if($_SERVER["REQUEST_METHOD"] == "POST"){
-        if(!(isset($_POST["idFilme"]) || isset($_POST["idUsuario"]))){
-            $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios'];
-        } else{
-            $idFilme = $_POST["idFilme"];
-            $idUsuario = $_POST["idUsuario"];
+        $conn = connect();
+        $idUser = exigirLogin($conn);
 
-            if(empty($idFilme) || empty($idUsuario)){
-                $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
-            }
-            
-            $conn = connect();
-            $excluiuAnalise = deleteAnalise($conn, $idFilme, $idUsuario);
-            disconnect($conn);
+        $idFilme = (int)($_POST["idFilme"] ?? 0);
+        $idUsuario = (int)($_POST["idUsuario"] ?? $idUser);
 
-            if($excluiuAnalise){
-                $response = ['sucess' => true, 'mensagem' => 'Análise excluida com sucesso!', 'idFilme' => $idFilme, 'idUser' => $idUsuario];
-            } else{
-                $response = ['sucess' => false, 'mensagem' => 'Algo deu errado, a análise não foi excluida com sucesso.'];
-            }
+        // só o autor ou um administrador do site pode excluir
+        if($idUsuario != $idUser && !isAdm($conn, $idUser)){
+            responderJson(['sucess' => false, 'mensagem' => 'Você não tem permissão para excluir essa análise.'], 403);
         }
 
-        header('Content-Type: application/json');
-        echo json_encode($response);
+        $excluiuAnalise = deleteAnalise($conn, $idFilme, $idUsuario);
+        disconnect($conn);
+
+        responderJson($excluiuAnalise
+            ? ['sucess' => true, 'mensagem' => 'Análise excluida com sucesso!', 'idFilme' => $idFilme, 'idUser' => $idUsuario]
+            : ['sucess' => false, 'mensagem' => 'Algo deu errado, a análise não foi excluida com sucesso.']);
     }

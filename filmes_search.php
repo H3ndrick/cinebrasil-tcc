@@ -1,31 +1,23 @@
 <?php
-$apiKey = '8d5b72f8965d9a6a26a450ab2afcee77';
-$page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-$query = isset($_GET['query']) ? trim($_GET['query']) : '';
+include "includes/functions.php";
+
+$apiKey = TMDB_API_KEY;
+$page = max(1, (int)($_GET['page'] ?? 1));
+$query = trim($_GET['query'] ?? '');
 
 if (!$query) {
-    http_response_code(400);
-    echo json_encode(['error' => 'Query parameter is required']);
-    exit;
+    responderJson(['error' => 'Query parameter is required'], 400);
 }
 
 // Buscar filmes pelo texto, com língua em pt-BR
-$searchUrl = "https://api.themoviedb.org/3/search/movie?api_key=$apiKey&language=pt-BR&query=" . urlencode($query) . "&page=$page";
-
-$ch = curl_init();
-curl_setopt($ch, CURLOPT_URL, $searchUrl);
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-$searchResponse = curl_exec($ch);
-curl_close($ch);
-
-$searchData = json_decode($searchResponse, true);
+$searchData = tmdbGet('search/movie', ['query' => $query, 'page' => $page]);
 
 $filteredResults = [];
 $multiHandle = curl_multi_init();
 $curlHandles = [];
 
 // Criar requisições paralelas para detalhes dos filmes
-foreach ($searchData['results'] as $movie) {
+foreach ($searchData['results'] ?? [] as $movie) {
     $movieId = $movie['id'];
     $detailsUrl = "https://api.themoviedb.org/3/movie/$movieId?api_key=$apiKey&language=pt-BR";
 
@@ -75,12 +67,18 @@ foreach ($curlHandles as $movieId => $chDetails) {
 
 curl_multi_close($multiHandle);
 
+// filmes que a equipe adicionou (à mão ou de fora do filtro "brasileiro") também aparecem, na primeira página
+if ($page === 1) {
+    $conn = connect();
+    $ids = array_column($filteredResults, 'id');
+    $daEquipe = chatSql($conn, "SELECT id, titulo, capa, dataDeLancamento FROM filmes WHERE adicionado_por IS NOT NULL AND titulo LIKE ? LIMIT 10", "s", '%' . $query . '%');
+    $filteredResults = array_merge(array_map('filmeComoTmdb', array_filter($daEquipe, fn($f) => !in_array((int)$f['id'], $ids))), $filteredResults);
+}
+
 // Retornar só filmes brasileiros encontrados
-header('Content-Type: application/json');
-echo json_encode([
-    'page' => $searchData['page'],
+responderJson([
+    'page' => $searchData['page'] ?? 1,
+    'total_pages' => 1,
     'total_results' => count($filteredResults),
     'results' => $filteredResults
 ]);
-exit;
-?>

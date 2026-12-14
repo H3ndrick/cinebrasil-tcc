@@ -1,33 +1,23 @@
 <?php
-if(session_status() == PHP_SESSION_NONE){
-    session_start();
-}
+    include "../../includes/functions.php";
 
-include "../../includes/functions.php";
-
-if($_SERVER["REQUEST_METHOD"] == "POST"){
-    if(!(isset($_POST["idFilme"]) && isset($_POST["idUsuario"]) && isset($_POST["comentario"]) && isset($_POST["nota"]))){
-        $response = ['success' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
-    } else {
-        $idFilme = $_POST["idFilme"];
-        $idUsuario = $_POST["idUsuario"];
-        $comentario = $_POST["comentario"];
-        $nota = $_POST["nota"];
+    if($_SERVER["REQUEST_METHOD"] == "POST"){
         $conn = connect();
-        $atualizou = updateAnalise($conn, $idFilme, $idUsuario, $comentario, $nota);
-        
+        $idUser = exigirLogin($conn);
 
-        if($atualizou){
-            
-            $analise = getAnaliseById($conn, $idFilme, $idUsuario); 
-            $response = ['success' => true, 'mensagem' => 'Análise atualizada com sucesso!', 'analise' => $analise, 'idFilme' => $idFilme];
+        $idFilme = (int)($_POST["idFilme"] ?? 0);
+        [$comentario] = prepararMencoes($conn, mb_substr(trim($_POST["comentario"] ?? ''), 0, 255), $_POST["mencoes"] ?? '[]');
+        $nota = (float)($_POST["nota"] ?? 0);
+
+        if(!jaAnalisei($conn, $idFilme, $idUser) || $nota < 0.5 || $nota > 5 || fmod($nota * 2, 1) != 0){
+            $response = ['success' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
+        } else if(updateAnalise($conn, $idFilme, $idUser, $comentario, $nota)){
+            notificarMencoes($conn, $comentario, $idUser, "filme.php?id=$idFilme#avaliacao-$idFilme-$idUser", 'numa avaliação de ' . getFilmeById($conn, $idFilme)["titulo"]);
+            $response = ['success' => true, 'mensagem' => 'Análise atualizada com sucesso!', 'analise' => getAnaliseById($conn, $idFilme, $idUser), 'idFilme' => $idFilme];
         } else {
             $response = ['success' => false, 'mensagem' => 'Falha ao atualizar a análise.'];
-        } 
-        disconnect($conn);
-    }
+        }
 
-    header('Content-Type: application/json');
-    echo json_encode($response);
-}
-?>
+        disconnect($conn);
+        responderJson($response);
+    }

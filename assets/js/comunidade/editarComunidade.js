@@ -1,4 +1,4 @@
-const baseUrl = window.location.origin + '/ws/';
+const baseUrl = 'ws/';
 
 const btnEditar = document.getElementById('btnEditarComunidade');
 const formEditarComunidade = document.getElementById('formEditarComunidade');
@@ -8,15 +8,8 @@ const bannerInput = document.querySelector('input[name="banner"]');
 const btnCancelarCapa = document.getElementById('btnCancelarCapa');
 const btnCancelarBanner = document.getElementById('btnCancelarBanner');
 
-const capaError = document.createElement('div');
-const bannerError = document.createElement('div');
-capaError.id = 'capaError';
-bannerError.id = 'bannerError';
-capaError.classList.add('text-danger', 'mt-1', 'small');
-bannerError.classList.add('text-danger', 'mt-1', 'small');
-
-capaInput.insertAdjacentElement('afterend', capaError);
-bannerInput.insertAdjacentElement('afterend', bannerError);
+const capaError = document.getElementById('capaError');
+const bannerError = document.getElementById('bannerError');
 
 function validarImagem(input, errorDiv) {
     errorDiv.textContent = '';

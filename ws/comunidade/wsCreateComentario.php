@@ -1,42 +1,28 @@
 <?php 
-    if(session_status()==PHP_SESSION_NONE){
-        session_start();
-    }
-
     include "../../includes/functions.php";
 
     if($_SERVER["REQUEST_METHOD"] == "POST"){
-        if(!(isset($_POST["comentario"]) || isset($_POST["idComunidade"]) || isset($_POST["idElementoPai"]))){
-            $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios'];
-        } else{
-            $comentario = $_POST["comentario"];
-            $idComunidade = $_POST["idComunidade"];
-            $idElementoPai = $_POST["idElementoPai"];
-            $titulo = '';
+        $conn = connect();
+        $idUser = exigirLogin($conn);
 
-            if(empty($comentario) || empty($idComunidade) || empty($idElementoPai)){
-                $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
-            } else {
-                #var_dump($comentario);
-                if($idElementoPai == 0){
-                    $idElementoPai = null;
-                }
-                
-                $conn = connect();
-                $idUser = getIdUsuarioByToken($conn, $_COOKIE["token"]);
-                $dataCriacao = date("Y-m-d H:i:s");
-                $idPost = createPost($conn, $idElementoPai, $idComunidade, $idUser["id_usuario"], $titulo, $comentario, $dataCriacao);
-                disconnect($conn);
+        $idElementoPai = (int)($_POST["idElementoPai"] ?? 0);
+        $postPai = $idElementoPai ? getPostById($conn, $idElementoPai) : false;
+        [$comentario] = prepararMencoes($conn, trim($_POST["comentario"] ?? ''), $_POST["mencoes"] ?? '[]', $postPai["comunidade_id"] ?? null);
 
-                if($idComunidade){
-                    $response = ['sucess' => true, 'mensagem' => 'Comentario criado com sucesso!', 'idComunidade' => $idComunidade, 'conteudo' => $comentario];
-                } else{
-                    $response = ['sucess' => false, 'mensagem' => 'Algo deu errado, o comentário não foi criado com sucesso.'];
-                }
-            }
-            
+        if($postPai && !podeVerPost($conn, $postPai, $idUser)){
+            $response = ['sucess' => false, 'mensagem' => 'Você não tem acesso a esta publicação.'];
+        } else if($comentario === '' || !$postPai){
+            $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
+        } else {
+            // a comunidade vem do post pai, não do cliente
+            $idPost = createPost($conn, $idElementoPai, $postPai["comunidade_id"], $idUser, '', e($comentario), date("Y-m-d H:i:s"));
+            if ($idPost) notificarMencoes($conn, $comentario, $idUser, "post.php?idPost=$idElementoPai#containerPost-$idPost", 'num comentário em ' . getComunidadeById($conn, $postPai["comunidade_id"])["titulo"]);
+
+            $response = $idPost
+                ? ['sucess' => true, 'mensagem' => 'Comentario criado com sucesso!', 'idComunidade' => $postPai["comunidade_id"]]
+                : ['sucess' => false, 'mensagem' => 'Algo deu errado, o comentário não foi criado com sucesso.'];
         }
 
-        header('Content-Type: application/json');
-        echo json_encode($response);
+        disconnect($conn);
+        responderJson($response);
     }

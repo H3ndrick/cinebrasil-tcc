@@ -1,950 +1,502 @@
 <?php
 include "includes/functions.php";
-include "includes/head.php";
 
 $conn = connect();
-$categoria = 'avaliacoes';
+$idLogado = exigirLoginPagina($conn);
+$idUser = isset($_GET["id"]) ? (int)$_GET["id"] : $idLogado;
+$user = getUsuarioById($conn, $idUser);
 
-if (isset($_GET["categoria"])) {
-    $categoria = $_GET["categoria"];
-}
-
-if (!isset($_COOKIE["token"]) || !getIdUsuarioByToken($conn, $_COOKIE["token"])) {
-    header("Location: login.php");
+if(!$user){
+    header("Location: index.php");
     exit();
 }
+
+$proprio = $idUser == $idLogado;
+$euBloqueei = !$proprio && bloqueou($conn, $idLogado, $idUser);
+$meBloqueou = !$proprio && bloqueou($conn, $idUser, $idLogado);
+
+// quem me bloqueou: só o aviso, sem seguir, mensagem nem conteúdo; dá para bloquear de volta ou denunciar
+// (admins continuam vendo o perfil, para moderar)
+if ($meBloqueou && !isAdm($conn, $idLogado)) {
+    include "includes/head.php";
+    include "includes/header.php"; ?>
+    <main class="container page">
+        <div class="perfil-me-bloqueou">
+            <div class="perfil-bloqueado-banner" style="background-image: url('<?= e(bannerPerfil($user["banner"], $idUser)) ?>')"></div>
+            <img class="perfil-bloqueado-foto" src="<?= e($user["foto"]) ?>" alt="">
+            <h1><?= e($user["username"]) ?></h1>
+            <p class="perfil-bloqueado-aviso"><i class="bi bi-slash-circle"></i> <?= e($user["username"]) ?> bloqueou você</p>
+            <p class="perfil-bloqueado-texto">Você não pode seguir, mandar mensagem nem ver o conteúdo deste perfil.</p>
+            <div class="perfil-bloqueado-acoes">
+                <?php if ($euBloqueei): ?>
+                    <button type="button" class="btn btn-pilula btn-neutro" data-acao-bloqueio="desbloquear"><i class="bi bi-unlock"></i> Desbloquear</button>
+                <?php else: ?>
+                    <button type="button" class="btn btn-pilula btn-neutro perigo" data-acao-bloqueio="bloquear"><i class="bi bi-slash-circle"></i> Bloquear</button>
+                <?php endif; ?>
+                <button type="button" class="btn btn-pilula btn-neutro" data-denunciar="usuario" data-id-usuario="<?= (int)$idUser ?>" data-nome="<?= e($user["username"]) ?>"><i class="bi bi-flag"></i> Denunciar</button>
+            </div>
+        </div>
+    </main>
+    <?= modalDenunciaHtml() ?>
+    <script>
+    document.querySelector('[data-acao-bloqueio]').addEventListener('click', async e => {
+        const acao = e.currentTarget.dataset.acaoBloqueio;
+        const nome = <?= json_encode($user["username"]) ?>;
+        const ok = await confirmar(acao === 'bloquear'
+            ? { titulo: `Bloquear ${nome}?`, texto: `${nome} continua sem ver seu perfil e seu conteúdo, mesmo se desbloquear você.`, botao: 'Bloquear', icone: 'bi-slash-circle', tipo: 'perigo' }
+            : { titulo: `Desbloquear ${nome}?`, texto: `${nome} ainda bloqueia você, então o perfil continua fechado.`, botao: 'Desbloquear', icone: 'bi-unlock', tipo: 'primario' });
+        if (!ok) return;
+        const dados = new FormData();
+        dados.append('idUsuario', <?= (int)$idUser ?>);
+        dados.append('acao', acao);
+        const r = await (await fetch('ws/usuario/wsBloquear.php', { method: 'POST', body: dados })).json();
+        r.sucess ? location.reload() : alert(r.mensagem);
+    });
+    </script>
+    <?php $scripts = ['assets/js/denunciar.js'];
+    include "includes/fim.php";
+    exit();
+}
+
+// "Atividade" (posts do feed) só aparece, e como primeira aba, para quem já postou
+$atividade = getFeedDoUsuario($conn, $idUser);
+$abas = $atividade ? ['atividade', 'avaliacoes', 'comunidades', 'listas'] : ['avaliacoes', 'comunidades', 'listas'];
+$categorias = array_merge($abas, ['seguidores', 'seguindo']); // as abas na ordem do trilho; seguidores/seguindo abrem o modal
+$categoria = in_array($_GET["categoria"] ?? '', $categorias) ? $_GET["categoria"] : $abas[0];
+
+include "includes/head.php";
 ?>
-<link rel="stylesheet" href="assets/css/listas-style.css">
 <div class="container-fluid p-0">
     <?php
-
-    if (!isset($_GET["id"])) {
-        $idUser = getIdUsuarioByToken($conn, $_COOKIE["token"]);
-        $idUser = $idUser["id_usuario"];
-    } else {
-        $idUser = $_GET["id"];
-    }
-
-    $user = getUsuarioById($conn, $idUser);
-    if($user == null){
-        header("location: index.php");
-        exit();
-    }
-
     include "includes/header.php";
-
-    if (!isset($_GET["id"])) {
-        $idUser = getIdUsuarioByToken($conn, $_COOKIE["token"]);
-        $idUser = $idUser["id_usuario"];
-    } else {
-        $idUser = $_GET["id"];
-    }
-
-    $user = getUsuarioById($conn, $idUser);
-
-    $idLogado = getIdUsuarioByToken($conn, $_COOKIE["token"])["id_usuario"];
     $isFollowing = isFollowing($conn, $idLogado, $idUser);
+    $pedidoFeito = !$isFollowing && temPedidoSeguir($conn, $idLogado, $idUser);
+    $podeVer = podeVerPerfil($conn, $idLogado, $idUser);
     $followersCount = getFollowersCount($conn, $idUser);
     $followingCount = getFollowingCount($conn, $idUser);
     $usuarioLogado = getUsuarioById($conn, $idLogado);
     ?>
 
     <main class="">
-        <section class="banner-perfil">
+        <section class="banner-perfil" style="background-image: linear-gradient(to bottom, transparent, var(--bg)), url('<?= e(bannerPerfil($user["banner"], $idUser)) ?>')">
         </section>
-        <section class="container  position-relative">
-            <div style="object-fit: cover;" class="div-foto-perfil overflow-hidden d-flex align-items-center justify-content-center position-absolute translate-middle badge">
-                <img src="<?= $user["foto"]; ?>" alt="" class="h-100 rounded-circle seguindo-avatar" style="object-fit: cover; " draggable="false">
-            </div>
-            <div class="row">
-                <div class="col-12">
-                    <div class="row">
-                        <div class="col">
-                            <div class="perfil-header">
-                                <div class="perfil-username">
-                                    <h3><?= $user["username"]; ?></h3>
-                                    <p class="perfil-bio"><?= $user["bio"]; ?></p>
-                                </div>
+        <section class="container hero-info">
+            <img src="<?= e($user["foto"]) ?>" alt="Foto de <?= e($user["username"]) ?>" class="hero-avatar rounded-circle<?= fotoAdm($idUser) ?>" draggable="false">
 
-                                <?php 
-                                    if ($idUser == $idLogado):
-                                ?>
-                                <div class="menu-reticencias share-container">
-                                    <button class="share-button" onclick="toggleShareOptions()">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" fill="white" class="bi bi-three-dots" viewBox="0 0 16 16">
-                                            <path d="M3 9.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3m5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3m5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3" />
-                                        </svg>
-                                    </button>
-                                    <div class="share-options" id="shareOptions">
-                                        <a href="editarPerfil.php" target="">Editar perfil</a>
-                                        <a href="proc/procLogout.php" target="">Sair</a>
-                                    </div>
-                                </div>
-                                <?php endif; ?>
-
-                                <div class="seguir-e-seguidores">
-                                    <?php if ($idUser != $idLogado): ?>
-                                        <button id="followBtn" data-id="<?= $idUser ?>" class="btn btn-sm <?= $isFollowing ? 'btn-success' : 'btn-primary' ?>">
-                                            <?= $isFollowing ? 'Deixar de seguir' : 'Seguir' ?>
-                                        </button>
-                                    <?php endif; ?>
-
-                                    <div class="perfil-follow-info">
-                                        <span id="followersCount" data-type="followers" title="Ver seguidores"><a class="categoria-perfil" id="seguidores-perfil"><?= $followersCount ?> Seguidores</a></span> |
-                                        <span id="followingCount" data-type="following" title="Ver seguindo"><a class="categoria-perfil" id="seguindo-perfil"><?= $followingCount ?> Seguindo</a></span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="container d-flex align-items-center justify-content-center">
-                            <nav class="navbar d-flex gap-3">
-                                <ul class="d-flex gap-3 align-items-center m-0">
-                                    <li><a class="categoria-perfil" id="avaliacoes-perfil">Avaliações</a></li>
-                                    <li><a class="categoria-perfil" id="comunidades-perfil">Comunidades</a></li>
-                                    <li><a class="categoria-perfil" id="listas-perfil">Listas</a></li>
-                                </ul>
-                            </nav>
-                        </div>
-
-                        <div class="col">
-
-                        </div>
-                    </div>
+            <div class="hero-text">
+                <h1 class="hero-title"><?= e($user["username"]) . seloHtml($idUser) ?></h1>
+                <?php if ($user["bio"]): ?><p class="hero-sub"><?= e($user["bio"]) ?></p><?php endif; ?>
+                <?php if (!$euBloqueei): ?>
+                <div class="perfil-follow-info">
+                    <?php $abrir = $podeVer ? ' data-bs-toggle="modal" data-bs-target="#modalConexoes"' : ' disabled'; ?>
+                    <button type="button" class="perfil-conexao"<?= $abrir ?> data-aba="0"><strong id="qtdSeguidores"><?= $followersCount ?></strong> Seguidores</button>
+                    <span aria-hidden="true">·</span>
+                    <button type="button" class="perfil-conexao"<?= $abrir ?> data-aba="1"><strong id="qtdSeguindo"><?= $followingCount ?></strong> Seguindo</button>
+                    <?php if ($user["privado"]): ?><span class="perfil-privado-tag"><i class="bi bi-lock-fill"></i> Privado</span><?php endif; ?>
+                    <?php if ($proprio && ($qtdPedidosSeguir = count(getPedidosSeguir($conn, $idLogado)))): ?>
+                        <button type="button" class="perfil-pedidos-tag" data-bs-toggle="modal" data-bs-target="#modalPedidos"><i class="bi bi-person-plus-fill"></i> <span id="qtdPedidosSeguir"><?= $qtdPedidosSeguir ?></span> <?= $qtdPedidosSeguir > 1 ? 'pedidos' : 'pedido' ?> para seguir</button>
+                    <?php endif; ?>
                 </div>
+                <?php endif; ?>
+            </div>
+
+            <div class="hero-actions">
+                <?php if ($euBloqueei): ?>
+                    <button type="button" class="btn btn-pilula btn-neutro" data-desbloquear="<?= $idUser ?>"><i class="bi bi-unlock"></i> Desbloquear</button>
+                <?php elseif (!$proprio): ?>
+                    <a href="mensagens.php?com=<?= $idUser ?>" class="btn btn-pilula btn-neutro"><i class="bi bi-envelope"></i> Mensagem</a>
+                    <?php if ($pedidoFeito): ?>
+                        <button type="button" id="followBtn" data-seguir="<?= $idUser ?>" data-seguindo="p" class="btn btn-pilula btn-neutro"><i class="bi bi-hourglass-split"></i> Solicitado</button>
+                    <?php else: ?>
+                        <button type="button" id="followBtn" data-seguir="<?= $idUser ?>" data-seguindo="<?= $isFollowing ? '1' : '0' ?>" class="btn btn-pilula <?= $isFollowing ? 'btn-marcado' : 'btn-primary' ?>">
+                            <?= $isFollowing ? '<i class="bi bi-person-check-fill"></i> Seguindo' : '<i class="bi bi-person-plus"></i> Seguir' ?>
+                        </button>
+                    <?php endif; ?>
+                <?php else: ?>
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-pilula btn-neutro btn-mais" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Opções da conta"><i class="bi bi-three-dots"></i></button>
+                        <?php $qtdBloqueados = count(getBloqueados($conn, $idLogado)); ?>
+                        <ul class="dropdown-menu dropdown-menu-end menu-perfil">
+                            <li><a class="menu-perfil-item" href="editarPerfil.php"><span class="menu-perfil-icone"><i class="bi bi-pencil"></i></span> Editar perfil</a></li>
+                            <?php if ($user["privado"] || !empty($qtdPedidosSeguir)): // conta pública não recebe pedidos ?>
+                                <li><button type="button" class="menu-perfil-item" data-bs-toggle="modal" data-bs-target="#modalPedidos"><span class="menu-perfil-icone"><i class="bi bi-person-plus"></i></span> Pedidos para seguir<?php if (!empty($qtdPedidosSeguir)): ?><span class="menu-perfil-qnt"><?= $qtdPedidosSeguir ?></span><?php endif; ?></button></li>
+                            <?php endif; ?>
+                            <li><button type="button" class="menu-perfil-item" data-bs-toggle="modal" data-bs-target="#modalBloqueados"><span class="menu-perfil-icone"><i class="bi bi-slash-circle"></i></span> Bloqueados<?php if ($qtdBloqueados): ?><span class="menu-perfil-qnt"><?= $qtdBloqueados ?></span><?php endif; ?></button></li>
+                            <li class="menu-perfil-sep"></li>
+                            <li><a class="menu-perfil-item perigo" href="proc/procLogout.php"><span class="menu-perfil-icone"><i class="bi bi-box-arrow-right"></i></span> Sair</a></li>
+                        </ul>
+                    </div>
+                <?php endif; ?>
+                <?php if (!$proprio): ?>
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-pilula btn-neutro btn-mais" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Mais opções"><i class="bi bi-three-dots"></i></button>
+                        <ul class="dropdown-menu dropdown-menu-end menu-perfil">
+                            <?php if (!$euBloqueei && isFollowing($conn, $idUser, $idLogado)): ?>
+                                <li><button type="button" class="menu-perfil-item" data-remover-seguidor="<?= $idUser ?>"><span class="menu-perfil-icone"><i class="bi bi-person-x"></i></span> Remover seguidor</button></li>
+                            <?php endif; ?>
+                            <li><button type="button" class="menu-perfil-item" data-denunciar="usuario" data-id-usuario="<?= $idUser ?>" data-nome="<?= e($user["username"]) ?>"><span class="menu-perfil-icone"><i class="bi bi-flag"></i></span> Denunciar</button></li>
+                            <?php if (!$euBloqueei): ?>
+                                <li><button type="button" class="menu-perfil-item perigo" data-bloquear="<?= $idUser ?>"><span class="menu-perfil-icone"><i class="bi bi-slash-circle"></i></span> Bloquear</button></li>
+                            <?php endif; ?>
+                        </ul>
+                    </div>
+                <?php endif; ?>
             </div>
         </section>
 
-        <section class="container <?= $categoria == 'avaliacoes' ? '' : "hidden"; ?>" id="linha-do-tempo">
-            <div class="row pt-3">
-                <div class="col-12 d-flex flex-column gap-3 align-items-center justify-content-center">
+        <?php if ($euBloqueei): ?>
+            <section class="container">
+                <div class="perfil-indisponivel perfil-bloqueado">
+                    <i class="bi bi-slash-circle"></i>
+                    <h2>Você bloqueou <?= e($user["username"]) ?></h2>
+                    <p><?= e($user["username"]) ?> não vê seu perfil, suas avaliações, listas e publicações, e vocês não se seguem mais.</p>
+                </div>
+            </section>
+        <?php elseif (!$podeVer): ?>
+            <section class="container">
+                <div class="perfil-indisponivel">
+                    <i class="bi bi-lock"></i>
+                    <h2>Esta conta é privada</h2>
+                    <p><?= $pedidoFeito ? 'Seu pedido foi enviado. Quando ' . e($user["username"]) . ' aceitar, você verá as avaliações, listas e atividade.' : 'Siga ' . e($user["username"]) . ' para ver as avaliações, listas e atividade.' ?></p>
+                </div>
+            </section>
+        <?php else: ?>
+        <nav class="container tabs-perfil" id="abasPerfil" aria-label="Seções do perfil">
+            <?php if ($atividade): ?><a class="categoria-perfil<?= $categoria == 'atividade' ? ' ativa' : '' ?>" id="atividade-perfil">Atividade</a><?php endif; ?>
+            <a class="categoria-perfil<?= $categoria == 'avaliacoes' ? ' ativa' : '' ?>" id="avaliacoes-perfil">Avaliações</a>
+            <a class="categoria-perfil<?= $categoria == 'comunidades' ? ' ativa' : '' ?>" id="comunidades-perfil">Comunidades</a>
+            <a class="categoria-perfil<?= $categoria == 'listas' ? ' ativa' : '' ?>" id="listas-perfil">Listas</a>
+            <span class="tabs-indicador" aria-hidden="true"></span>
+        </nav>
+
+        <div class="container">
+        <div class="perfil-janela" id="janelaPerfil" data-aba="<?= (int)array_search($categoria, $abas) ?>">
+        <div class="perfil-trilho">
+
+        <?php if ($atividade): ?>
+        <section class="page-section" id="atividade">
+            <div class="feed-lista feed-perfil" id="feedLista"><?php foreach ($atividade as $item) echo feedItemHtml($conn, $item, $idLogado); ?></div>
+        </section>
+        <?php endif; ?>
+
+        <section class="page-section" id="linha-do-tempo">
+            <div class="review-list">
                     <?php
                     $analises = getAnalisesByIdUsuario($conn, $idUser);
                     if (sizeof($analises) > 0) {
                         foreach ($analises as $i => $analise) {
                             $filme = getFilmeById($conn, $analise["id_filme"]);
                             echo '
-                                        <div class="div-form p-3 rounded-2 postagem-card">
-
-                                            <div class="container d-flex align-items-start justify-content-between position-relative">
-                            
-                                                <div class="div-postagem-capa-filme">
-                                                    <img class="foto-comunidade" style=" flex: 0; z-index: 10; border-radius: 15px;" src="' . $filme["capa"] . '" alt="zecaixao">
-                                                </div>
-                            
-                                                <div class="text-white " style="min-width:460px;">
-                                                    <h3 style="margin-left: 40px; margin-top: 10px;"><a href="filme.php?id=' . $filme["id"] . '" class="link-secondary link-offset-2">' . $filme["titulo"] . '</a></h3>
-                                                                                    
-                                                    <div style="margin-left: 40px;">
-                                                        ' . gerarEstrelas($analise["nota"]) . '
-                                                    </div>
-
-                                                    <p style="margin-left: 40px; margin-top: 40px;">' . $analise["comentario"] . '</p>
-                                                </div>
+                                        <article class="review-card" style="background-image: url(\''.e($filme["foto"]).'\')">
+                                            <a href="filme.php?id='.e($filme["id"]).'" class="review-poster"><img src="'.e($filme["capa"]).'" alt="Pôster de '.e($filme["titulo"]).'"></a>
+                                            <div class="review-body">
+                                                <h3><a href="filme.php?id='.e($filme["id"]).'">'.e($filme["titulo"]).'</a></h3>
+                                                ' . gerarEstrelas($analise["nota"]) . '
+                                                <p>' . textoComMencoes($conn, $analise["comentario"]) . '</p>
                                             </div>
-                                            
-                                        </div>
+                                        </article>
                                     ';
                         }
                     } else {
-                        echo '<h3>' . $user["username"] . ' ainda não realizou nenhuma avaliação.</h3>';
+                        echo '<p class="empty-note">'.e($user["username"]).' ainda não avaliou nenhum filme.</p>';
                     }
                     ?>
-                </div>
             </div>
         </section>
 
-        <section class="container d-flex flex-column align-items-center gap-4 flex-wrap pt-3 <?= $categoria == 'comunidades' ? '' : "hidden"; ?>" id="minhas-comunidades">
-            <div class="">
-                <?php
-                $idsComunidades = getIdsComunidadesByIdUsuario($conn, $idUser);
-                $comunidades = [];
-
-                foreach ($idsComunidades as $i => $idComunidade) {
-                    $comunidades[] = getComunidadeById($conn, $idComunidade["id_comunidade"]);
-                }
-
-                if ($comunidades != null) {
-                    foreach ($comunidades as $i => $comunidade) {
+        <section class="page-section" id="minhas-comunidades">
+            <?php
+            $comunidades = [];
+            foreach (getIdsComunidadesByIdUsuario($conn, $idUser) as $idComunidade) {
+                $c = getComunidadeById($conn, $idComunidade["id_comunidade"]);
+                if ($c && podeVerComunidade($conn, $c, $idLogado)) $comunidades[] = $c; // privada: só quem é membro dela vê
+            }
+            ?>
+            <?php if ($comunidades): ?>
+                <div class="comu-grid">
+                    <?php foreach ($comunidades as $comunidade):
                         $qntMembros = getQntUsuariosComunidade($conn, $comunidade["id"])["qntUsers"];
-                        $criadorComunidade = getUsuarioById($conn, $comunidade["criador_id"]);
-
-                        $capa = !empty($comunidade["capa"]) ? $comunidade["capa"] : "assets/img/comunidades/default-avatar.jpg";
-                            $banner = !empty($comunidade["banner"]) ? $comunidade["banner"] : "assets/img/comunidades/default-banner.jpg";
-
-                        echo '
-                        <div class="comunidade-card" style="margin-top: 25px;">
-
-                        <a style="text-decoration: none;" href="comunidade.php?id='.$comunidade["id"].'">
-
-                            <div class="comunidade-banner" style="background: url('.$banner.')"></div>
-                            
-                            <div class="comunidade-content">
-                                <div class="comunidade-avatar">
-                                
-                                            
-                                        
-                                    <img class="avatar-img" src="'. $capa .'" alt="'.$comunidade["titulo"].'">
-                                    
-                                </div>
-
-                                <div class="comunidade-info text-white">
-                                    <div class="card-header">
-                                    <h3 class="comunidade-title">'.$comunidade["titulo"].'</h3>
-                                        <p class="comunidade-description">'.$comunidade["descricao"].'</p>
-                                    </div>
-                                    
-                                    <div class="card-footer">
-                                        <div class="comunidade-meta">
-                                            <span class="meta-item">
-                                                <i class="fas fa-users"></i>
-                                                '.$qntMembros.' Membros
-                                            </span>
-                                            <span class="meta-item">|</span>
-                                            <span class="meta-item">
-                                                Criado por '.$criadorComunidade["username"].'
-                                            </span>
-                                        </div>
-                                        <a class="btn-comunidade" href="comunidade.php?id='.$comunidade["id"].'">
-                                            Ver mais
-                                        </a>
-                                    </div>
+                        $criador = getUsuarioById($conn, $comunidade["criador_id"]);
+                    ?>
+                        <a class="comu-card" href="comunidade.php?id=<?= (int)$comunidade["id"] ?>">
+                            <div class="comu-banner" style="background-image: url('<?= e($comunidade["banner"]) ?>')"></div>
+                            <div class="comu-body">
+                                <img class="comu-avatar" src="<?= e($comunidade["capa"]) ?>" alt="">
+                                <div class="comu-text">
+                                    <h2><?= e($comunidade["titulo"]) ?></h2>
+                                    <p><?= e($comunidade["descricao"]) ?></p>
+                                    <span class="comu-meta"><i class="bi bi-people"></i> <?= (int)$qntMembros ?> membros · por <?= e($criador["username"] ?? 'usuário removido') ?></span>
                                 </div>
                             </div>
-                            </a>
-                        </div>
-                                ';
-                    }
-                } else {
-                    echo '<h3>' . $user["username"] . ' ainda não faz parte de nenhuma comunidade.</h3>';
-                }
-
-                ?>
-            </div>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            <?php else: ?>
+                <p class="empty-note"><?= e($user["username"]) ?> ainda não faz parte de nenhuma comunidade.</p>
+            <?php endif; ?>
         </section>
 
-        <section class="container d-flex flex-column align-items-center gap-4 flex-wrap pt-3 <?= $categoria == 'listas' ? '' : "hidden"; ?>" id="minhas-listas">
-            <h2>Listas de <?= $user["username"] ?></h2>
-            <div class="d-flex align-items-center justify-content-center gap-4 flex-wrap">
-                <?php if ($idUser == $idLogado): ?>
-                <div class="container-lista">
-                    <div class="lista" id="criarLista">
-                        <div class="card-lista d-flex align-items-center justify-content-center" style="background-color:rgb(130, 82, 207);">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" fill="currentColor" class="bi bi-plus" viewBox="0 0 16 16">
-                                <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4" />
-                            </svg>
+        <section class="page-section" id="minhas-listas">
+            <h2 class="secao-rotulo listas-titulo"><?= $idUser == $idLogado ? 'Minhas listas' : 'Listas de ' . e($user["username"]) ?></h2>
+            <?php $listas = array_filter(getListasByIdUsuario($conn, $idUser), fn($l) => podeVerLista($conn, $idLogado, $l)); ?>
+            <?php if ($listas || $idUser == $idLogado): ?>
+                <div class="listas-grid">
+                    <?php if ($idUser == $idLogado) echo cardCriarListaHtml(); ?>
+                    <?php foreach ($listas as $lista) echo cardListaHtml($conn, $lista); ?>
+                </div>
+            <?php else: ?>
+                <p class="empty-note"><?= e($user["username"]) ?> ainda não criou nenhuma lista.</p>
+            <?php endif; ?>
+
+            <h2 class="secao-rotulo listas-titulo listas-salvas-titulo">Listas salvas</h2>
+            <?php $listasSalvas = array_filter(array_map(fn($l) => getListaById($conn, $l["id_lista"]), getListasSalvas($conn, $idUser)), fn($l) => $l && podeVerLista($conn, $idLogado, $l)); ?>
+            <?php if ($listasSalvas): ?>
+                <div class="listas-grid">
+                    <?php foreach ($listasSalvas as $lista) echo cardListaHtml($conn, $lista); ?>
+                </div>
+            <?php else: ?>
+                <p class="empty-note">Nenhuma lista salva.</p>
+            <?php endif; ?>
+        </section>
+
+        </div>
+        </div>
+        </div>
+        <?php endif; ?>
+    </main>
+
+    <?php
+    $seguidores = array_filter(array_map(fn($r) => getUsuarioById($conn, $r["id_usuario_seguidor"]), getFollowersIds($conn, $idUser)));
+    $seguindo = array_filter(array_map(fn($r) => getUsuarioById($conn, $r["id_usuario_seguindo"]), getFollowingIds($conn, $idUser)));
+    ?>
+    <?php if (!$euBloqueei): ?>
+    <!-- seguidores/seguindo: fora do trilho dos tópicos, com o próprio scroll entre as duas abas -->
+    <div class="modal fade" id="modalConexoes" tabindex="-1" aria-labelledby="modalConexoesTitulo" aria-hidden="true" data-aba="<?= $categoria == 'seguindo' ? 1 : 0 ?>">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+            <div class="modal-content conexoes">
+                <div class="modal-header">
+                    <h5 class="visually-hidden" id="modalConexoesTitulo">Conexões de <?= e($user["username"]) ?></h5>
+                    <nav class="tabs-perfil conexoes-abas" id="abasConexoes" aria-label="Seguidores e seguindo">
+                        <a class="categoria-perfil">Seguidores</a>
+                        <a class="categoria-perfil">Seguindo</a>
+                        <span class="tabs-indicador" aria-hidden="true"></span>
+                    </nav>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="perfil-janela" id="janelaConexoes">
+                        <div class="perfil-trilho">
+                            <section>
+                                <div class="usuarios-grid" id="gridSeguidores"><?php foreach ($seguidores as $u) echo cardUsuarioHtml($conn, $u, $idLogado, null, $proprio ? '<button type="button" class="btn btn-pilula btn-neutro perigo" data-remover-seguidor="' . (int)$u["id"] . '" title="Remover seguidor"><i class="bi bi-person-x"></i> Remover</button>' : ''); ?></div>
+                                <p class="empty-note"><?= e($user["username"]) ?> ainda não é seguido por ninguém.</p>
+                            </section>
+                            <section>
+                                <div class="usuarios-grid" id="gridSeguindo"><?php foreach ($seguindo as $u) echo cardUsuarioHtml($conn, $u, $idLogado); ?></div>
+                                <p class="empty-note"><?= e($user["username"]) ?> ainda não segue ninguém.</p>
+                            </section>
                         </div>
-                        <div class="card-lista" style="background-color:rgb(162, 111, 229);"></div>
-                        <div class="card-lista" style="background-color:rgb(188, 156, 206);"></div>
-                        <div class="card-lista" style="background-color:rgb(195, 175, 212);"></div>
-                    </div>
-                    <div class="div-infos-lista d-flex gap-2 px-3 pb-3">
-                        <span class="titulo-lista">Criar Lista</span>
                     </div>
                 </div>
-                <?php endif;?>
-                <?php
-                $listas = getListasByIdUsuario($conn, $idUser);
-                
-                foreach ($listas as $i => $lista) {
-                    $filmes = getFilmesInLista($conn, $lista["id"]);
-                    $usuarioCriador = getUsuarioById($conn, $lista["idCriadorLista"]);
-                    echo '
-                                <div class="container-lista" onclick="goToLista(' . $lista["id"] . ')">
-                                    <div class="lista">
-                            ';
-
-                    for ($i = 0; $i < 4; $i++) {
-                        if ($i > sizeof($filmes)  - 1) {
-                            break;
-                        }
-                        $filme = getFilmeById($conn, $filmes[$i]["id_filme"]);
-
-                        echo '
-                                    <div class="card-lista d-flex align-items-center justify-content-center">
-                                        <img src="' . $filme["capa"] . '" alt="" class="w-100 h-100">
-                                    </div>
-                                ';
-                    }
-
-                    echo '
-                                </div>
-                                    <div class="div-infos-lista d-flex gap-2 px-3 pb-3">
-                                        <span class="titulo-lista">'.$lista["titulo"].' -</span>
-                                        <div class="">
-                                            <span class="usuario-lista">por</span>
-                                            <a class="link-secondary text-decoration" href="perfil.php?id='.$usuarioCriador["id"].'">'.$usuarioCriador["username"].'</a>
-                                        </div>
-                                    </div>
-                                </div>
-                                
-                            ';
-                }
-                ?>
             </div>
+        </div>
+    </div>
+    <?php endif; ?>
 
-            <h2>Listas Salvas de <?= $user["username"] ?></h2>
-
-            <div class="d-flex align-items-center gap-4 flex-wrap">
-                <?php
-                $idListas = getListasSalvas($conn, $idUser);
-                if (sizeof($idListas) == 0) {
-                    echo "<h3>Nenhuma lista salva</h3>";
-                } else {
-                    foreach ($idListas as $i => $idLista) {
-                        $lista = getListaById($conn, $idLista["id_lista"]);
-                        $filmes = getFilmesInLista($conn, $idLista["id_lista"]);
-                        $criadorListaSalva = getUsuarioById($conn, $lista["idCriadorLista"]);
-
-                        echo '
-                                    <div class="container-lista">
-                                        <div class="lista" onclick="goToLista(' . $lista["id"] . ')">
-                                ';
-
-                        for ($i = 0; $i < 4; $i++) {
-                            if ($i > sizeof($filmes)  - 1) {
-                                break;
-                            }
-                            $filme = getFilmeById($conn, $filmes[$i]["id_filme"]);
-
-                            echo '
-                                        <div class="card-lista d-flex align-items-center justify-content-center">
-                                            <img src="' . $filme["capa"] . '" alt="" class="w-100 h-100">
-                                        </div>
-                                    ';
-                        }
-
-                        echo '
-                                        </div>
-                                        <div class="div-infos-lista d-flex gap-2 px-3 pb-3">
-                                            <span class="titulo-lista">'.$lista["titulo"].' -</span>
-                                            <div class="">
-                                                <span class="usuario-lista">por</span>
-                                                <a class="link-secondary text-decoration" href="perfil.php?id='.$lista["idCriadorLista"].'">'.$criadorListaSalva["username"].'</a>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ';
-                    }
-                }
-                ?>
+    <?php if ($proprio): ?>
+    <div class="modal fade" id="modalPedidos" tabindex="-1" aria-labelledby="modalPedidosTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+            <div class="modal-content conexoes">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalPedidosTitulo">Pedidos para seguir</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body" id="meus-pedidos">
+                    <div class="usuarios-grid"><?php foreach (getPedidosSeguir($conn, $idLogado) as $u) echo cardUsuarioHtml($conn, $u, $idLogado, '<span class="pedido-acoes"><button type="button" class="btn btn-primary btn-sm" data-pedido-seguir="aceitar" data-id="' . (int)$u["id"] . '">Aceitar</button><button type="button" class="btn btn-pilula btn-neutro btn-sm" data-pedido-seguir="recusar" data-id="' . (int)$u["id"] . '">Recusar</button></span>'); ?></div>
+                    <p class="empty-note">Nenhum pedido pendente.</p>
+                </div>
             </div>
-        </section>
-        
-        <section class="container d-flex flex-column align-items-center gap-4 flex-wrap <?= $categoria == 'seguidores' ? '' : "hidden"; ?>" id="seguidores">
-            <div class="w-100" id="container-seguidores">
-                <h3 class="text-white text-center mb-4">Seguidores</h3>
-                <?php
-                    $idsUsuariosSeguidores = getFollowersIds($conn, $idUser);
-                    $usuariosSeguidores = [];
-
-                    foreach ($idsUsuariosSeguidores as $i => $idUsuario) {
-                        $usuariosSeguidores[] = getUsuarioById($conn, $idUsuario["id_usuario_seguidor"]);
-                    }
-
-                    if ($usuariosSeguidores != null) {
-                        echo '<div class="row g-3 justify-content-center" id="div-seguidores">';
-                        foreach ($usuariosSeguidores as $i => $usuarioSeguidor) {
-                            echo '
-                                <div class="col-12 col-sm-6 col-md-4 col-lg-3" id="card-'.$usuarioSeguidor["id"].'">
-                                    <div class="card bg-dark text-white border-0 shadow-sm h-100 seguindo-card">
-                                        <div class="card-body text-center p-3">
-                                            <div class="mb-3">
-                                                <img src="' . $usuarioSeguidor["foto"] . '" 
-                                                    alt="' . $usuarioSeguidor["username"] . '" 
-                                                    class="rounded-circle seguindo-avatar"
-                                                    style="width: 80px; height: 80px; object-fit: cover;">
-                                            </div>
-                                            <h5 class="card-title mb-2">' . $usuarioSeguidor["username"] . '</h5>
-                                            <a href="perfil.php?id=' . $usuarioSeguidor["id"] . '" 
-                                            class="btn btn-outline-light btn-sm mt-2">
-                                                Ver Perfil
-                                            </a>
-                                        </div>
-                                    </div>
-                                </div>
-                            ';
-                        }
-                        echo '</div>';
-                    } else {
-                        echo '
-                            <div class="text-center text-white py-5" id="div-nao-tem-seguidores">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" fill="currentColor" class="bi bi-people mb-3 opacity-50" viewBox="0 0 16 16">
-                                    <path d="M15 14s1 0 1-1-1-4-5-4-5 3-5 4 1 1 1 1h8zm-7.978-1A.261.261 0 0 1 7 12.996c.001-.264.167-1.03.76-1.72C8.312 10.629 9.282 10 11 10c1.717 0 2.687.63 3.24 1.276.593.69.758 1.457.76 1.72l-.008.002a.274.274 0 0 1-.014.002H7.022zM11 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm3-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM6.936 9.28a5.88 5.88 0 0 0-1.23-.247A7.35 7.35 0 0 0 5 9c-4 0-5 3-5 4 0 .667.333 1 1 1h4.216A2.238 2.238 0 0 1 5 13c0-1.01.377-2.042 1.09-2.904.243-.294.526-.569.846-.816zM4.92 10A5.493 5.493 0 0 0 4 13H1c0-.26.164-1.03.76-1.724.545-.636 1.492-1.256 3.16-1.275zM1.5 5.5a3 3 0 1 1 6 0 3 3 0 0 1-6 0zm3-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/>
-                                </svg>
-                                <h4 class="opacity-75">' . $user["username"] . ' ainda não é seguido por ninguém.</h4>
-                                <p class="opacity-50">Quando alguém seguir este perfil, aparecerá aqui.</p>
-                            </div>
-                        ';
-                    }
-                ?>
+        </div>
+    </div>
+    <script>
+    // aceitar ou recusar sem sair do modal; o card sai da lista
+    document.getElementById('meus-pedidos').addEventListener('click', async e => {
+        const b = e.target.closest('[data-pedido-seguir]');
+        if (!b) return;
+        const card = b.closest('.usuario-card');
+        card.querySelectorAll('button').forEach(x => x.disabled = true);
+        const dados = new FormData();
+        dados.append('idUsuario', b.dataset.id);
+        dados.append('acao', b.dataset.pedidoSeguir);
+        const r = await (await fetch('ws/usuario/wsPedidoSeguir.php', { method: 'POST', body: dados })).json();
+        if (!r.sucess) { alert(r.mensagem); card.querySelectorAll('button').forEach(x => x.disabled = false); return; }
+        card.remove();
+        if (b.dataset.pedidoSeguir === 'aceitar') { const s = document.getElementById('qtdSeguidores'); s.textContent = +s.textContent + 1; }
+        const resto = document.querySelectorAll('#meus-pedidos .usuario-card').length;
+        const qnt = document.getElementById('qtdPedidosSeguir');
+        if (qnt) resto ? qnt.textContent = resto : qnt.closest('.perfil-pedidos-tag').remove();
+    });
+    </script>
+    <div class="modal fade" id="modalBloqueados" tabindex="-1" aria-labelledby="modalBloqueadosTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+            <div class="modal-content conexoes">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalBloqueadosTitulo">Bloqueados</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body" id="meus-bloqueados">
+                    <div class="usuarios-grid"><?php foreach (getBloqueados($conn, $idLogado) as $u) echo cardUsuarioHtml($conn, $u, $idLogado, '<button type="button" class="btn btn-pilula btn-neutro" data-desbloquear="' . (int)$u["id"] . '"><i class="bi bi-unlock"></i> Desbloquear</button>'); ?></div>
+                    <p class="empty-note">Ninguém bloqueado.</p>
+                </div>
             </div>
-        </section>
-
-        <section class="container d-flex flex-column align-items-center gap-4 flex-wrap <?= $categoria == 'seguindo' ? '' : "hidden"; ?>" id="seguindo">
-            <div class="w-100">
-                <h3 class="text-white text-center mb-4">Seguindo</h3>
-                <?php
-                    $idsUsuariosSeguindo = getFollowingIds($conn, $idUser);
-                    $usuariosSeguindo = [];
-
-                    foreach ($idsUsuariosSeguindo as $i => $idUsuario) {
-                        $usuariosSeguindo[] = getUsuarioById($conn, $idUsuario["id_usuario_seguindo"]);
-                    }
-
-                    if ($usuariosSeguindo != null) {
-                        echo '<div class="row g-3 justify-content-center">';
-                        foreach ($usuariosSeguindo as $i => $usuarioSeguindo) {
-                            echo '
-                                <div class="col-12 col-sm-6 col-md-4 col-lg-3"">
-                                    <div class="card bg-dark text-white border-0 shadow-sm h-100 seguindo-card">
-                                        <div class="card-body text-center p-3">
-                                            <div class="mb-3">
-                                                <img src="' . $usuarioSeguindo["foto"] . '" 
-                                                    alt="' . $usuarioSeguindo["username"] . '" 
-                                                    class="rounded-circle seguindo-avatar"
-                                                    style="width: 80px; height: 80px; object-fit: cover;">
-                                            </div>
-                                            <h5 class="card-title mb-2">' . $usuarioSeguindo["username"] . '</h5>
-                                            <a href="perfil.php?id=' . $usuarioSeguindo["id"] . '" 
-                                            class="btn btn-outline-light btn-sm mt-2">
-                                                Ver Perfil
-                                            </a>
-                                        </div>
-                                    </div>
-                                </div>
-                            ';
-                        }
-                        echo '</div>';
-                    } else {
-                        echo '
-                            <div class="text-center text-white py-5">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" fill="currentColor" class="bi bi-people mb-3 opacity-50" viewBox="0 0 16 16">
-                                    <path d="M15 14s1 0 1-1-1-4-5-4-5 3-5 4 1 1 1 1h8zm-7.978-1A.261.261 0 0 1 7 12.996c.001-.264.167-1.03.76-1.72C8.312 10.629 9.282 10 11 10c1.717 0 2.687.63 3.24 1.276.593.69.758 1.457.76 1.72l-.008.002a.274.274 0 0 1-.014.002H7.022zM11 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm3-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM6.936 9.28a5.88 5.88 0 0 0-1.23-.247A7.35 7.35 0 0 0 5 9c-4 0-5 3-5 4 0 .667.333 1 1 1h4.216A2.238 2.238 0 0 1 5 13c0-1.01.377-2.042 1.09-2.904.243-.294.526-.569.846-.816zM4.92 10A5.493 5.493 0 0 0 4 13H1c0-.26.164-1.03.76-1.724.545-.636 1.492-1.256 3.16-1.275zM1.5 5.5a3 3 0 1 1 6 0 3 3 0 0 1-6 0zm3-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/>
-                                </svg>
-                                <h4 class="opacity-75">' . $user["username"] . ' ainda não segue ninguém.</h4>
-                                <p class="opacity-50">Quando esse perfil seguir alguém, aparecerá aqui.</p>
-                            </div>
-                        ';
-                    }
-                ?>
-            </div>
-        </section>
-    </main>
+        </div>
+    </div>
+    <?php else: ?>
+    <!-- denúncia: motivo obrigatório, detalhes opcionais (obrigatórios em "Outro motivo") -->
+    <?= modalDenunciaHtml() ?>
+    <?php endif; ?>
+    <template id="cardEu"><?= cardUsuarioHtml($conn, $usuarioLogado, $idLogado) ?></template>
 
     <?php
         include ('includes/footer.php'); 
     ?>
 </div>
 
-<script>
-    function toggleShareOptions() {
-        const shareOptions = document.getElementById('shareOptions');
-        shareOptions.classList.toggle('visible');
-    }
 
-    document.addEventListener('click', function(e) {
-        const shareContainer = document.querySelector('.share-container');
-        const shareOptions = document.getElementById('shareOptions');
-        if (!shareContainer.contains(e.target)) {
-            shareOptions.classList.remove('visible');
-        }
-    });
-</script>
-
-<script src="assets/js/main.js"></script>
+<script src="assets/js/main.js?v=<?= @filemtime(__DIR__ . '/assets/js/main.js') ?>"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+<script src="assets/js/confirmar.js?v=<?= @filemtime(__DIR__ . '/assets/js/confirmar.js') ?>"></script>
+<script src="assets/js/denunciar.js?v=<?= @filemtime(__DIR__ . '/assets/js/denunciar.js') ?>"></script>
+<script src="assets/js/feed/feed.js?v=<?= @filemtime(__DIR__ . '/assets/js/feed/feed.js') ?>"></script>
 
 <script>
-    document.getElementById('followBtn')?.addEventListener('click', function() {
-        const button = this;
-        const userId = button.getAttribute('data-id');
-        const action = button.textContent.trim() === 'Seguir' ? 'follow' : 'unfollow';
-
-        fetch('proc/followUser.php', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded'
-                },
-                body: 'idPerfil=' + userId + '&action=' + action
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    if (data.action === 'follow') {
-                        button.textContent = 'Deixar de seguir';
-                        button.classList.remove('btn-primary');
-                        button.classList.add('btn-success');
-
-                        const existeDivSeguidores = document.querySelector('#container-seguidores #div-seguidores') !== null;
-
-                        if (existeDivSeguidores) {
-                            document.getElementById('div-seguidores').innerHTML += `
-                                <div class="col-12 col-sm-6 col-md-4 col-lg-3" id="card-<?= $usuarioLogado["id"] ?>">
-                                    <div class="card bg-dark text-white border-0 shadow-sm h-100 seguindo-card">
-                                        <div class="card-body text-center p-3">
-                                            <div class="mb-3">
-                                                <img src="<?= $usuarioLogado["foto"] ?>" alt="<?= $usuarioLogado["username"] ?>'" class="rounded-circle seguindo-avatar" style="width: 80px; height: 80px; object-fit: cover;">
-                                            </div>
-                                            <h5 class="card-title mb-2"><?= $usuarioLogado["username"] ?></h5>
-                                            <a href="perfil.php?id=<?=$usuarioLogado["id"]?>" class="btn btn-outline-light btn-sm mt-2">
-                                                Ver Perfil
-                                            </a>
-                                        </div>
-                                    </div>
-                                </div>
-                            `;
-                        } else {
-                            document.getElementById('container-seguidores').removeChild(document.getElementById('div-nao-tem-seguidores'));
-                            document.getElementById('container-seguidores').innerHTML = `
-                                <div class="row g-3 justify-content-center" id="div-seguidores">
-                                    <div class="col-12 col-sm-6 col-md-4 col-lg-3" id="card-<?= $usuarioLogado["id"] ?>">
-                                        <div class="card bg-dark text-white border-0 shadow-sm h-100 seguindo-card">
-                                            <div class="card-body text-center p-3">
-                                                <div class="mb-3">
-                                                    <img src="<?= $usuarioLogado["foto"] ?>" 
-                                                        alt="<?= $usuarioLogado["username"] ?>'" 
-                                                        class="rounded-circle seguindo-avatar"
-                                                        style="width: 80px; height: 80px; object-fit: cover;">
-                                                </div>
-                                                <h5 class="card-title mb-2"><?= $usuarioLogado["username"] ?></h5>
-                                                <a href="perfil.php?id=<?= $usuarioLogado["id"] ?>" class="btn btn-outline-light btn-sm mt-2">
-                                                    Ver Perfil
-                                                </a>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            `;
-                        }
-
-                    } else {
-                        let divSeguidores = document.getElementById('div-seguidores')
-                        let containerSeguidores = document.getElementById('container-seguidores');
-                        button.textContent = 'Seguir';
-                        button.classList.add('btn-primary');
-                        button.classList.remove('btn-success');
-                        divSeguidores.removeChild(document.getElementById('card-<?= $usuarioLogado["id"] ?>'));
-
-                        if(divSeguidores.children.length == 0){
-                            containerSeguidores.removeChild(divSeguidores);
-                            containerSeguidores.innerHTML = `
-                                <div class="text-center text-white py-5" id="div-nao-tem-seguidores">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" fill="currentColor" class="bi bi-people mb-3 opacity-50" viewBox="0 0 16 16">
-                                        <path d="M15 14s1 0 1-1-1-4-5-4-5 3-5 4 1 1 1 1h8zm-7.978-1A.261.261 0 0 1 7 12.996c.001-.264.167-1.03.76-1.72C8.312 10.629 9.282 10 11 10c1.717 0 2.687.63 3.24 1.276.593.69.758 1.457.76 1.72l-.008.002a.274.274 0 0 1-.014.002H7.022zM11 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm3-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM6.936 9.28a5.88 5.88 0 0 0-1.23-.247A7.35 7.35 0 0 0 5 9c-4 0-5 3-5 4 0 .667.333 1 1 1h4.216A2.238 2.238 0 0 1 5 13c0-1.01.377-2.042 1.09-2.904.243-.294.526-.569.846-.816zM4.92 10A5.493 5.493 0 0 0 4 13H1c0-.26.164-1.03.76-1.724.545-.636 1.492-1.256 3.16-1.275zM1.5 5.5a3 3 0 1 1 6 0 3 3 0 0 1-6 0zm3-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/>
-                                    </svg>
-                                    <h4 class="opacity-75"><?= $user["username"] ?> ainda não é seguido por ninguém.</h4>
-                                    <p class="opacity-50">Quando alguém seguir este perfil, aparecerá aqui.</p>
-                                </div>
-                            `;
-
-                        }
-                    }
-                    document.getElementById('seguidores-perfil').textContent = data.followers + ' seguidores';
-                    document.getElementById('seguindo-perfil').textContent = data.following + ' seguindo';
-                } else {
-                    alert('Erro: ' + data.message);
-                }
-            })
-
+    // seguir/deixar de seguir: vale para o botão do topo e para os cards dos modais
+    const ID_PERFIL = <?= (int)$idUser ?>, ID_LOGADO = <?= (int)$idLogado ?>;
+    // estado: '1' seguindo, '0' não segue, 'p' pedido enviado (perfil privado)
+    const estadoSeguir = (b, estado) => {
+        b.dataset.seguindo = estado;
+        b.classList.toggle('btn-marcado', estado === '1');
+        b.classList.toggle('btn-primary', estado === '0');
+        b.classList.toggle('btn-neutro', estado === 'p');
+        b.innerHTML = { '1': '<i class="bi bi-person-check-fill"></i> Seguindo', '0': '<i class="bi bi-person-plus"></i> Seguir', p: '<i class="bi bi-hourglass-split"></i> Solicitado' }[estado];
+    };
+    // nos cards do modal a confirmação aparece por cima do próprio card (um modal sobre o outro não funciona bem no Bootstrap)
+    const confirmarNoCard = (card, op = {}) => new Promise(resolve => {
+        const caixa = document.createElement('div');
+        caixa.className = 'usuario-card-confirmar';
+        caixa.innerHTML = `<span class="excluir-icone" data-tipo="perigo"><i class="bi ${op.icone || 'bi-person-dash'}"></i></span><p></p>`
+            + `<button type="button" class="btn btn-danger btn-pilula" data-resposta="1">${op.botao || 'Deixar de seguir'}</button>`
+            + '<button type="button" class="btn btn-pilula btn-neutro" data-resposta="0">Cancelar</button>';
+        caixa.querySelector('p').textContent = op.texto || `Deixar de seguir ${card.querySelector('strong').textContent}?`;
+        caixa.addEventListener('click', e => {
+            const r = e.target.closest('[data-resposta]');
+            if (!r) return;
+            caixa.remove();
+            resolve(r.dataset.resposta === '1');
+        });
+        card.append(caixa);
+        caixa.querySelector('[data-resposta="0"]').focus();
     });
+
+    document.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-seguir]');
+        if (!b) return;
+        const id = +b.dataset.seguir, seguir = b.dataset.seguindo === '0', cancelarPedido = b.dataset.seguindo === 'p';
+        if (!seguir && !cancelarPedido && b.id !== 'followBtn' && !await confirmarNoCard(b.closest('.usuario-card'))) return;
+        if (!seguir && !cancelarPedido && b.id === 'followBtn' && !await confirmar({ titulo: `Deixar de seguir ${<?= json_encode($user["username"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>}?`, texto: 'Você deixará de ver as atividades dessa pessoa.', botao: 'Deixar de seguir', icone: 'bi-person-dash', tipo: 'perigo' })) return;
+        b.disabled = true;
+        try {
+            const r = await (await fetch('proc/followUser.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: `idPerfil=${id}&action=${seguir ? 'follow' : 'unfollow'}`,
+            })).json();
+            if (!r.success) throw new Error(r.message);
+            // pedido enviado ou cancelado: só muda o botão
+            if (cancelarPedido || r.action === 'solicitado') {
+                document.querySelectorAll(`[data-seguir="${id}"]`).forEach(x => estadoSeguir(x, cancelarPedido ? '0' : 'p'));
+                return;
+            }
+            // a mesma pessoa pode aparecer no topo e nas duas listas
+            document.querySelectorAll(`[data-seguir="${id}"]`).forEach(x => estadoSeguir(x, seguir ? '1' : '0'));
+            if (id === ID_PERFIL && !seguir && <?= $user["privado"] && !$proprio ? 'true' : 'false' ?>) return location.reload(); // deixou de seguir conta privada: fecha o perfil
+            if (id === ID_PERFIL) {
+                document.getElementById('qtdSeguidores').textContent = r.followers;
+                const grid = document.getElementById('gridSeguidores');
+                if (seguir) grid.prepend(document.getElementById('cardEu').content.cloneNode(true));
+                else grid.querySelector(`[data-usuario="${ID_LOGADO}"]`)?.remove();
+            }
+            if (ID_PERFIL === ID_LOGADO) {
+                // no próprio perfil a aba "Seguindo" acompanha na hora: sai quem deixei de seguir, entra quem passei a seguir
+                const qtd = document.getElementById('qtdSeguindo');
+                qtd.textContent = +qtd.textContent + (seguir ? 1 : -1);
+                const gridSeguindo = document.getElementById('gridSeguindo');
+                const naLista = gridSeguindo.querySelector(`[data-usuario="${id}"]`);
+                if (!seguir && naLista) {
+                    naLista.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 180 }).onfinish = () => naLista.remove();
+                } else if (seguir && !naLista) {
+                    gridSeguindo.prepend(b.closest('.usuario-card').cloneNode(true));
+                }
+            }
+        } catch {
+            alert('Não foi possível atualizar agora. Tente de novo.');
+        } finally {
+            b.disabled = false;
+        }
+    });
+
+    // ---------- bloquear / desbloquear / denunciar ----------
+    const NOME_PERFIL = <?= json_encode($user["username"], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const postar = async (url, campos) => {
+        const dados = new FormData();
+        for (const [k, v] of Object.entries(campos)) dados.append(k, v);
+        return (await fetch(url, { method: 'POST', body: dados })).json();
+    };
+
+    document.addEventListener('click', async (e) => {
+        const remover = e.target.closest('[data-remover-seguidor]');
+        if (remover) {
+            const card = remover.closest('.usuario-card');
+            const nome = card ? card.querySelector('strong').textContent : NOME_PERFIL;
+            // no modal a confirmação vai por cima do próprio card (modal sobre modal não funciona bem)
+            const ok = card
+                ? await confirmarNoCard(card, { texto: `Remover ${nome} dos seus seguidores?`, botao: 'Remover', icone: 'bi-person-x' })
+                : await confirmar({ titulo: `Remover ${nome} dos seus seguidores?`, texto: `${nome} não será avisado e pode voltar a seguir você.`, botao: 'Remover', icone: 'bi-person-x', tipo: 'perigo' });
+            if (!ok) return;
+            const r = await postar('ws/usuario/wsRemoverSeguidor.php', { idUsuario: remover.dataset.removerSeguidor });
+            if (!r.sucess) return alert(r.mensagem);
+            if (!card) return location.reload();
+            card.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 180 }).onfinish = () => card.remove();
+            document.getElementById('qtdSeguidores').textContent = r.seguidores;
+            return;
+        }
+
+        const bloquear = e.target.closest('[data-bloquear]');
+        if (bloquear) {
+            const ok = await confirmar({ titulo: `Bloquear ${NOME_PERFIL}?`, texto: `${NOME_PERFIL} não vai mais ver seu perfil, suas avaliações, listas e publicações, e vocês deixam de se seguir. Você pode desbloquear quando quiser.`, botao: 'Bloquear', icone: 'bi-slash-circle', tipo: 'perigo' });
+            if (!ok) return;
+            const r = await postar('ws/usuario/wsBloquear.php', { idUsuario: bloquear.dataset.bloquear, acao: 'bloquear' });
+            return r.sucess ? location.reload() : alert(r.mensagem);
+        }
+
+        const desbloquear = e.target.closest('[data-desbloquear]');
+        if (desbloquear) {
+            const card = desbloquear.closest('.usuario-card');
+            const nome = card ? card.querySelector('strong').textContent : NOME_PERFIL;
+            const ok = await confirmar({ titulo: `Desbloquear ${nome}?`, texto: `${nome} volta a ver seu perfil e seu conteúdo. Vocês não voltam a se seguir automaticamente.`, botao: 'Desbloquear', icone: 'bi-unlock', tipo: 'primario' });
+            if (!ok) return;
+            const r = await postar('ws/usuario/wsBloquear.php', { idUsuario: desbloquear.dataset.desbloquear, acao: 'desbloquear' });
+            if (!r.sucess) return alert(r.mensagem);
+            // na aba Bloqueados o card só sai da lista; no perfil da pessoa a página volta ao normal
+            if (!card) return location.reload();
+            card.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 180 }).onfinish = () => card.remove();
+        }
+    });
+
+    <?php if (in_array($categoria, ['seguidores', 'seguindo'])): ?>
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalConexoes')).show();
+    <?php endif; ?>
 </script>
 
-<style>
-.seguindo-card {
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.05) !important;
-    backdrop-filter: blur(10px);
-}
-
-.seguindo-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-}
-
-.seguindo-avatar {
-    border: 3px solid rgba(255, 255, 255, 0.1);
-    transition: border-color 0.2s ease;
-    object-fit: cover;
-}
-
-.seguindo-card:hover .seguindo-avatar {
-    border-color: rgba(255, 255, 255, 0.3);
-}
-
-.btn-outline-light {
-    border-width: 1px;
-    transition: all 0.2s ease;
-}
-
-.btn-outline-light:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.3);
-}
-</style>
-
 </body>
-<style>
-
-        
-
-        /* Fundo e texto */ 
-        body {
-            background-color: #121217;
-            color: #e0e0e0;
-            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-            line-height: 1.6;
-        }
-
-        .container-fluid{
-            padding: 0;
-            margin: 0;
-        }
-
-        /* Main Container */
-        .main {
-            padding: 40px 20px;
-            background: var(--background);
-            min-height: 100vh;
-            
-        }
-
-        /* Título Principal */
-        .page-title {
-            font-size: 2.8rem;
-            font-weight: 700;
-            color: #a78bfa;
-            margin-bottom: 2rem;
-            letter-spacing: 1.2px;
-            text-align: center;
-        }
-
-        /* Container das comunidades em linhas */
-        .comunidades-container {
-            display: flex;
-            flex-direction: column;
-            gap: 1.5rem;
-            max-width: 1000px;
-            margin: 0 auto;
-            padding-bottom: 3rem;
-        }
-
-        /* Card de comunidade individual */
-        .comunidade-card {
-            display: flex;
-            background-color: #1e1e2f;
-            border-radius: 10px;
-            box-shadow: 0 4px 12px rgba(98, 92, 255, 0.15);
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
-            overflow: hidden;
-            min-height: 200px;
-            position: relative;
-        }
-
-        .comunidade-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 3px 5px 12px rgba(98, 92, 255, 0.3);
-        }
-
-        /* Banner como fundo de todo o card */
-        .comunidade-banner {
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background-size: cover !important;
-            background-position: center !important;
-            background-repeat: no-repeat !important;
-            z-index: 1;
-        }
-
-        .comunidade-banner::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: linear-gradient(135deg, rgba(30, 30, 47, 0.7) 40%, rgba(47, 79, 229, 0.3) 150%);
-        }
-
-        /* Container do conteúdo (sobre o banner) */
-        .comunidade-content {
-            position: relative;
-            z-index: 2;
-            display: flex;
-            width: 100%;
-            min-height: 200px;
-        }
-
-        /* Avatar da comunidade (lado esquerdo) */
-        .comunidade-avatar {
-            flex: 0 0 200px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-            position: relative;
-        }
-
-        .avatar-img {
-            width: 160px;
-            height: 160px;
-            border-radius: 5px;
-            object-fit: cover;
-            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
-        }
-
-        /* Informações da comunidade (lado direito) */
-        .comunidade-info {
-            flex: 1;
-            padding: 25px;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            color: white;
-        }
-
-        /* Header do card */
-        .card-header {
-            margin-bottom: 15px;
-        }
-
-        .comunidade-title {
-            font-size: 1.6rem;
-            color: white;
-            font-weight: 700;
-            margin: 0 0 12px 0;
-            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
-        }
-
-        .comunidade-title a {
-            color: white;
-            text-decoration: none;
-        }
-
-        .comunidade-description {
-            font-size: 1rem;
-            color: rgba(255, 255, 255, 0.95);
-            line-height: 1.5;
-            margin: 0;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-        }
-
-        /* Footer do card */
-        .card-footer {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .comunidade-meta {
-            display: flex;
-            align-items: center;
-            gap: 15px;
-            font-size: 0.9rem;
-            color: rgba(255, 255, 255, 0.9);
-        }
-
-        .meta-item {
-            display: flex;
-            align-items: center;
-            gap: 5px;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-        }
-
-        /* Botões */
-        .btn-comunidade {
-            background: white;
-            color: #3455fb !important;
-            border: none;
-            border-radius: 8px;
-            padding: 10px 25px;
-            font-size: 0.9rem;
-            font-weight: 600;
-            text-decoration: none;
-            transition: all 0.3s ease;
-            display: inline-block;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-        }
-
-        .btn-comunidade:hover {
-            background: #f8f9fa;
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-            color: rgba(18, 18, 23) !important;
-        }
-
-        /* Card de criar comunidade especial */
-        .create-card {
-            border: 2px  #5D58ED;
-            background: linear-gradient(135deg, #rgba(36, 64, 174), black);
-        }
-
-        .create-card .comunidade-banner {
-            display: none;
-        }
-
-        .create-card .comunidade-avatar {
-            background: linear-gradient(135deg, #222430, rgba(36, 64, 174), #3455fb);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .create-card .avatar-img {
-            display: none;
-        }
-
-        .create-card .comunidade-avatar::before {
-            content: '+';
-            font-size: 3.5rem;
-            color: white;
-            font-weight: 300;
-        }
-
-    
-
-        .create-card .comunidade-info {
-            background: none;
-        }
-
-        /* Estados Vazios */
-        .empty-state {
-            text-align: center;
-            padding: 60px 40px;
-            background: var(--card-bg);
-            border-radius: var(--border-radius);
-            box-shadow: 0 4px 12px rgba(98, 92, 255, 0.15);
-            max-width: 500px;
-            margin: 0 auto;
-        }
-
-        .empty-state i {
-            font-size: 3rem;
-            color: #a78bfa;
-            margin-bottom: 20px;
-        }
-
-        .empty-state h4 {
-            color: #cfcfff;
-            margin-bottom: 15px;
-        }
-
-        .empty-state p {
-            color: #a0a0c0;
-            margin-bottom: 25px;
-        }
-
-        /* Layout Responsivo */
-        @media (max-width: 768px) {
-            
-
-            .comunidade-card {
-                flex-direction: column;
-                min-height: auto;
-            }
-            
-            .comunidade-content {
-                flex-direction: column;
-            }
-            
-            .comunidade-avatar {
-                flex: none;
-                padding: 20px;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-                
-            }
-            
-            .avatar-img {
-                width: 120px;
-                height: 120px;
-                
-            }
-            
-            .comunidade-info {
-                padding: 20px;
-            }
-            
-            .card-footer {
-                flex-direction: column;
-                gap: 15px;
-                align-items: flex-start;
-            }
-            
-            .comunidade-meta {
-                flex-wrap: wrap;
-                gap: 10px;
-            }
-            
-            .comunidade-title {
-                font-size: 1.4rem;
-            }
-            .perfil-follow-info{
-                margin-right: -100px;
-                margin-top: 90px;
-                max-width: 300px;
-             }
-
-            .perfil-username{
-                margin-left: -100px;
-                
-             }
-            .div-foto-perfil{
-                margin-left: 40px;
-                
-              }
-        }
-
-            
-
-        @media (max-width: 480px) {
-            .main {
-                padding: 20px 15px;
-            }
-            
-            .page-title {
-                font-size: 2.2rem;
-            }
-            
-            .comunidade-info {
-                padding: 15px;
-            }
-            
-            .comunidade-title {
-                font-size: 1.3rem;
-            }
-            
-            .comunidade-description {
-                font-size: 0.9rem;
-            }
-            
-            .comunidade-avatar {
-                flex: 0 0 150px;
-            }
-            
-            .avatar-img {
-                width: 100px;
-                height: 100px;
-            }
-            .perfil-follow-info{
-                margin-right: -100px;
-                margin-top: 90px;
-                max-width: 300px;
-             }
-
-            .perfil-username{
-                margin-left: -100px;
-                
-             }
-            .div-foto-perfil{
-                margin-left: 40px;
-                
-              }
-        }
-
-        
-    </style>
 </html>

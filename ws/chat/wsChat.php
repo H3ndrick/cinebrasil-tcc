@@ -1,0 +1,98 @@
+<?php
+    include "../../includes/conta.php"; // functions.php + limite de tentativas
+
+    // chat: um endpoint, a ação vem em "acao". Toda leitura e escrita confere se o usuário participa da conversa.
+    $conn = connect();
+    $eu = exigirLogin($conn);
+    $acao = $_REQUEST["acao"] ?? '';
+    $erro = fn($msg, $status = 400) => responderJson(['sucess' => false, 'mensagem' => $msg], $status);
+
+    // dados públicos de uma conversa para a tela
+    $publica = fn($c) => [
+        'id' => (int)$c["id"],
+        'grupo' => (bool)$c["grupo"],
+        'nome' => $c["grupo"] ? $c["nome"] : ($c["outro"]["username"] ?? 'Usuário removido'),
+        'foto' => $c["grupo"] ? null : ($c["outro"]["foto"] ?? 'assets/img/fotoPerfilVazia.png'),
+        'id_outro' => $c["outro"] ? (int)$c["outro"]["id"] : null,
+        'meu_status' => $c["status"],
+        'outro_status' => $c["outro"]["status"] ?? null,
+        'bloqueada' => (bool)$c["bloqueada"],
+        'membros' => array_map(fn($m) => ['id' => (int)$m["id"], 'username' => $m["username"], 'foto' => $m["foto"], 'status' => $m["status"]], $c["membros"]),
+        'ultima' => $c["ultima"] ?? null,
+        'nao_lidas' => $c["nao_lidas"] ?? 0,
+    ];
+    $minha = function($id) use ($conn, $eu, $erro) {
+        $c = conversaDoUsuario($conn, (int)$id, $eu);
+        if (!$c) $erro('Conversa não encontrada.', 404);
+        return $c;
+    };
+    // bloqueio em qualquer sentido impede contato
+    $podeContatar = fn($id) => $id !== $eu && chatSql($conn, "SELECT 1 FROM usuarios WHERE id = ? AND banido_em IS NULL", "i", $id) && !bloqueou($conn, $eu, $id) && !bloqueou($conn, $id, $eu);
+    // anti-flood por usuário: estoura o limite, recusa com 429
+    $limite = function($balde, $max, $janela) use ($eu, $erro) {
+        if (count(tentativasRecentes("{$balde}_$eu", $janela)) >= $max) $erro('Muitas tentativas. Espere um pouco e tente de novo.', 429);
+        registrarTentativa("{$balde}_$eu", $janela);
+    };
+
+    switch ($acao) {
+        case 'lista':
+            responderJson(['sucess' => true, 'conversas' => array_map($publica, getConversas($conn, $eu)), 'pendencias' => chatPendencias($conn, $eu)]);
+
+        case 'mensagens': // abre ou atualiza (depois = id da última que a tela já tem) e marca como lida
+            $c = $minha($_GET["id"] ?? 0);
+            // convidado de grupo só vê o histórico depois de aceitar
+            $msgs = $c["grupo"] && $c["status"] !== 'aceito' ? [] : array_reverse(getMensagens($conn, $c["id"], (int)($_GET["depois"] ?? 0)));
+            if ($msgs) chatSql($conn, "UPDATE conversa_membros SET lida_ate = GREATEST(lida_ate, ?) WHERE id_conversa = ? AND id_usuario = ?", "iii", end($msgs)["id"], $c["id"], $eu);
+            responderJson(['sucess' => true, 'conversa' => $publica($c), 'mensagens' => $msgs]);
+
+        case 'enviar':
+            $c = $minha($_POST["id"] ?? 0);
+            $texto = trim(mb_substr($_POST["texto"] ?? '', 0, 2000));
+            if ($texto === '') $erro('Escreva uma mensagem.');
+            if ($c["bloqueada"]) $erro('Não é possível enviar mensagens nesta conversa.', 403);
+            if ($c["status"] !== 'aceito') $erro('Aceite a solicitação para responder.', 403);
+            $limite('chat_msg', 30, 60);
+            $id = enviarMensagem($conn, $c["id"], $eu, $texto);
+            responderJson(['sucess' => true, 'id' => $id]);
+
+        case 'iniciar': // conversa privada com alguém (nova vira solicitação para a outra pessoa)
+            $outro = (int)($_POST["idUsuario"] ?? 0);
+            if (!$podeContatar($outro)) $erro('Não é possível conversar com esta pessoa.', 403);
+            $limite('chat_novo', 15, 3600);
+            responderJson(['sucess' => true, 'id' => abrirConversaPrivada($conn, $eu, $outro)]);
+
+        case 'grupo':
+            $nome = trim(mb_substr($_POST["nome"] ?? '', 0, 60));
+            $membros = array_values(array_unique(array_filter(array_map('intval', (array)($_POST["membros"] ?? [])), $podeContatar)));
+            if ($nome === '') $erro('Dê um nome ao grupo.');
+            if (!$membros) $erro('Escolha pelo menos uma pessoa.');
+            $membros = array_slice($membros, 0, 50);
+            $limite('chat_novo', 15, 3600);
+            responderJson(['sucess' => true, 'id' => criarGrupo($conn, $eu, $nome, $membros)]);
+
+        case 'aceitar':
+            $c = $minha($_POST["id"] ?? 0);
+            chatSql($conn, "UPDATE conversa_membros SET status = 'aceito' WHERE id_conversa = ? AND id_usuario = ?", "ii", $c["id"], $eu);
+            responderJson(['sucess' => true]);
+
+        case 'recusar': // conversa privada some para os dois; em grupo, só sai do grupo
+        case 'sair':
+            $c = $minha($_POST["id"] ?? 0);
+            if (!$c["grupo"]) chatSql($conn, "DELETE FROM conversas WHERE id = ?", "i", $c["id"]);
+            else chatSql($conn, "DELETE FROM conversa_membros WHERE id_conversa = ? AND id_usuario = ?", "ii", $c["id"], $eu);
+            responderJson(['sucess' => true]);
+
+        case 'bloquear': // da solicitação: bloqueia quem mandou e apaga a conversa
+            $c = $minha($_POST["id"] ?? 0);
+            if (!$c["outro"]) $erro('Só é possível bloquear numa conversa privada.');
+            bloquearUsuario($conn, $eu, $c["outro"]["id"]);
+            chatSql($conn, "DELETE FROM conversas WHERE id = ?", "i", $c["id"]);
+            responderJson(['sucess' => true]);
+
+        case 'usuarios': // busca de pessoas para nova conversa ou grupo
+            $q = trim($_GET["q"] ?? '');
+            if (mb_strlen($q) < 2) responderJson(['sucess' => true, 'usuarios' => []]);
+            $achados = buscarNaTabela($conn, "SELECT id, username, foto FROM usuarios WHERE username LIKE ? AND banido_em IS NULL ORDER BY username LIMIT 20", $q);
+            responderJson(['sucess' => true, 'usuarios' => array_values(array_filter($achados, fn($u) => $podeContatar((int)$u["id"])))]);
+    }
+    $erro('Ação inválida.');

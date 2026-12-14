@@ -1,4 +1,4 @@
-const baseUrl = window.location.origin + '/ws/';
+const baseUrl = 'ws/';
 const btnEditar = document.getElementById('btnEditarLista');
 
 btnEditar.addEventListener('click', () => {

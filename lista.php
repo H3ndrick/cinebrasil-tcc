@@ -1,177 +1,131 @@
 <?php
     include "includes/functions.php";
-    include "includes/head.php";
 
     $conn = connect();
-    $idFilmes = getFilmesInLista($conn, $_GET["id"]);
-    $lista = getListaById($conn, $_GET["id"]);
+    $idLista = (int)($_GET["id"] ?? 0);
+    $lista = getListaById($conn, $idLista);
 
-    if($lista == null){
-        header("location: listas.php");
+    if(!$lista){
+        header("Location: listas.php");
         exit();
     }
 
+    $idFilmes = getFilmesInLista($conn, $idLista);
     $criadorLista = getUsuarioById($conn, $lista["idCriadorLista"]);
+    $idUserAtual = idUsuarioLogado($conn);
+
+    // quem bloqueou o visitante não aparece para ele
+    // lista privada ou de conta privada que não sigo também não abre
+    if (($idUserAtual && bloqueou($conn, $lista["idCriadorLista"], $idUserAtual)) || !podeVerLista($conn, $idUserAtual, $lista)) {
+        header("Location: listas.php");
+        exit();
+    }
+    $isCriador = $idUserAtual && $criadorLista["id"] == $idUserAtual;
+    $isWatchlist = (bool)$lista["watchlist_de"]; // não pode ser excluída
+    $isSalva = $idUserAtual && in_array($idLista, array_column(getListasSalvas($conn, $idUserAtual), "id_lista"));
+    $qnt = count($idFilmes);
+    $banner = $idFilmes ? (getFilmeById($conn, $idFilmes[0]["id_filme"])["foto"] ?? '') : '';
+
+    $scripts = [];
+    if ($idUserAtual && !$isCriador) $scripts[] = 'assets/js/lista/salvarLista.js';
+    if ($isCriador) array_push($scripts, 'assets/js/lista/seletorFilmes.js', 'assets/js/lista/adicionarFilmes.js', 'assets/js/lista/removerFilme.js');
+    if ($isCriador && !$isWatchlist) $scripts[] = 'assets/js/lista/deleteLista.js';
+
+    include "includes/head.php";
+    include "includes/header.php";
 ?>
-    
-    <div class="container-fluid p-0">
-        <?php include "includes/header.php";?>
+    <main>
+        <!-- banner: imagem de fundo do primeiro filme (lista vazia fica só com o degradê) -->
+        <div class="filme-backdrop lista-backdrop" <?= $banner ? 'style="background-image: url(\'' . e($banner) . '\')"' : '' ?> aria-hidden="true"></div>
 
-        <?php 
+        <div class="container lista-pagina">
+        <section class="lista-hero">
+            <div class="lista-hero-info">
+                <?php if (!$isWatchlist || $lista["privada"]): ?><span class="page-eyebrow lista-eyebrow"><i class="bi bi-<?= $lista["privada"] ? 'lock-fill' : 'collection' ?>"></i> <?= $lista["privada"] ? ($isWatchlist ? 'Watchlist privada' : 'Lista privada') : 'Lista' ?></span><?php endif; ?>
+                <h1 class="lista-titulo"><?= e($lista["titulo"]) ?></h1>
+                <p class="lista-hero-meta">
+                    <a href="perfil.php?id=<?= (int)$criadorLista["id"] ?>" class="lista-autor"><img src="<?= e($criadorLista["foto"]) ?>" alt=""><?= e($criadorLista["username"]) ?></a>
+                    <span>·</span> <span id="qntFilmesLista"><?= $qnt ?> <?= $qnt == 1 ? 'filme' : 'filmes' ?></span>
+                </p>
+                <?php if ($lista["descricao"] !== ''): ?><p class="lista-descricao"><?= e($lista["descricao"]) ?></p><?php endif; ?>
 
-            if (!isset($_COOKIE["token"]) || !getIdUsuarioByToken($conn, $_COOKIE["token"])) {
-                $idUserAtual = "";
-            }else{
-                $idUserAtual = getIdUsuarioByToken($conn, $_COOKIE["token"])["id_usuario"];
-            }
-            
-        ?>
-        <main class="pt-4">
-            <section class="container  position-relative pt-4 mt-4">
-                <div class="row">
-                    <div class="col-12">
-                        <div class="row">
-                            <div class="col">
-                                <div class="h-100 d-flex align-items-end">
-                                    <div>
-                                        <h3><?= $lista["titulo"] ?></h3>
-                                        <p class="text-white-50">Criado por <span class="fw-bold"><a href="perfil.php?id=<?= $criadorLista["id"] ?>"><?= $criadorLista["username"] ?></a></span></p>
-                                        <?php if($criadorLista["id"] == $idUserAtual):?>
-                                            <div class="d-flex align-items-center gap-3">
-                                                <a href="editarLista.php?id=<?= $lista["id"] ?>" class="text-decoration-none link-light d-flex align-items-center">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-pencil" viewBox="0 0 16 16">
-                                                        <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325"/>
-                                                    </svg>
-                                                </a>
+                <div class="lista-acoes">
+                    <?php if ($isCriador): // a própria lista não se salva ?>
+                        <input type="hidden" id="idLista" value="<?= $idLista ?>">
+                    <?php elseif ($idUserAtual): ?>
+                        <input type="hidden" id="idLista" value="<?= $idLista ?>">
+                        <button type="button" class="btn btn-pilula btn-primary <?= $isSalva ? 'hidden' : '' ?>" id="btnSalvarLista"><i class="bi bi-bookmark"></i> Salvar lista</button>
+                        <button type="button" class="btn btn-pilula btn-marcado <?= $isSalva ? '' : 'hidden' ?>" id="btnRemoverListaSalva"><i class="bi bi-bookmark-check-fill"></i> Lista salva</button>
+                    <?php else: ?>
+                        <a href="login.php" class="btn btn-pilula btn-primary"><i class="bi bi-bookmark"></i> Entre para salvar</a>
+                    <?php endif; ?>
+                    <?php if ($isCriador): ?>
+                        <button type="button" class="btn btn-pilula btn-neutro" data-bs-toggle="modal" data-bs-target="#modalSeletorFilmes"><i class="bi bi-plus-lg"></i> Adicionar filmes</button>
+                        <?php if ($isWatchlist): // watchlist: nome e descrição fixos, só dá para trocar a privacidade ?>
+                            <button type="button" class="btn btn-pilula btn-neutro" id="btnPrivacidadeLista" data-privada="<?= (int)$lista["privada"] ?>"><i class="bi bi-<?= $lista["privada"] ? 'unlock' : 'lock' ?>"></i> <?= $lista["privada"] ? 'Tornar pública' : 'Tornar privada' ?></button>
+                            <script>
+                            document.getElementById('btnPrivacidadeLista').addEventListener('click', async e => {
+                                const dados = new FormData();
+                                dados.append('idLista', <?= $idLista ?>);
+                                dados.append('privada', e.currentTarget.dataset.privada === '1' ? '0' : '1');
+                                const r = await (await fetch('ws/lista/wsPrivacidadeLista.php', { method: 'POST', body: dados })).json();
+                                r.sucess ? location.reload() : alert(r.mensagem);
+                            });
+                            </script>
+                        <?php else: ?>
+                            <a href="editarLista.php?id=<?= $idLista ?>" class="btn btn-pilula btn-neutro"><i class="bi bi-pencil"></i> Editar</a>
+                            <button type="button" class="btn btn-pilula btn-neutro perigo" data-bs-toggle="modal" data-bs-target="#modalConfirmarExcluirLista"><i class="bi bi-trash3"></i> Excluir</button>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </section>
 
-                                                <a href="#" class="text-decoration-none link-light d-flex align-items-center" data-bs-toggle="modal" data-bs-target="#modalConfirmarExcluirLista">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-trash" viewBox="0 0 16 16">
-                                                        <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/>
-                                                        <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/>
-                                                    </svg>
-                                                </a>
-                                            </div>
-                                        <?php endif;?>
-                                    </div>
-                                </div>
+        <section class="page-section">
+            <h2 class="secao-rotulo">Filmes</h2>
+            <?php if ($idFilmes): ?>
+                <div class="poster-grid">
+                    <?php foreach ($idFilmes as $item): $filme = getFilmeById($conn, $item["id_filme"]); ?>
+                        <?php if ($isCriador): ?>
+                            <div class="filme-removivel">
+                                <?= cardFilme($filme) ?>
+                                <button type="button" class="remover-filme" data-id-filme="<?= (int)$filme["id"] ?>" data-titulo="<?= e($filme["titulo"]) ?>" aria-label="Remover <?= e($filme["titulo"]) ?> da lista"><i class="bi bi-x-lg"></i></button>
                             </div>
+                        <?php else: ?>
+                            <?= cardFilme($filme) ?>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </div>
+            <?php else: ?>
+                <p class="empty-note">Nenhum filme foi adicionado a esta lista ainda.</p>
+                <?php if ($isCriador): ?>
+                    <p class="text-center"><button type="button" class="btn btn-pilula btn-primary" data-bs-toggle="modal" data-bs-target="#modalSeletorFilmes"><i class="bi bi-plus-lg"></i> Adicionar filmes</button></p>
+                <?php endif; ?>
+            <?php endif; ?>
+        </section>
+        </div>
+    </main>
 
-                            <div class="col">
-                                <div class="h-100 d-flex align-items-end">
-                                    <?php
-                                        if(isset($_COOKIE["token"])){
-                                            $idUser = getIdUsuarioByToken($conn, $_COOKIE["token"]);
-                                            $idsListasBanco = getListasSalvas($conn, $idUser["id_usuario"]);
-
-                                            $idsListas = [];
-                                            foreach ($idsListasBanco as $i => $idLista) {
-                                                array_push($idsListas, $idLista["id_lista"]);
-                                            }
-
-                                            $isSalva = false;
-
-                                            if(in_array($lista["id"], $idsListas)){
-                                                $isSalva = true;
-                                            }
-
-                                            echo '
-                                                <input type="hidden" name="idLista" value="'.$_GET["id"].'" id="idLista">
-
-                                                <button href="#" class="btn btn-primary w-25 '.($isSalva ? "hidden": "").'" id="btnSalvarLista">
-                                                    salvar
-                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-bookmark" viewBox="0 0 16 16">
-                                                        <path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5zm2-1a1 1 0 0 0-1 1v12.566l4.723-2.482a.5.5 0 0 1 .554 0L13 14.566V2a1 1 0 0 0-1-1z"/>
-                                                    </svg>
-                                                </button>
-                                                
-                                                <button href="#" class="btn btn-primary w-25 '.($isSalva ? "": "hidden").'" id="btnRemoverListaSalva">
-                                                    salvo
-                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-bookmark-check-fill" viewBox="0 0 16 16">
-                                                        <path fill-rule="evenodd" d="M2 15.5V2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.74.439L8 13.069l-5.26 2.87A.5.5 0 0 1 2 15.5m8.854-9.646a.5.5 0 0 0-.708-.708L7.5 7.793 6.354 6.646a.5.5 0 1 0-.708.708l1.5 1.5a.5.5 0 0 0 .708 0z"/>
-                                                    </svg>
-                                                </button>
-                                            ';
-
-                                        } else{
-                                            echo '
-                                                <a href="login.php" class="btn btn-primary">Login para salvar lista</a>
-                                            ';
-                                        }
-
-                                    ?>
-                                </div>
-                            </div>
-                        </div>
+    <?php if ($isCriador): ?>
+        <?= seletorFilmesHtml($conn, array_column($idFilmes, 'id_filme')) ?>
+        <input type="hidden" id="idListaSeletor" value="<?= $idLista ?>">
+    <?php endif; ?>
+    <?php if ($isCriador && !$isWatchlist): ?>
+        <div class="modal fade" id="modalConfirmarExcluirLista" tabindex="-1" aria-labelledby="modalConfirmarExcluirListaLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-sm">
+                <div class="modal-content">
+                    <div class="modal-body excluir-corpo">
+                        <span class="excluir-icone"><i class="bi bi-trash3"></i></span>
+                        <h5 id="modalConfirmarExcluirListaLabel">Excluir a lista?</h5>
+                        <p>A lista <strong><?= e($lista["titulo"]) ?></strong> será apagada. Os filmes continuam no site.</p>
                     </div>
-                </div>
-            </section>
-
-            <section class="container">
-                <div class="row pt-3">
-                    <p class="text-white-50"><?= $lista["descricao"] ?></p>
-                </div>
-                <div class="row pt-3">
-                    <span class="text-white-50 p-0"><?= count($idFilmes) ?> filmes</span>
-                    <div class="col-9 border-top border-secondary py-3 d-flex flex-wrap gap-3">
-                        <?php 
-                            if(count($idFilmes) != 0){
-                                foreach ($idFilmes as $i => $idFilme) {
-                                    $filme = getFilmeById($conn, $idFilme["id_filme"]);
-                                    echo '
-                                        <div class="div-capa-filme-lista overflow-hidden my-3">
-                                            <a href="filme.php?id='.$filme["id"].'"><img src="'.$filme["capa"].'" alt="" class="w-100 capa-filme-lista"></a>
-                                        </div>
-                                    ';
-                                }
-                            } else{
-                                echo '
-                                    <h3>Nenhum filme foi adicionado a essa lista ainda.</h3>
-                                ';
-
-                                if($criadorLista["id"] == $idUserAtual){
-                                    echo '
-                                        <p>clique no botão a baixo para explorar e adicionar novos filmes a essa lista!</p>
-                                        <a href="filmes.php" class="btn btn-primary">Explorar filmes</a>
-                                    ';
-                                }
-                            }
-                            
-                        ?>
+                    <div class="modal-footer excluir-rodape">
+                        <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="button" class="btn btn-danger" id="btnDeletarLista">Excluir</button>
+                        <form method="post" id="formExluirLista"><input type="hidden" name="idLista" value="<?= $idLista ?>"></form>
                     </div>
-                </div>
-            </section>
-        </main>
-        <?php
-            include ('includes/footer.php'); 
-        ?>
-    </div>
-    
-    <div class="modal fade" id="modalConfirmarExcluirLista" tabindex="-1" aria-labelledby="modalConfirmarExcluirListaLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content bg-dark text-white">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="modalConfirmarExcluirListaLabel">Confirmar exclusão</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
-                </div>
-
-                <div class="modal-body">
-                    <p>Tem certeza que deseja deletar a lista <strong><?= htmlspecialchars($lista["titulo"]) ?></strong>? Essa ação não pode ser desfeita.</p>
-                </div>
-
-                <div class="modal-footer d-flex">
-                    <button type="button" class="btn btn-secondary w-25" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="button" class="btn btn-danger w-25" id="btnDeletarLista">Deletar</button>
-                    <form method="post" id="formExluirLista">
-                        <input type="hidden" name="idLista" value="<?= $lista["id"] ?>">
-                    </form>
                 </div>
             </div>
         </div>
-    </div>
-
-
-    <script src="assets/js/lista/salvarLista.js"></script>
-    <script src="assets/js/lista/deleteLista.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-</body>
-</html>
+    <?php endif; ?>
+<?php include "includes/fim.php"; ?>

@@ -10,7 +10,35 @@ CREATE TABLE IF NOT EXISTS usuarios(
     senha varchar(255) not null,
     foto varchar(255),
     bio varchar(140),
-    role ENUM('user','admin') NOT NULL DEFAULT 'user'
+    role ENUM('user','admin') NOT NULL DEFAULT 'user',
+    email_verificado_em DATETIME NULL,
+    twofa_email TINYINT(1) NOT NULL DEFAULT 0,
+    login_codigo_hash CHAR(64) NULL,
+    login_codigo_expira DATETIME NULL,
+    termos_aceitos_em DATETIME NULL,
+    termos_versao VARCHAR(20) NULL,
+    banner VARCHAR(30) NULL,
+    suspenso_ate DATETIME NULL, -- suspensão de 3 dias aplicada por um admin
+    banido_em DATETIME NULL,    -- banimento: perde o acesso, os registros continuam no site
+    UNIQUE KEY uk_usuarios_email (email),
+    UNIQUE KEY uk_usuarios_username (username)
+);
+
+-- Tokens guardados só como SHA-256: quem ler o banco não consegue usar os links
+CREATE TABLE IF NOT EXISTS email_tokens (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario INT NOT NULL,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    expira_em DATETIME NOT NULL,
+    CONSTRAINT FK_EMAIL_TOKEN_USUARIO FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS password_resets (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario INT NOT NULL,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    expira_em DATETIME NOT NULL,
+    CONSTRAINT FK_RESET_USUARIO FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
 );
 
 -- FILMES
@@ -30,6 +58,7 @@ CREATE TABLE IF NOT EXISTS analises(
     comentario varchar(255),
     nota DECIMAL(2,1) not null,
     curtidas INT DEFAULT 0,
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY(id_filme, id_usuario),
     CONSTRAINT FK_ANALISE_FILME FOREIGN KEY (id_filme) REFERENCES filmes(id),
     CONSTRAINT FK_ANALISE_USUARIO FOREIGN KEY (id_usuario) REFERENCES usuarios(id)
@@ -42,12 +71,14 @@ CREATE TABLE IF NOT EXISTS listas(
     titulo VARCHAR(255) NOT NULL,
     descricao varchar(255) NOT NULL,
     idCriadorLista INT NOT NULL,
+    watchlist_de INT NULL UNIQUE, -- id do dono quando a lista é a watchlist dele (uma por usuário, não pode ser excluída)
     CONSTRAINT fk_listas FOREIGN KEY (idCriadorLista) REFERENCES usuarios(id)
 );
 
 CREATE TABLE IF NOT EXISTS lista_filmes (
     id_lista INT NOT NULL,
     id_filme INT NOT NULL,
+    ordem INT NOT NULL AUTO_INCREMENT UNIQUE, -- ordem de inserção (filmes da lista saem em FIFO)
     PRIMARY KEY (id_lista, id_filme),
     CONSTRAINT FK_LISTA FOREIGN KEY (id_lista) REFERENCES listas(id),
     CONSTRAINT FK_FILME FOREIGN KEY (id_filme) REFERENCES filmes(id)
@@ -145,20 +176,42 @@ FOREIGN KEY (id_usuario) REFERENCES usuarios(id)
 ON DELETE CASCADE
 ON UPDATE CASCADE;
 
-CREATE TABLE seguidores (
+CREATE TABLE IF NOT EXISTS seguidores (
   id INT AUTO_INCREMENT PRIMARY KEY,
   id_usuario_seguidor INT NOT NULL,
   id_usuario_seguindo INT NOT NULL,
   UNIQUE KEY (id_usuario_seguidor, id_usuario_seguindo)
 );
 
-INSERT INTO usuarios (username, email, senha, foto, bio, role) VALUES (
+-- filmes que o usuário quer assistir (separada das listas personalizadas)
+CREATE TABLE IF NOT EXISTS watchlist (
+  id_usuario INT NOT NULL,
+  id_filme INT NOT NULL,
+  adicionado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id_usuario, id_filme),
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_filme) REFERENCES filmes(id) ON DELETE CASCADE
+);
+
+-- up/downvote nas análises: voto = 1 ou -1, um por usuário
+CREATE TABLE IF NOT EXISTS votos_analises (
+  id_filme INT NOT NULL,
+  id_autor INT NOT NULL,
+  id_usuario INT NOT NULL,
+  voto TINYINT NOT NULL,
+  PRIMARY KEY (id_filme, id_autor, id_usuario),
+  FOREIGN KEY (id_filme, id_autor) REFERENCES analises(id_filme, id_usuario) ON DELETE CASCADE,
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+INSERT INTO usuarios (username, email, senha, foto, bio, role, email_verificado_em) VALUES (
   'Administrador',
   'admin@cinebrasil.com',
   '$2y$10$mn8RmhHEfcS7aE1/PxKKLuWwx/c7.daI1zgMCvxdCkyxcyXo.U5Ei',
   'assets/img/logo.png',
   'Conta oficial',
-  'admin'
+  'admin',
+  NOW()
 );
 
 
@@ -185,3 +238,252 @@ INSERT INTO `filmes`(`titulo`, `dataDeLancamento`, `sinopse`, `capa`, `foto`) VA
 ('O Som ao Redor','2013-01-04','A chegada de uma empresa de segurança muda a rotina de um bairro em Recife.','uploads/filmes/capas/o-som-ao-redor.jpg','uploads/filmes/fotos/o-som-ao-redor.jpg'),
 ('Aquarius','2016-09-01','Uma mulher resiste à pressão de uma construtora para deixar seu apartamento em Recife.','uploads/filmes/capas/aquarius.jpg','uploads/filmes/fotos/aquarius.jpg'),
 ('Hoje Eu Quero Voltar Sozinho','2014-03-28','Adolescente cego enfrenta mudanças com a chegada de um novo aluno em sua escola.','uploads/filmes/capas/hoje-eu-quero-voltar-sozinho.jpeg','uploads/filmes/fotos/hoje-eu-quero-voltar-sozinho.jpg');
+-- vários donos por comunidade; comunidades.dono_id continua sendo um deles (o "principal")
+CREATE TABLE IF NOT EXISTS comunidade_donos (
+    id_comunidade INT NOT NULL,
+    id_usuario INT NOT NULL,
+    PRIMARY KEY (id_comunidade, id_usuario),
+    CONSTRAINT FK_DONO_COMUNIDADE FOREIGN KEY (id_comunidade) REFERENCES comunidades (id) ON DELETE CASCADE,
+    CONSTRAINT FK_DONO_USUARIO FOREIGN KEY (id_usuario) REFERENCES usuarios (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+INSERT IGNORE INTO comunidade_donos (id_comunidade, id_usuario) SELECT id, dono_id FROM comunidades;
+
+-- banner pré-definido escolhido pelo usuário (slug de assets/img/banners)
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS banner VARCHAR(30) NULL;
+
+-- filmes das listas saem na ordem em que foram adicionados
+ALTER TABLE lista_filmes ADD COLUMN IF NOT EXISTS ordem INT NOT NULL AUTO_INCREMENT UNIQUE;
+
+-- a watchlist virou uma lista do usuário (listas.watchlist_de); a tabela watchlist antiga só serve para migrar
+ALTER TABLE listas ADD COLUMN IF NOT EXISTS watchlist_de INT NULL UNIQUE;
+INSERT IGNORE INTO listas (titulo, descricao, idCriadorLista, watchlist_de) SELECT CONCAT('Watchlist de ', username), '', id, id FROM usuarios;
+UPDATE listas SET descricao = '' WHERE watchlist_de IS NOT NULL AND descricao = 'Filmes que quero assistir';
+UPDATE listas l JOIN usuarios u ON u.id = l.watchlist_de SET l.titulo = CONCAT('Watchlist de ', u.username) WHERE l.titulo = 'Watchlist';
+INSERT IGNORE INTO lista_filmes (id_lista, id_filme) SELECT l.id, w.id_filme FROM watchlist w JOIN listas l ON l.watchlist_de = w.id_usuario ORDER BY w.adicionado_em;
+
+-- moderação: suspensão (3 dias) e banimento de usuários
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS suspenso_ate DATETIME NULL;
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS banido_em DATETIME NULL;
+
+-- bloqueios: quem bloqueou não aparece para o bloqueado (perfil, listas, avaliações, publicações) e os dois deixam de se seguir
+CREATE TABLE IF NOT EXISTS bloqueios (
+  id_bloqueador INT NOT NULL,
+  id_bloqueado INT NOT NULL,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id_bloqueador, id_bloqueado),
+  FOREIGN KEY (id_bloqueador) REFERENCES usuarios(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_bloqueado) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+-- denúncias de usuários: ficam abertas até um admin decidir (descartar, suspender ou banir)
+CREATE TABLE IF NOT EXISTS denuncias (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  id_denunciante INT NOT NULL,
+  id_denunciado INT NOT NULL,
+  motivo VARCHAR(30) NOT NULL,
+  detalhes VARCHAR(500) NOT NULL DEFAULT '',
+  criada_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  status ENUM('aberta', 'resolvida') NOT NULL DEFAULT 'aberta',
+  acao VARCHAR(20) NULL,
+  resolvida_por INT NULL,
+  resolvida_em DATETIME NULL,
+  FOREIGN KEY (id_denunciante) REFERENCES usuarios(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_denunciado) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+-- gostos: gêneros do TMDb que o usuário marcou no perfil (entram na recomendação "Para você")
+CREATE TABLE IF NOT EXISTS usuario_generos (
+  id_usuario INT NOT NULL,
+  id_genero INT NOT NULL,
+  PRIMARY KEY (id_usuario, id_genero),
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+-- denúncias de conteúdo: além de perfis, avaliações (id_filme + id_denunciado = autor) e publicações/comentários (id_post)
+ALTER TABLE denuncias
+  ADD COLUMN tipo VARCHAR(10) NOT NULL DEFAULT 'usuario' AFTER id,
+  ADD COLUMN id_post INT NULL AFTER id_denunciado,
+  ADD COLUMN id_filme INT NULL AFTER id_post,
+  ADD CONSTRAINT fk_denuncia_post FOREIGN KEY (id_post) REFERENCES post(id) ON DELETE SET NULL;
+
+-- chat: conversas privadas (grupo = 0, duas pessoas) e grupos. Quem é chamado entra como 'pendente'
+-- (solicitação de contato) e só vira 'aceito' quando aprova. lida_ate = id da última mensagem lida.
+CREATE TABLE IF NOT EXISTS conversas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  grupo TINYINT(1) NOT NULL DEFAULT 0,
+  nome VARCHAR(60) NULL,
+  criador_id INT NULL,
+  criada_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  atualizada_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (criador_id) REFERENCES usuarios(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS conversa_membros (
+  id_conversa INT NOT NULL,
+  id_usuario INT NOT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT 'pendente',
+  lida_ate INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id_conversa, id_usuario),
+  FOREIGN KEY (id_conversa) REFERENCES conversas(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS mensagens (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  id_conversa INT NOT NULL,
+  id_usuario INT NULL,
+  texto TEXT NOT NULL,
+  criada_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY (id_conversa, id),
+  FOREIGN KEY (id_conversa) REFERENCES conversas(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE SET NULL
+);
+
+-- feed: posts livres (fora de comunidade), com filme marcado opcional, e curtidas
+CREATE TABLE IF NOT EXISTS feed_posts (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  id_usuario INT NOT NULL,
+  texto VARCHAR(500) NOT NULL,
+  id_filme INT NULL,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY (criado_em),
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_filme) REFERENCES filmes(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS feed_curtidas (
+  id_post INT NOT NULL,
+  id_usuario INT NOT NULL,
+  PRIMARY KEY (id_post, id_usuario),
+  FOREIGN KEY (id_post) REFERENCES feed_posts(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+-- denúncia de post do feed
+ALTER TABLE denuncias
+  ADD COLUMN id_feed INT NULL AFTER id_filme,
+  ADD CONSTRAINT fk_denuncia_feed FOREIGN KEY (id_feed) REFERENCES feed_posts(id) ON DELETE SET NULL;
+
+-- feed: upvote/downvote no lugar de curtida (curtidas antigas viram upvote) e uma mídia (imagem ou vídeo) por post
+CREATE TABLE IF NOT EXISTS feed_votos (
+  id_post INT NOT NULL,
+  id_usuario INT NOT NULL,
+  voto TINYINT NOT NULL,
+  PRIMARY KEY (id_post, id_usuario),
+  FOREIGN KEY (id_post) REFERENCES feed_posts(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+INSERT IGNORE INTO feed_votos (id_post, id_usuario, voto) SELECT id_post, id_usuario, 1 FROM feed_curtidas;
+DROP TABLE feed_curtidas;
+ALTER TABLE feed_posts ADD COLUMN midia VARCHAR(255) NULL AFTER id_filme, ADD COLUMN midia_tipo VARCHAR(10) NULL AFTER midia;
+
+ALTER TABLE feed_posts MODIFY texto VARCHAR(1000) NOT NULL; -- menções viram @[tipo:id] e podem ficar maiores que o texto digitado
+
+-- notificações: alguém me seguiu, me mencionou (feed, avaliação, comunidade) ou entrou numa comunidade que eu administro
+CREATE TABLE IF NOT EXISTS notificacoes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  id_usuario INT NOT NULL,
+  id_autor INT NOT NULL,
+  tipo VARCHAR(10) NOT NULL, -- seguiu | mencao | entrou
+  link VARCHAR(255) NOT NULL,
+  contexto VARCHAR(255) NOT NULL DEFAULT '',
+  lida TINYINT(1) NOT NULL DEFAULT 0,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (id_usuario, lida),
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_autor) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+ALTER TABLE analises MODIFY comentario VARCHAR(600); -- menções viram @[u:id] e podem passar dos 255 digitados
+
+-- comentários nos posts do feed
+CREATE TABLE IF NOT EXISTS feed_comentarios (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  id_post INT NOT NULL,
+  id_usuario INT NOT NULL,
+  texto VARCHAR(1000) NOT NULL,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (id_post),
+  FOREIGN KEY (id_post) REFERENCES feed_posts(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+-- notificações de menção em post do feed passam a abrir a página do post
+UPDATE notificacoes SET link = CONCAT('postFeed.php?id=', SUBSTRING_INDEX(link, '#feed-', -1)) WHERE link LIKE 'perfil.php?%#feed-%';
+
+-- privacidade: perfil privado (seguir vira pedido), lista privada e comunidade privada (entrada por convite)
+ALTER TABLE usuarios ADD COLUMN privado TINYINT(1) NOT NULL DEFAULT 0;
+ALTER TABLE listas ADD COLUMN privada TINYINT(1) NOT NULL DEFAULT 0;
+ALTER TABLE comunidades ADD COLUMN privada TINYINT(1) NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS pedidos_seguir (
+  id_solicitante INT NOT NULL,
+  id_alvo INT NOT NULL,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id_solicitante, id_alvo),
+  FOREIGN KEY (id_solicitante) REFERENCES usuarios(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_alvo) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS comunidade_convites (
+  id_comunidade INT NOT NULL,
+  id_usuario INT NOT NULL,
+  id_autor INT NOT NULL,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id_comunidade, id_usuario),
+  FOREIGN KEY (id_comunidade) REFERENCES comunidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_autor) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+-- pedidos para entrar em comunidade privada (o dono ou um admin aceita pelas notificações)
+CREATE TABLE IF NOT EXISTS comunidade_pedidos (
+  id_comunidade INT NOT NULL,
+  id_usuario INT NOT NULL,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id_comunidade, id_usuario),
+  FOREIGN KEY (id_comunidade) REFERENCES comunidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+-- sugestões de filmes (usuários -> administradores) e filmes adicionados pela equipe
+CREATE TABLE IF NOT EXISTS sugestoes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario INT NOT NULL,
+    titulo VARCHAR(150) NOT NULL,
+    ano SMALLINT NULL,
+    direcao VARCHAR(120) NULL,
+    link VARCHAR(255) NULL,
+    motivo VARCHAR(500) NULL,
+    status ENUM('aberta', 'adicionada', 'dispensada') NOT NULL DEFAULT 'aberta',
+    id_filme INT NULL,
+    resolvido_por INT NULL,
+    resolvido_em DATETIME NULL,
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX (status, criado_em),
+    CONSTRAINT FK_SUGESTAO_USUARIO FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+ALTER TABLE filmes ADD COLUMN IF NOT EXISTS adicionado_por INT NULL;
+
+-- reportes de filmes (usuários -> administradores) e filmes excluídos pela equipe (não voltam pelo TMDb)
+CREATE TABLE IF NOT EXISTS reportes_filme (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    id_filme INT NOT NULL,
+    filme_titulo VARCHAR(255) NOT NULL,
+    id_usuario INT NOT NULL,
+    motivo VARCHAR(20) NOT NULL,
+    detalhes VARCHAR(500) NULL,
+    status ENUM('aberto', 'resolvido') NOT NULL DEFAULT 'aberto',
+    acao VARCHAR(10) NULL,
+    resolvido_por INT NULL,
+    resolvido_em DATETIME NULL,
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX (status, id_filme),
+    CONSTRAINT FK_REPORTE_USUARIO FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS filmes_removidos (
+    id INT PRIMARY KEY,
+    titulo VARCHAR(255) NOT NULL,
+    removido_por INT NULL,
+    removido_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- selo de conta oficial (verificada)
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS verificado TINYINT(1) NOT NULL DEFAULT 0;
+UPDATE usuarios SET verificado = 1, email_verificado_em = COALESCE(email_verificado_em, NOW()) WHERE id = 1;

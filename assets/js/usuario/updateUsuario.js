@@ -1,4 +1,4 @@
-const baseUrl = window.location.origin + '/ws/';
+const baseUrl = 'ws/';
 const btnEditar = document.getElementById('btnEditar');
 
 const fotoInput = document.getElementById('foto');
@@ -24,8 +24,8 @@ function validaUsername(username) {
 
 function validaBio(bio) {
     let erroBio = document.getElementById("bioError");
-    if (bio.trim().length > 20) {
-        erroBio.textContent = "Sua bio deve ter no máximo 20 caracteres.";
+    if (bio.trim().length > 140) {
+        erroBio.textContent = "Sua bio deve ter no máximo 140 caracteres.";
         return false;
     }
     erroBio.textContent = "";
@@ -53,24 +53,18 @@ function validaFoto() {
     return true;
 }
 
-fotoInput.addEventListener('change', () => {
-    const files = Array.from(fotoInput.files);
+const previewFoto = document.getElementById('previewFoto');
+const fotoOriginal = previewFoto.src;
 
-    files.forEach(file => {
-        const reader = new FileReader();
-        reader.onload = e => {
-            const img = document.createElement('img');
-            img.src = e.target.result;
-            img.alt = file.name;
-            img.width = 100;
-            img.classList.add('rounded');
-        };
-        reader.readAsDataURL(file);
-    });
+fotoInput.addEventListener('change', () => {
+    const file = fotoInput.files[0];
+    if (file && validaFoto()) { previewFoto.src = URL.createObjectURL(file); btnCancelarFoto.hidden = false; }
 });
 
 btnCancelarFoto.addEventListener('click', () => {
     fotoInput.value = '';
+    previewFoto.src = fotoOriginal;
+    btnCancelarFoto.hidden = true;
     document.getElementById('fotoError').textContent = '';
 });
 

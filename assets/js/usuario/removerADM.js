@@ -15,9 +15,9 @@ function removerAdm(id){
     .then(data => {
         if(data.sucess){
             document.getElementById(`role-usuario-${id}`).innerHTML = `
-                <span class="badge rounded-pill tag-usuario">usuario</span>
+                <span class="badge rounded-pill tag-usuario">Usuário</span>
             `;
-            document.getElementById(`gerenciar-usuario-${id}`).innerHTML = `<a href="#" class="" onclick="tornarAdm(${id})">Tornar ADM</a>`;
+            document.getElementById(`gerenciar-usuario-${id}`).innerHTML = `<a href="#" class="" onclick="tornarAdm(${id})">Tornar Adm</a>`;
         }
     }).catch(error => {
         return;

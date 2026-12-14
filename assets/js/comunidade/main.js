@@ -1,123 +1,27 @@
-const baseUrl = window.location.origin + '/ws/';
+const baseUrl = 'ws/';
 
-const btnUpVote = document.getElementById('btnUpVote');
-
-document.addEventListener("DOMContentLoaded", () => {
-    postList = document.querySelector('.col-8.d-flex.flex-column.gap-3');
-
-    postList.addEventListener('click', (event) => {
-        const voteBtn = event.target.closest('[data-action]');
-
-        if(voteBtn){
-            const postDiv = voteBtn.closest('.post');
-            const postId = postDiv.getAttribute('data-post-id');
-            const action = voteBtn.getAttribute('data-action');
-
-            if(action === 'upvote'){
-                upVote(postId);
-            } else if(action === 'downvote'){
-                downVote(postId);
-            } else if(action === 'reterPost'){
-                reterPost(postId);
-            }
-
-            event.stopPropagation();
-            return
-        }
-
-        const postDiv = event.target.closest('.post');
-
-        if(postDiv && !event.target.closest('[data-action]')){
-            const postId = postDiv.getAttribute('data-post-id');
-            goToPost(postId);
-        }
-    });
-
+// dono/Adm da comunidade ou admin do site: tira a publicação ou o comentário da página e manda para a aba Retidos
+document.addEventListener('click', e => {
+    const botao = e.target.closest('[data-action="reterPost"]');
+    if (botao) reterPost(botao.closest('[data-post-id]'));
 });
 
+function reterPost(item) {
+    const formData = new FormData();
+    formData.append('idPost', item.dataset.postId);
+
+    fetch(`${baseUrl}comunidade/wsReterPost.php`, { method: 'POST', body: formData })
+        .then(resposta => resposta.json())
+        .then(data => {
+            if (!data.sucess) return;
+            // reteve a publicação aberta: não há mais o que ver aqui
+            if (item.classList.contains('post-completo')) location.href = `comunidade.php?id=${document.getElementById('idComunidadeInput').value}`;
+            else item.remove();
+        })
+        .catch(() => {});
+}
+
+// texto longo no feed: esmaece o fim
 document.querySelectorAll('.comentario-limitado').forEach(el => {
-    if (el.scrollHeight > 300) {
-    el.classList.add('fadeFim');
-    }
-});
-
-function upVote(id){
-    let formData = new FormData();
-
-    formData.append('idPost', id);
-
-    fetch(`${baseUrl}comunidade/wsUpVotePost.php`, {
-        'method' : 'POST',
-        'body' : formData
-    }).then(response => {
-        if(!response.ok){
-            throw new Error('Não foi possível curtir a publicação.');
-        }
-        return response.json();
-    })
-    .then(data => {
-        window.location.reload(false);
-        return;
-    }).catch(error => {
-        return;
-    });
-}
-
-function downVote(id){
-    let formData = new FormData();
-
-    formData.append('idPost', id);
-
-    fetch(`${baseUrl}comunidade/wsDownVotePost.php`, {
-        'method' : 'POST',
-        'body' : formData
-    }).then(response => {
-        if(!response.ok){
-            throw new Error('Não foi possível curtir a publicação.');
-        }
-        return response.json();
-    })
-    .then(data => {
-        window.location.reload(false);
-        return;
-    }).catch(error => {
-        return;
-    });
-}
-
-function reterPost(id){
-    let formData = new FormData();
-
-    formData.append('idPost', id);
-
-    fetch(`${baseUrl}comunidade/wsReterPost.php`, {
-        'method' : 'POST',
-        'body' : formData
-    }).then(response => {
-        if(!response.ok){
-            throw new Error('Não foi possível reter a publicação para análise.');
-        }
-        return response.json();
-    })
-    .then(data => {
-        document.getElementById('post-list').removeChild(document.getElementById(`containerPost-${data.idPost}`));
-
-        return;
-    }).catch(error => {
-        return;
-    });
-}
-
-function goToPost(id){
-    window.location.href = `post.php?idPost=${id}`;
-}
-
-function goToPublicarInComunidade(id){
-    window.location.href = `publicarComunidade.php?idComunidade=${id}`;
-}
-
-const btnPublicar = document.getElementById('btnPublicar');
-
-btnPublicar.addEventListener('click', () => {
-    goToPublicarInComunidade(btnPublicar.getAttribute('idComunidade'));
+    if (el.scrollHeight > el.clientHeight) el.classList.add('fadeFim');
 });

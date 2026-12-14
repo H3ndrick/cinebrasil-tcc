@@ -17,17 +17,14 @@ function removerAdmComunidade(idComunidade, idUsuario, isDono){
 
         if(data.sucess){
             document.getElementById(`role-usuario-${idUsuario}`).innerHTML = `
-                <span class="badge rounded-pill tag-usuario">usuario</span>
+                <span class="badge rounded-pill tag-usuario">Usuário</span>
             `;
 
-            let gerenciar = `<div class="d-flex gap-4"><a href="#" class="" onclick="tornarAdmComunidade(${idComunidade}, ${idUsuario}, ${isDono})">Tornar ADM</a> <a href="#" class="" onclick="removerUsuarioComunidade(${idComunidade}, ${idUsuario})">Remover usuario</a>`;
-            
-            if(isDono){
-                gerenciar += `<a href="#" class="" onclick="passarPosse(${idComunidade}, ${idUsuario})">Passar posse</a></div>`;
-            } else{
-                gerenciar += `</div>`;
-            }
-            document.getElementById(`gerenciar-usuario-${idUsuario}`).innerHTML = gerenciar;
+            // mesma ordem do gerenciarComunidade.php
+            document.getElementById(`gerenciar-usuario-${idUsuario}`).innerHTML =
+                (isDono ? `<a href="#" onclick="tornarDono(${idComunidade}, ${idUsuario})">Tornar dono</a>` : '')
+                + `<a href="#" onclick="tornarAdmComunidade(${idComunidade}, ${idUsuario}, ${isDono})">Tornar Adm</a>`
+                + `<a href="#" onclick="removerUsuarioComunidade(${idComunidade}, ${idUsuario})">Remover usuário</a>`;
         }
     }).catch(error => {
         return;

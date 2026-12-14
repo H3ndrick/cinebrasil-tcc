@@ -1,25 +1,40 @@
-<footer>
-    <div id="footer_content">
-        <div id="footer_contacts">
-            <h1>Cine Brasil</h1>
-            <p>O melhor lugar para descobrir, avaliar e compartilhar filmes brasileiros!</p>
-            <p>Explorar o cinema nacional nunca foi tão fácil.</p>
+<footer class="site-footer">
+    <div class="container footer-grid">
+        <div class="footer-brand">
+            <a href="index.php" class="footer-logo">
+                <img src="assets/img/logo-icone.png" alt="" width="36" height="33">
+                <span>Cine Brasil</span>
+            </a>
+            <a href="app.php" class="btn btn-outline-light btn-sm"><i class="bi bi-phone"></i> Baixar o app</a>
         </div>
 
-        <ul class="footer-list">
-            <li><h3>Links Rápidos</h3></li>
-            <li><a href="index.php" class="footer-link">Início</a></li>
-            <li><a href="filmes.php" class="footer-link">Filmes</a></li>
-            <li><a href="comunidades.php" class="footer-link">Comunidades</a></li>
-        </ul>
+        <nav class="footer-col" aria-label="Explorar">
+            <h3>Explorar</h3>
+            <a href="filmes.php">Filmes</a>
+            <a href="comunidades.php">Comunidades</a>
+            <a href="listas.php">Listas</a>
+        </nav>
 
-        <ul class="footer-list">
-            <li><h3>Informações</h3></li>
-            <li><a href="https://www.themoviedb.org/" class="footer-link" target="_blank">Base de Dados TMDb</a></li>
-        </ul>
+        <nav class="footer-col" aria-label="Conta">
+            <h3>Conta</h3>
+            <?php if (!empty($idLogadoHeader)): ?>
+                <a href="perfil.php">Meu perfil</a>
+                <a href="editarPerfil.php">Configurações</a>
+            <?php else: ?>
+                <a href="login.php">Entrar</a>
+                <a href="cadastro.php">Criar conta</a>
+            <?php endif; ?>
+        </nav>
+
+        <nav class="footer-col" aria-label="Sobre">
+            <h3>Sobre</h3>
+            <a href="termos.php">Termos e privacidade</a>
+            <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">Dados do TMDb</a>
+        </nav>
     </div>
 
-    <div id="footer_copyright">
-        &#169; 2025 Cine Brasil. Todos os direitos reservados.
+    <div class="container footer-bottom">
+        <span>&copy; <?= date('Y') ?> Cine Brasil</span>
+        <span>Feito com cinema nacional 🇧🇷</span>
     </div>
 </footer>

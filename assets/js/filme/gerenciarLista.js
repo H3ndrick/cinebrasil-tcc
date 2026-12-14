@@ -32,7 +32,7 @@ function getListas(){
             const checked = lista.filmes.some(filme => filme.id_filme == parseInt(idFilme)) ? 'checked' : '';
             return `<div class="form-check">
                         <input class="form-check-input" type="checkbox" value="${lista.id}" id="lista${lista.id}" ${checked}>
-                        <label class="form-check-label" for="lista${lista.id}">${lista.titulo}</label>
+                        <label class="form-check-label" for="lista${lista.id}">${esc(lista.titulo)}</label>
                     </div>
             `;
         }).join('');

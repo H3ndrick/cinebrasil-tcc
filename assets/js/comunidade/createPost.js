@@ -1,4 +1,4 @@
-const baseUrl = window.location.origin + '/ws/';
+const baseUrl = 'ws/';
 
 document.getElementById('btnCriarPublicacao').addEventListener('click', (e) => {
     e.preventDefault();

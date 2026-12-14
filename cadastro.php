@@ -1,74 +1,97 @@
 <?php
-    if (isset($_COOKIE["token"])) {
-        header("Location: index.php");
+    include "includes/functions.php";
+
+    $conn = connect();
+    if (idUsuarioLogado($conn)) {
+        header("Location: perfil.php");
         exit();
     }
-    
-    include "includes/functions.php";
+
     include "includes/head.php";
     include "includes/header.php";
+    $scripts = ['assets/js/usuario/createUsuario.js', 'assets/js/login/authCampos.js'];
 ?>
+    <main class="container auth-page auth-split">
+        <?= painelAuthHtml($conn, 'CineBrasil') ?>
 
-    <div class="container mt-5 p-2 tamanho-form">
-        <main class="mt-3 d-flex align-items-center justify-content-center main">
-            <div class="div-form w-50 p-3 rounded-2">
-                <h3 class="text-center text-white">Cadastro</h3>
-                <div class="w-100 d-flex align-items-center justify-content-center">
-                    <form method="post" enctype="multipart/form-data" id="formCadastro">
-                        <div class="mb-3 w-100">
-                            <label for="username">Nome de Usuário:</label>
-                            <input type="text" name="username" id="username" class="form-control">
-                            <div class="error" id="usernameError"></div>
-                        </div>
-    
-                        <div class="mb-3 w-100">
-                            <label for="email">Email:</label>
-                            <input type="email" name="email" id="email" class="form-control">
-                            <div class="error" id="emailError"></div>
-                        </div>
-    
-                        <div class="mb-3 w-75">
-                            <label for="password">Senha:</label>
-                            <input type="password" name="password" id="password" class="form-control">
-                            <div class="error" id="passwordError"></div>
-                        </div>
-    
-                        <div class="mb-3 w-75">
-                            <label for="confirmPassword">Confirmar senha:</label>
-                            <input type="password" name="confirmPassword" id="confirmPassword" class="form-control">
-                            <div class="error" id="confirmPasswordError"></div>
-                        </div>
-                        
-                        <div class="mb-3 w-75">
-                            <label for="imgUser">Foto:</label>
-                            <input type="file" name="imgUser" id="foto" class="form-control" accept=".jpeg, .jpg, png, .webp">
-                            <div class="error" id="fotoError"></div> </div>
-                        
-                        <div class="mb-3 w-75 d-flex align-items-center gap-2">
-                            <button type="button" id="btnCancelarFoto" class="btn btn-secondary">Cancelar Foto</button> 
-                        </div>
+        <div class="auth-card">
+            <h1 class="auth-title">Criar conta</h1>
+            
 
-                        <div class="d-flex gap-3 py-3 align-items-center justify-content-center"> 
-                            <button class="btn btn-primary" id="btnCadastrar">Cadastrar Perfil</button>
-                        </div>
-
-                        <div class="d-flex align-items-center justify-content-center">
-                            <p>Já possui Conta? <a href="login.php" class="text-decoration-none">Clique Aqui</a></p>
-                        </div>
-
-                        <div class="error" id="erroCadastro"></div>
-                    </form>
+            <form method="post" enctype="multipart/form-data" id="formCadastro" novalidate>
+                <!-- foto opcional: o avatar é o botão de escolher arquivo e já mostra a prévia -->
+                <div class="auth-foto-linha">
+                    <label class="auth-foto" for="foto" title="Escolher foto de perfil">
+                        <img src="assets/img/fotoPerfilVazia.png" alt="" id="previewFotoCadastro" data-padrao="assets/img/fotoPerfilVazia.png">
+                        <span class="auth-foto-icone"><i class="bi bi-camera-fill"></i></span>
+                    </label>
+                    <div>
+                        <strong>Foto de perfil</strong>
+                        <span class="text-white-50 small d-block">Opcional · PNG, JPG, WEBP ou GIF</span>
+                        <button type="button" id="btnCancelarFoto" class="auth-foto-remover" hidden><i class="bi bi-x-lg"></i> Remover</button>
+                    </div>
+                    <input type="file" name="imgUser" id="foto" class="visually-hidden" accept=".jpeg,.jpg,.png,.webp,.gif">
                 </div>
-            </div>
-        </main>
+                <div class="error mb-2" id="fotoError"></div>
 
-        <footer>
+                <div class="mb-3">
+                    <label for="username" class="form-label">Nome de usuário</label>
+                    <div class="campo-icone">
+                        <i class="bi bi-at"></i>
+                        <input type="text" name="username" id="username" class="form-control" autocomplete="username" maxlength="20" placeholder="como vão te ver no site">
+                    </div>
+                    <div class="error" id="usernameError"></div>
+                </div>
 
-        </footer>
-    </div>
-    <script src="assets/js/usuario/createUsuario.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="assets/js/grafico.js"></script>
-</body>
-</html>
+                <div class="mb-3">
+                    <label for="email" class="form-label">E-mail</label>
+                    <div class="campo-icone">
+                        <i class="bi bi-envelope"></i>
+                        <input type="email" name="email" id="email" class="form-control" autocomplete="email" placeholder="voce@email.com">
+                    </div>
+                    <div class="error" id="emailError"></div>
+                </div>
+
+                <div class="row g-3 mb-1">
+                    <div class="col-sm-6">
+                        <label for="password" class="form-label">Senha</label>
+                        <div class="campo-icone">
+                            <i class="bi bi-lock"></i>
+                            <input type="password" name="password" id="password" class="form-control" autocomplete="new-password">
+                            <button type="button" class="mostrar-senha" aria-label="Mostrar senha"><i class="bi bi-eye"></i></button>
+                        </div>
+                        <div class="error" id="passwordError"></div>
+                    </div>
+                    <div class="col-sm-6">
+                        <label for="confirmPassword" class="form-label">Confirmar senha</label>
+                        <div class="campo-icone">
+                            <i class="bi bi-lock"></i>
+                            <input type="password" name="confirmPassword" id="confirmPassword" class="form-control" autocomplete="new-password">
+                            <button type="button" class="mostrar-senha" aria-label="Mostrar senha"><i class="bi bi-eye"></i></button>
+                        </div>
+                        <div class="error" id="confirmPasswordError"></div>
+                    </div>
+                </div>
+                <p class="form-text mb-3"><i class="bi bi-info-circle"></i> Mínimo de 8 caracteres, com 1 letra maiúscula e 1 número.</p>
+
+                <fieldset class="mb-3">
+                    <legend class="form-label fs-6">Gêneros favoritos <small class="text-muted">(opcional)</small></legend>
+                    <div class="gostos-rolagem"><?= seletorGostosHtml() ?></div>
+                </fieldset>
+
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" name="termos" value="1" id="termos">
+                    <label class="form-check-label" for="termos">
+                        Li e aceito os <a href="termos.php" target="_blank">Termos de Uso e a Política de Privacidade</a>
+                    </label>
+                    <div class="error" id="termosError"></div>
+                </div>
+
+                <div class="error mb-2" id="erroCadastro" role="alert"></div>
+                <button class="btn btn-primary btn-auth w-100" id="btnCadastrar">Criar conta <i class="bi bi-arrow-right"></i></button>
+            </form>
+
+            <p class="auth-foot">Já possui conta? <a href="login.php">Entrar</a></p>
+        </div>
+    </main>
+<?php include "includes/fim.php"; ?>

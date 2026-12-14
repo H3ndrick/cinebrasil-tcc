@@ -1,32 +1,15 @@
 <?php 
-    if(session_status()==PHP_SESSION_NONE){
-        session_start();
-    }
     include "../../includes/functions.php";
 
     if($_SERVER["REQUEST_METHOD"] == "POST"){
-        if(!isset($_POST["idUsuario"])){
-            $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obtigatórios.'];
-        }else{
-            $id = $_POST["idUsuario"];
-            
-            $conn = connect();
+        $conn = connect();
+        exigirAdm($conn);
+        $id = (int)($_POST["idUsuario"] ?? 0);
 
-            if(empty($id)){
-                $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
-            }
+        $ok = $id > 1 && getUsuarioById($conn, $id) && tornarAdm($conn, $id);
+        disconnect($conn);
 
-            $usuario = tornarAdm($conn, $id);
-
-            disconnect($conn);
-
-            if($usuario){
-                $response = ['sucess' => true, 'mensagem' => 'Usuário transformado em ADM com sucesso.'];
-            } else{
-                $response = ['sucess' => false, 'mensagem' => 'Não foi possível transformar o usuário em ADM.'];
-            }
-
-            header('Content-Type: application/json');
-            echo json_encode($response);
-        }
+        responderJson($ok
+            ? ['sucess' => true, 'mensagem' => 'Usuário transformado em ADM com sucesso.']
+            : ['sucess' => false, 'mensagem' => 'Não foi possível transformar o usuário em ADM.']);
     }

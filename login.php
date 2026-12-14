@@ -1,44 +1,50 @@
 <?php
-    if (isset($_COOKIE["token"])) {
-        header("Location: index.php");
+    include "includes/functions.php";
+
+    $conn = connect();
+    if (idUsuarioLogado($conn)) {
+        header("Location: perfil.php");
         exit();
     }
 
-    include "includes/functions.php";
     include "includes/head.php";
     include "includes/header.php";
+    $scripts = ['assets/js/login/login.js', 'assets/js/login/authCampos.js'];
 ?>
+    <main class="container auth-page auth-split">
+        <?= painelAuthHtml($conn, 'CineBrasil') ?>
 
-    <div class="container mt-5 p-5 tamanho-form">
-        <main class="mt-3 d-flex align-items-center justify-content-center main">
-            <div class="div-form w-50 p-3 rounded-2">
-                <h3 class="text-center text-white">Login</h3>
-                <form method="post" id="loginForm">
-                    <div class="mb-3">
-                        <label for="email">Email:</label>
-                        <input type="email" name="email" id="email" class="form-control">
-                        <div id="emailError"></div>
+        <div class="auth-card">
+            <h1 class="auth-title">Entrar</h1>
+
+            <form method="post" id="loginForm" novalidate>
+                <div class="mb-3">
+                    <label for="email" class="form-label">E-mail</label>
+                    <div class="campo-icone">
+                        <i class="bi bi-envelope"></i>
+                        <input type="email" name="email" id="email" class="form-control" autocomplete="email" placeholder="voce@email.com" autofocus>
                     </div>
+                    <div class="error" id="emailError"></div>
+                </div>
 
-                    <div class="mb-3">
-                        <label for="password">Senha:</label>
-                        <input type="password" name="password" id="password" class="form-control">
-                        <div id="passwordError"></div>
+                <div class="mb-2">
+                    <div class="d-flex justify-content-between align-items-baseline">
+                        <label for="password" class="form-label">Senha</label>
+                        <a href="esqueciSenha.php" class="small">Esqueci minha senha</a>
                     </div>
-                    <p id="mensagemErro" class="error"></p>
-                    
-                        <button class="btn btn-primary" id="btnLogin">Login</button>
-                    
-                    <p class="mt-3">Não tem uma conta? <a href="cadastro.php">Cadastrar-se</a></p>
-                </form>
-            </div>
-        </main>
+                    <div class="campo-icone">
+                        <i class="bi bi-lock"></i>
+                        <input type="password" name="password" id="password" class="form-control" autocomplete="current-password" placeholder="Sua senha">
+                        <button type="button" class="mostrar-senha" aria-label="Mostrar senha"><i class="bi bi-eye"></i></button>
+                    </div>
+                    <div class="error" id="passwordError"></div>
+                </div>
 
-        <footer>
+                <p id="mensagemErro" class="error" role="alert"></p>
+                <button class="btn btn-primary btn-auth w-100" id="btnLogin">Entrar <i class="bi bi-arrow-right"></i></button>
+            </form>
 
-        </footer>
-    </div>
-    <script src="assets/js/login/login.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-</body>
-</html>
+            <p class="auth-foot">Não tem uma conta? <a href="cadastro.php">Crie a sua</a></p>
+        </div>
+    </main>
+<?php include "includes/fim.php"; ?>

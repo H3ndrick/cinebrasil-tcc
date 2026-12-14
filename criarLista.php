@@ -1,77 +1,56 @@
 <?php
-include "includes/functions.php";
-include "includes/head.php";
-include "includes/header.php";
+    include "includes/functions.php";
+    $conn = connect();
+    exigirLoginPagina($conn);
+    include "includes/head.php";
+    include "includes/header.php";
+    $scripts = ['assets/js/lista/seletorFilmes.js', 'assets/js/lista/createLista.js'];
 ?>
-<link rel="stylesheet" href="assets/css/criarLista-style.css">
-<div class="container mt-5 p-2">
-    <main class="mt-3 d-flex align-items-center justify-content-center main">
-        <div class="div-form w-50 p-3 rounded-2">
-            <h3 class=" text-white">Criar Lista</h3>
-            <div class="w-100 d-flex align-items-center justify-content-center">
-                <form method="post" id="formCriarLista" class="row">
-                    <div class="col-md-8">
-                        <label for="titulo">Titulo</label>
-                        <input type="text" name="titulo" id="titulo" class="form-control">
-                        <div class="error" id="tituloError"></div>
-                    </div>
-
-                    <div class="col-md-12">
-                        <label for="descricao">Descricao</label>
-                        <textarea name="descricao" id="descricao" class="form-control"></textarea>
-                        <div class="error" id="descricaoError"></div>
-                    </div>
-
-                    <div class="d-flex py-3 align-items-center justify-content-center">
-                        <button class="btn btn-primary" id="btnCriarLista">Criar Lista</button>
-                    </div>
-
-                    <div class="error" id="erroCadastro"></div>
-                </form>
+    <main class="container page page-centro">
+        <div class="page-head">
+            <div>
+                <h1 class="page-eyebrow"><i class="bi bi-collection"></i> Criar lista</h1>
             </div>
         </div>
+
+        <div class="criar-unico">
+            <form method="post" id="formCriarLista" class="painel criar-form">
+                <div class="mb-3">
+                    <label for="titulo" class="form-label">Título</label>
+                    <input type="text" name="titulo" id="titulo" class="form-control" maxlength="255" required>
+                    <div class="error" id="tituloError"></div>
+                </div>
+                <div class="mb-3">
+                    <label for="descricao" class="form-label">Descrição <span class="text-white-50">(opcional)</span></label>
+                    <textarea name="descricao" id="descricao" class="form-control" rows="3" maxlength="255"></textarea>
+                    <div class="error" id="descricaoError"></div>
+                </div>
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" name="privada" id="privada" value="1">
+                    <label class="form-check-label" for="privada">Lista privada</label>
+                    <div class="form-text">Só você vê esta lista.</div>
+                </div>
+                <div class="mb-3">
+                    <div class="filmes-escolhidos-topo">
+                        <span class="form-label mb-0">Filmes <span class="text-white-50">(opcional)</span></span>
+                        <span class="painel-dica mb-0" id="qntEscolhidos"></span>
+                    </div>
+                    <!-- o createLista.js troca o conteúdo por miniaturas (com inputs filmes[]) + o bloco de adicionar -->
+                    <div class="filmes-escolhidos" id="filmesEscolhidos">
+                        <button type="button" class="filmes-vazio" data-bs-toggle="modal" data-bs-target="#modalSeletorFilmes">
+                            <span class="filmes-vazio-icone"><i class="bi bi-film"></i></span>
+                            <strong>Adicionar filmes à lista</strong>
+                            <small>Busque e escolha quantos quiser. Dá para adicionar mais depois.</small>
+                        </button>
+                    </div>
+                </div>
+                <div class="error mb-2" id="erroCadastro" role="alert"></div>
+                <div class="criar-acoes">
+                    <a href="listas.php" class="comu-btn">Cancelar</a>
+                    <button class="btn btn-primary comu-publicar" id="btnCriarLista"><i class="bi bi-check2"></i> Criar lista</button>
+                </div>
+            </form>
+        </div>
     </main>
-
-    <footer>
-
-    </footer>
-</div>
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const descricao = document.getElementById('descricao');
-        const contador = document.createElement('div');
-        contador.id = 'descricaoCounter';
-        descricao.parentNode.style.position = 'relative';
-        descricao.parentNode.appendChild(contador);
-<<<<<<< HEAD
-        const maxLength = 500;
-=======
-        const maxLength = 250;
->>>>>>> master
-        descricao.maxLength = maxLength;
-        contador.textContent = `0 / ${maxLength}`;
-        descricao.addEventListener('input', () => {
-            const length = descricao.value.length;
-            contador.textContent = `${length} / ${maxLength}`;
-        });
-    });
-
-    function showToast(message) {
-        let toast = document.getElementById('toastSuccess');
-        if (!toast) {
-            toast = document.createElement('div');
-            toast.id = 'toastSuccess';
-            document.body.appendChild(toast);
-        }
-        toast.textContent = message;
-        toast.classList.add('show');
-        setTimeout(() => {
-            toast.classList.remove('show');
-        }, 3000);
-    }
-</script>
-<script src="assets/js/lista/createLista.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-</body>
-
-</html>
+    <?= str_replace('id="modalSeletorFilmes"', 'id="modalSeletorFilmes" data-permitir-vazio="1"', seletorFilmesHtml($conn, [], 'Concluir')) ?>
+<?php include "includes/fim.php"; ?>

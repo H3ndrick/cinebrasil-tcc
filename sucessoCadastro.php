@@ -1,34 +1,14 @@
-<?php 
-    if (isset($_COOKIE["token"])) {
-        header("Location: index.php");
-        exit();
-    }
+<?php
+    include "includes/functions.php";
+    include "includes/head.php";
+    include "includes/header.php";
 ?>
-
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="refresh" content="3; URL='login.php'" />
-
-    <title>Conta Criada</title>
-    <link rel="stylesheet" href="assets/css/styleTelaSucesso.css">
-</head>
-<body>
-    <div class="message">Conta criada com sucesso</div>
-    <script>
-        const message = document.querySelector('.message');
-        let scaleUp = true;
-        setInterval(() => {
-            if(scaleUp) {
-                message.style.transform = 'scale(1.05)';
-            } else {
-                message.style.transform = 'scale(1)';
-            }
-            scaleUp = !scaleUp;
-        }, 1000);
-    </script>
-</body>
-</html>
-
+    <main class="container auth-page">
+        <div class="auth-card text-center">
+            <i class="bi bi-envelope-check display-4 text-primary"></i>
+            <h1 class="auth-title mt-2">Conta criada!</h1>
+            <p class="auth-sub">Enviamos um link de confirmação para o seu e-mail.</p>
+            <a href="login.php" class="btn btn-primary w-100">Entrar</a>
+        </div>
+    </main>
+<?php include "includes/fim.php"; ?>

@@ -1,4 +1,4 @@
-const baseUrl = window.location.origin + '/ws/';
+const baseUrl = 'ws/';
 
 document.getElementById('btnSalvarLista').addEventListener('click', () => {
     let id = document.getElementById('idLista').value

@@ -1,71 +1,52 @@
 <?php 
-    if(session_status()==PHP_SESSION_NONE){
-        session_start();
-    }
-    include "../../includes/functions.php";
+    include "../../includes/conta.php";
 
     if($_SERVER["REQUEST_METHOD"] == "POST"){
-        if(!(isset($_POST["username"]) || isset($_POST["email"]) || isset($_POST["password"]))){
-            $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obtigatórios.'];
-        }else{
-            $username = $_POST["username"];
-            $email = $_POST["email"];
-            $password = $_POST["password"];
-            $foto = "assets/img/fotoPerfilVazia.png";
-            
-            $conn = connect();
+        $username = trim($_POST["username"] ?? '');
+        $email = trim($_POST["email"] ?? '');
+        $password = $_POST["password"] ?? '';
 
-            if(empty($username) || empty($email) || empty($password)){
-                $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
-            }
-
-            $usernameIsUsado = verificarUsernameUsuario($conn, $username);
-
-            if($usernameIsUsado > 0){
-                $response = ['sucess' => false, 'mensagem' => 'Esse username já está sendo usado por outra conta.'];
-            } else{
-
-                $emailIsUsado = verificarEmailUsuario($conn, $email);
-
-                if($emailIsUsado > 0){
-                    $_SESSION["err-msg"] = "Esse email já está associado à outra conta";
-                    $response = ['sucess' => false, 'mensagem' => 'Esse eail já está associado à outra conta.'];
-                } else{
-
-                    if(isset($_FILES["imgUser"])){
-                        if(!empty($_FILES["imgUser"])){
-                            $nomeImagem = $_FILES["imgUser"]["name"];
-                            $tmpName = $_FILES["imgUser"]["tmp_name"];
-        
-                            $extensao = pathinfo ($nomeImagem, PATHINFO_EXTENSION);
-                            $extensao = strtolower ($extensao);
-        
-                            $uploadDir = "../../uploads/users/fotoPerfil/";
-                            $uploadFile = $uploadDir . $username . "Perfil.$extensao";
-        
-                            if(!move_uploaded_file($tmpName, $uploadFile)){
-                                $foto = "assets/img/fotoPerfilVazia.png";
-                            } else{
-                                $foto = "uploads/users/fotoPerfil/".$username."Perfil.$extensao";
-                            }
-        
-                            
-                        }
-                    }
-        
-                    $usuario = createUsuario($conn, $username, $email, $password, $foto);
-        
-                    disconnect($conn);
-        
-                    if($usuario){
-                        $response = ['sucess' => true, 'mensagem' => 'Conta registrada com sucesso.'];
-                    } else{
-                        $response = ['sucess' => false, 'mensagem' => 'Não foi possível cadastrar o usuário.'];
-                    }
-                }
-            }
-
-            header('Content-Type: application/json');
-            echo json_encode($response);
+        if(!usernameValido($username)){
+            responderJson(['sucess' => false, 'mensagem' => 'O username deve ter de 3 a 20 letras, números, espaços, "_", "." ou "-".']);
         }
+        if(!filter_var($email, FILTER_VALIDATE_EMAIL)){
+            responderJson(['sucess' => false, 'mensagem' => 'Digite um e-mail válido.']);
+        }
+        if($erro = erroSenha($password)){
+            responderJson(['sucess' => false, 'mensagem' => $erro]);
+        }
+        if(($_POST["termos"] ?? '') !== '1'){
+            responderJson(['sucess' => false, 'mensagem' => 'Você precisa aceitar os Termos de Uso e a Política de Privacidade.']);
+        }
+        if(count(tentativasRecentes('cadastro', 3600)) >= 5){
+            responderJson(['sucess' => false, 'mensagem' => 'Muitos cadastros a partir desta rede. Tente mais tarde.']);
+        }
+
+        $conn = connect();
+
+        if(verificarUsernameUsuario($conn, $username) > 0){
+            responderJson(['sucess' => false, 'mensagem' => 'Esse username já está sendo usado por outra conta.']);
+        }
+        if(verificarEmailUsuario($conn, $email) > 0){
+            responderJson(['sucess' => false, 'mensagem' => 'Esse e-mail já está associado a outra conta.']);
+        }
+
+        $foto = salvarImagemUpload($_FILES["imgUser"] ?? null, "uploads/users/fotoPerfil") ?? "assets/img/fotoPerfilVazia.png";
+        $idUsuario = createUsuario($conn, $username, $email, $password, $foto);
+
+        if($idUsuario){
+            registrarTentativa('cadastro', 3600);
+            setGostos($conn, $idUsuario, $_POST["generos"] ?? []);
+            // prova do aceite (LGPD): data, hora e versão dos termos
+            $versao = TERMOS_VERSAO;
+            $stmt = mysqli_prepare($conn, "UPDATE usuarios SET termos_aceitos_em = NOW(), termos_versao = ? WHERE id = ?");
+            mysqli_stmt_bind_param($stmt, "si", $versao, $idUsuario);
+            mysqli_stmt_execute($stmt);
+            enviarConfirmacaoEmail($conn, ['id' => $idUsuario, 'username' => $username, 'email' => $email]);
+        }
+        disconnect($conn);
+
+        responderJson($idUsuario
+            ? ['sucess' => true, 'mensagem' => 'Conta registrada! Enviamos um link de confirmação para o seu e-mail.']
+            : ['sucess' => false, 'mensagem' => 'Não foi possível cadastrar o usuário.']);
     }

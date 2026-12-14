@@ -1,33 +1,24 @@
 <?php 
-    if(session_status()==PHP_SESSION_NONE){
-        session_start();
-    }
     include "../../includes/functions.php";
 
     if($_SERVER["REQUEST_METHOD"] == "POST"){
-        if(!(isset($_POST["idComunidade"]) || isset($_POST["idUsuario"]))){
-            $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obtigatórios.'];
-        }else{
-            $idComunidade = $_POST["idComunidade"];
-            $idUsuario = $_POST["idUsuario"];
-            
-            $conn = connect();
+        $conn = connect();
+        $idUser = exigirLogin($conn);
+        $idComunidade = (int)($_POST["idComunidade"] ?? 0);
+        $idUsuario = (int)($_POST["idUsuario"] ?? 0);
 
-            if(empty($idComunidade) || empty($idUsuario)){
-                $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
-            }
+        $isDono = isDonoComunidade($conn, $idComunidade, $idUser);
+        $podeGerenciar = $isDono || isAdmComunidade($conn, $idComunidade, $idUser);
+        $alvoValido = isMembro($conn, $idComunidade, $idUsuario) && !isDonoComunidade($conn, $idComunidade, $idUsuario);
 
-            $usuario = passarPosseComunidade($conn, $idComunidade, $idUsuario);
-
-            disconnect($conn);
-
-            if($usuario){
-                $response = ['sucess' => true, 'mensagem' => 'Posse da comunidade passada com sucesso.'];
-            } else{
-                $response = ['sucess' => false, 'mensagem' => 'Não foi possível passar a posse da comunidade.'];
-            }
-
-            header('Content-Type: application/json');
-            echo json_encode($response);
+        if(!($isDono) || !$alvoValido){
+            responderJson(['sucess' => false, 'mensagem' => 'Você não tem permissão para essa ação.'], 403);
         }
+
+        $resultado = tornarDonoComunidade($conn, $idComunidade, $idUsuario);
+        disconnect($conn);
+
+        responderJson($resultado
+            ? ['sucess' => true, 'mensagem' => 'Usuário agora também é dono da comunidade.']
+            : ['sucess' => false, 'mensagem' => 'Não foi possível tornar o usuário dono.']);
     }

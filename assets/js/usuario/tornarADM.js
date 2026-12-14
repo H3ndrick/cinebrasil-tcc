@@ -1,7 +1,10 @@
-const baseUrl = window.location.origin + '/ws/';
+const baseUrl = 'ws/';
 
 
-function tornarAdm(id){
+async function tornarAdm(id){
+    const ok = await confirmar({ titulo: `Tornar ${document.querySelector(`#tr-usuario-${id} .membro-nome`)?.textContent ?? 'este membro'} Adm do site?`, texto: 'Admins do site moderam todo o conteúdo e gerenciam usuários.', botao: 'Tornar Adm', icone: 'bi-shield-check' });
+    if (!ok) return;
+
     let formData = new FormData();
     formData.append('idUsuario', id);
 
@@ -19,9 +22,9 @@ function tornarAdm(id){
 
         if(data.sucess){
             document.getElementById(`role-usuario-${id}`).innerHTML = `
-                <span class="badge rounded-pill tag-adm">ADM</span>
+                <span class="badge rounded-pill tag-adm">Adm</span>
             `;
-            document.getElementById(`gerenciar-usuario-${id}`).innerHTML = `<a href="#" class="" onclick="removerAdm(${id})">Remover ADM</a>`;
+            document.getElementById(`gerenciar-usuario-${id}`).innerHTML = `<a href="#" class="" onclick="removerAdm(${id})">Remover Adm</a>`;
         }
     }).catch(error => {
         return;
