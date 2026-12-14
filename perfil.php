@@ -179,7 +179,27 @@ include "includes/head.php";
         </section>
         <?php endif; ?>
 
-        <section class="page-section" id="linha-do-tempo">
+        <section class="page-section perfil-avaliacoes" id="linha-do-tempo">
+            <?php $num = meusNumeros($conn, $idUser); $maior = max($num['dist']) ?: 1; ?>
+            <aside class="perfil-stats" aria-label="<?= $proprio ? 'Seu cinema' : 'Cinema de ' . e($user["username"]) ?>">
+                <div class="perfil-stats-topo">
+                    <div><strong><?= $num['avaliacoes'] ?></strong><small><?= $num['avaliacoes'] == 1 ? 'avaliação' : 'avaliações' ?></small></div>
+                    <div><strong><?= $num['media'] !== null ? number_format($num['media'], 1, ',', '') : '–' ?><i class="bi bi-star-fill"></i></strong><small>nota média</small></div>
+                </div>
+                <?php if ($num['avaliacoes']): ?>
+                <div class="perfil-stats-dist" title="Avaliações por nota">
+                    <?php foreach ($num['dist'] as $meias => $qtd): $nota = number_format($meias / 2, 1, ',', ''); ?>
+                        <span style="--h: <?= round($qtd / $maior * 100) ?>%" title="<?= $nota ?> <?= $meias <= 2 ? 'estrela' : 'estrelas' ?>: <?= $qtd ?> <?= $qtd == 1 ? 'avaliação' : 'avaliações' ?>"><i></i><small><?= $meias % 2 ? '' : $meias / 2 ?></small></span>
+                    <?php endforeach; ?>
+                </div>
+                <?php endif; ?>
+                <ul>
+                    <?php if ($num['genero']): ?><li><i class="bi bi-film"></i><span>Gênero favorito</span><b><?= e($num['genero']) ?></b></li><?php endif; ?>
+                    <?php if ($num['melhor']): ?><li><i class="bi bi-trophy"></i><span>Mais bem avaliado</span><b><a href="filme.php?id=<?= (int)$num['melhor']['id'] ?>" title="<?= e($num['melhor']['titulo']) ?>"><?= e($num['melhor']['titulo']) ?></a></b></li><?php endif; ?>
+                    <li><i class="bi bi-chat-square-text"></i><span>Publicações</span><b><?= $num['posts'] ?></b></li>
+                    <li><i class="bi bi-arrow-down-up"></i><span>Saldo de votos</span><b><?= $num['saldo'] > 0 ? '+' : '' ?><?= $num['saldo'] ?></b></li>
+                </ul>
+            </aside>
             <div class="review-list">
                     <?php
                     $analises = getAnalisesByIdUsuario($conn, $idUser);

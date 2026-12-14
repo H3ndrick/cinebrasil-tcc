@@ -37,6 +37,8 @@
 /* ---------- Base ---------- */
 
 html { scroll-behavior: smooth; }
+/* rede de segurança: nada alarga a página para os lados no celular (clip não quebra o position: sticky) */
+html, body { max-width: 100%; overflow-x: clip; }
 
 body {
     min-height: 100vh;
@@ -2110,7 +2112,11 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .feed-publicacao { display: block; margin-top: .5rem; padding: .75rem .9rem; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); transition: border-color var(--ease); }
 .feed-publicacao:hover { color: var(--text); border-color: rgba(123, 155, 255, .5); }
 .feed-publicacao p { margin: .25rem 0 0; font-size: .9rem; color: #cfd0da; }
-.feed-rodape { display: flex; gap: 1rem; margin-top: .6rem; }
+.feed-rodape { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .6rem; }
+@media (max-width: 575.98px) {
+    .feed-item, .feed-comentario { gap: .6rem; padding: .9rem; }
+    .feed-rodape { gap: .4rem .5rem; }
+}
 .feed-acao { display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .5rem; font-size: .82rem; color: var(--muted); background: none; border: 0; border-radius: 999px; transition: color var(--ease), background var(--ease); }
 .feed-acao:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
 
@@ -2160,6 +2166,42 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .feed-numeros div { padding: .6rem .7rem; background: var(--surface-2); border-radius: var(--radius-sm); }
 .feed-numeros dt { font-size: .72rem; font-weight: 500; color: var(--muted); }
 .feed-numeros dd { margin: 0; font-size: 1.15rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-numeros dd a { color: inherit; }
+.feed-numeros dd a:hover { color: var(--accent); }
+/* perfil, aba Avaliações: cartão compacto de estatísticas ao lado da lista (em cima dela no celular) */
+.perfil-avaliacoes { display: grid; gap: 1rem; align-items: start; }
+.perfil-avaliacoes .review-list { width: 100%; min-width: 0; }
+@media (min-width: 992px) {
+    .perfil-avaliacoes { grid-template-columns: minmax(0, 760px) 240px; justify-content: center; gap: 1.5rem; }
+    .perfil-stats { grid-column: 2; grid-row: 1; }
+}
+.perfil-stats { padding: .9rem 1rem; font-size: .82rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.perfil-stats-topo { display: flex; gap: 1.25rem; }
+.perfil-stats-topo div { display: flex; flex-direction: column; }
+.perfil-stats-topo strong { display: inline-flex; align-items: center; gap: .3rem; font-size: 1.35rem; font-weight: 700; line-height: 1.1; }
+.perfil-stats-topo strong i { font-size: .8rem; color: var(--accent); }
+.perfil-stats-topo small { color: var(--muted); }
+.perfil-stats-dist { display: flex; gap: 3px; height: 44px; margin-top: .75rem; }
+.perfil-stats-dist span { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+.perfil-stats-dist i { width: 100%; height: max(3px, calc(var(--h) * .7)); background: linear-gradient(180deg, var(--accent), var(--primary)); border-radius: 3px 3px 1px 1px; opacity: .85; }
+.perfil-stats-dist small { height: .65rem; font-size: .65rem; line-height: 1; color: var(--muted); } /* vazio nas meias estrelas: a altura fixa mantém as barras alinhadas */
+.perfil-stats ul { margin: .8rem 0 0; padding: .7rem 0 0; list-style: none; border-top: 1px solid var(--border); display: grid; gap: .45rem; }
+.perfil-stats li { display: grid; grid-template-columns: 1rem auto minmax(0, 1fr); align-items: center; gap: .45rem; }
+.perfil-stats li i { color: var(--muted); }
+.perfil-stats li span { color: var(--muted); }
+.perfil-stats li b { text-align: right; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perfil-stats li b a { color: var(--text); }
+.perfil-stats li b a:hover { color: var(--accent); }
+@media (max-width: 991.98px) {
+    /* celular: tudo numa faixa só, distribuição ao lado dos números */
+    .perfil-stats { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; align-items: end; max-width: 760px; width: 100%; margin-inline: auto; }
+    .perfil-stats-dist { margin-top: 0; height: 40px; }
+    .perfil-stats ul { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: .4rem .9rem; margin-top: .5rem; padding-top: .55rem; }
+    .perfil-stats li { grid-template-columns: 1rem minmax(0, 1fr); grid-template-rows: auto auto; column-gap: .4rem; row-gap: 0; }
+    .perfil-stats li i { grid-row: 1 / 3; }
+    .perfil-stats li span { font-size: .7rem; line-height: 1.2; }
+    .perfil-stats li b { grid-column: 2; text-align: left; }
+}
 .feed-pessoas { display: flex; flex-direction: column; gap: .15rem; margin: 0; padding: 0; list-style: none; }
 .feed-pessoas a { display: flex; align-items: center; gap: .65rem; width: 100%; padding: .4rem; color: var(--text); text-align: left; border-radius: var(--radius-sm); transition: background var(--ease); }
 .feed-pessoas a:hover { color: var(--text); background: rgba(255, 255, 255, .05); }

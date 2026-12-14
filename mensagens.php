@@ -3,7 +3,8 @@
 
     $conn = connect();
     $idLogado = exigirLoginPagina($conn);
-    $scripts = ['assets/js/denunciar.js', 'assets/js/chat/chat.js'];
+    // o InfinityFree bloqueia (403) qualquer arquivo chamado chat.js: por isso conversas.js
+    $scripts = ['assets/js/denunciar.js', 'assets/js/chat/conversas.js'];
 
     include "includes/head.php";
     include "includes/header.php";
