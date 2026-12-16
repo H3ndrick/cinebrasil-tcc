@@ -45,7 +45,7 @@ function renderizarAnalises() {
 
     container.innerHTML = [...analisesFilme].sort(ordenacoes[ordemAnalises]).map(a => `
         <article class="analise-item" id="avaliacao-${a.id_filme}-${a.id_usuario}">
-            <a href="perfil.php?id=${a.id_usuario}" class="analise-avatar-link"><img src="${esc(a.foto)}" alt="" class="analise-avatar${a.adm ? ' foto-adm' : ''}"></a>
+            <a href="perfil.php?id=${a.id_usuario}" class="analise-avatar-link"><img src="${esc(a.foto)}" alt="" class="analise-avatar"></a>
             <div class="analise-corpo">
                 <header>
                     <a href="perfil.php?id=${a.id_usuario}">${esc(a.username)}${a.selo}</a>

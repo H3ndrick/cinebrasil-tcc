@@ -59,7 +59,12 @@ function getContaById($conn, $idUsuario){
     $stmt = mysqli_prepare($conn, "SELECT id, username, email, senha, foto, bio, role, banner, privado, suspenso_ate, banido_em, email_verificado_em, twofa_email, termos_aceitos_em, termos_versao FROM usuarios WHERE id = ?");
     mysqli_stmt_bind_param($stmt, "i", $idUsuario);
     mysqli_stmt_execute($stmt);
-    return mysqli_fetch_assoc(mysqli_stmt_get_result($stmt)) ?: false;
+    $conta = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt)) ?: false;
+    // admin do site conta como e-mail verificado (vale em código: nada é gravado).
+    // email_confirmado guarda o valor real, para o que depende de o endereço existir (2FA)
+    if($conta) $conta["email_confirmado"] = (bool)$conta["email_verificado_em"];
+    if($conta && $conta["role"] === 'admin') $conta["email_verificado_em"] ??= date('Y-m-d H:i:s');
+    return $conta;
 }
 
 function getContaByEmail($conn, $email){

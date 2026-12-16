@@ -40,7 +40,7 @@ btnCancelarBanner.addEventListener('click', () => {
     bannerError.textContent = '';
 });
 
-btnEditar.addEventListener('click', e => {
+btnEditar.addEventListener('click', async e => {
     e.preventDefault();
 
     const titulo = document.querySelector('input[name="titulo"]').value.trim();
@@ -50,6 +50,7 @@ btnEditar.addEventListener('click', e => {
     const bannerValido = validarImagem(bannerInput, bannerError);
 
     if (!capaValida || !bannerValido) return;
+    if (!await confirmar({ titulo: 'Salvar as alterações da comunidade?', botao: 'Salvar', icone: 'bi-check2' })) return;
 
     const formData = new FormData(formEditarComunidade);
 

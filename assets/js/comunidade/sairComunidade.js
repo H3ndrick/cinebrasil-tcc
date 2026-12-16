@@ -6,7 +6,9 @@ if(document.getElementById('btnSair')){
     });
 }
 
-function sairDaComunidade(){
+async function sairDaComunidade(){
+    if (!await confirmar({ titulo: 'Sair da comunidade?', texto: 'Para voltar a publicar, você precisa entrar de novo.', botao: 'Sair', icone: 'bi-box-arrow-right', tipo: 'perigo' })) return;
+
     let formData = new FormData();
     formData.append('idComunidade', document.getElementById('inputIdComunidade').value);
 

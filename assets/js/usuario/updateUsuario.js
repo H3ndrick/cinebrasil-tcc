@@ -82,7 +82,9 @@ btnEditar.addEventListener('click', (e) => {
     }
 });
 
-function atualizar(){
+async function atualizar(){
+    if (!await confirmar({ titulo: 'Salvar as alterações do perfil?', botao: 'Salvar', icone: 'bi-check2' })) return;
+
     let form = document.getElementById('formEditarPerfil');
     let formData = new FormData(form);
 

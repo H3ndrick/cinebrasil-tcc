@@ -57,8 +57,9 @@ comentario?.addEventListener('input', contar);
 // edição: o modal já vem preenchido com a análise atual
 if (notaInput?.value) { escolherNota(Number(notaInput.value)); contar(); }
 
-document.getElementById('formAvaliarFilme')?.addEventListener('submit', e => {
+document.getElementById('formAvaliarFilme')?.addEventListener('submit', async e => {
     e.preventDefault();
+    const form = e.target;
     const erro = document.getElementById('erroAvaliacao');
 
     if (!notaInput.value) {
@@ -66,8 +67,10 @@ document.getElementById('formAvaliarFilme')?.addEventListener('submit', e => {
         return;
     }
 
-    const ws = e.target.dataset.edicao ? 'wsEditarAnalises.php' : 'wsCreateAnalise.php';
-    fetch(`${baseUrl}filme/${ws}`, { method: 'POST', body: new FormData(e.target) })
+    if (form.dataset.edicao && !await confirmar({ titulo: 'Salvar as alterações da avaliação?', botao: 'Salvar', icone: 'bi-check2' })) return;
+
+    const ws = form.dataset.edicao ? 'wsEditarAnalises.php' : 'wsCreateAnalise.php';
+    fetch(`${baseUrl}filme/${ws}`, { method: 'POST', body: new FormData(form) })
         .then(resposta => resposta.json())
         .then(data => {
             if (data.sucess || data.success) window.location.reload();

@@ -1,4 +1,7 @@
-function removerAdm(id){
+async function removerAdm(id){
+    const nome = document.querySelector(`#tr-usuario-${id} .membro-nome`)?.textContent ?? 'este membro';
+    if (!await confirmar({ titulo: `Remover o cargo de Adm de ${nome}?`, texto: 'A conta continua, sem poderes de administração do site.', botao: 'Remover Adm', icone: 'bi-shield-x', tipo: 'perigo' })) return;
+
     let formData = new FormData();
     formData.append('idUsuario', id);
 

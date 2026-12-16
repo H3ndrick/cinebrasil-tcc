@@ -81,7 +81,7 @@ include "includes/head.php";
         <section class="banner-perfil" style="background-image: linear-gradient(to bottom, transparent, var(--bg)), url('<?= e(bannerPerfil($user["banner"], $idUser)) ?>')">
         </section>
         <section class="container hero-info">
-            <img src="<?= e($user["foto"]) ?>" alt="Foto de <?= e($user["username"]) ?>" class="hero-avatar rounded-circle<?= fotoAdm($idUser) ?>" draggable="false">
+            <img src="<?= e($user["foto"]) ?>" alt="Foto de <?= e($user["username"]) ?>" class="hero-avatar rounded-circle" draggable="false">
 
             <div class="hero-text">
                 <h1 class="hero-title"><?= e($user["username"]) . seloHtml($idUser) ?></h1>

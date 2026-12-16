@@ -7,7 +7,8 @@ const idFilme = document.getElementById('inputIdFilme').value;
 const divErroTituloLista = document.getElementById('tituloNovaListaError');
 
 document.addEventListener("DOMContentLoaded", (e) => {
-    modal.addEventListener('show.bs.modal', getListas);
+    // sem relatedTarget é o confirmar() devolvendo o modal: recarregar apagaria as marcações
+    modal.addEventListener('show.bs.modal', e => { if (e.relatedTarget) getListas(); });
     btnCriarLista.addEventListener('click', createLista);
     btnSalvar.addEventListener('click', salvarAlteracoes);
 });
@@ -77,12 +78,14 @@ function createLista(){
     });
 }
 
-function salvarAlteracoes(){
+async function salvarAlteracoes(){
     const checkboxes = listasContainer.querySelectorAll('input[type=checkbox]');
     const listasSelecionadas = [];
     checkboxes.forEach(cb => {
       if(cb.checked) listasSelecionadas.push(parseInt(cb.value));
     });
+    if ([...checkboxes].some(cb => cb.defaultChecked && !cb.checked)
+        && !await confirmar({ titulo: 'Tirar o filme das listas desmarcadas?', botao: 'Tirar', icone: 'bi-x-lg', tipo: 'perigo' })) return;
 
     let formData = new FormData();
     formData.append('idFilme', parseInt(idFilme));

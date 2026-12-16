@@ -7,7 +7,6 @@
         $analises = getAnalisesFilmeComVotos($conn, $idFilme, idUsuarioLogado($conn));
         foreach ($analises as &$a) {
             $a["comentario_html"] = textoComMencoes($conn, $a["comentario"] ?? '');
-            $a["adm"] = ehAdmSite($a["id_usuario"]);
             $a["selo"] = seloHtml($a["id_usuario"]);
         }
         unset($a);

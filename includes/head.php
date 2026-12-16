@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#13141b">
     <title>Cine Brasil</title>
-    <link rel="icon" href="assets/img/logo.png" type="image/png">
+    <link rel="icon" href="assets/img/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
     <!-- use-credentials: sem o cookie anti-robô do InfinityFree o manifest volta como página HTML -->
     <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">

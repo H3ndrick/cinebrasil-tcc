@@ -59,10 +59,6 @@
                                 <?php if ($totalPendencias): ?><span class="admin-pendencias" aria-label="<?= $totalPendencias ?> pendências"><?= $totalPendencias > 99 ? '99+' : $totalPendencias ?></span><?php endif; ?>
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end menu-admin">
-                                <li class="menu-admin-topo">
-                                    <span class="menu-admin-icone destaque"><i class="bi bi-shield-lock-fill"></i></span>
-                                    <strong>Administração</strong>
-                                </li>
                                 <li><a class="menu-admin-item" href="usuarios.php">
                                     <span class="menu-admin-icone"><i class="bi bi-people"></i></span>
                                     <strong>Usuários</strong>

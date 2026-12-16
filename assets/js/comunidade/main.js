@@ -6,7 +6,9 @@ document.addEventListener('click', e => {
     if (botao) reterPost(botao.closest('[data-post-id]'));
 });
 
-function reterPost(item) {
+async function reterPost(item) {
+    if (!await confirmar({ titulo: 'Reter para análise?', texto: 'O conteúdo sai da página até a moderação liberar.', botao: 'Reter', icone: 'bi-eye-slash', tipo: 'aviso' })) return;
+
     const formData = new FormData();
     formData.append('idPost', item.dataset.postId);
 

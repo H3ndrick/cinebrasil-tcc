@@ -20,7 +20,7 @@
             <div class="alert alert-success mx-auto" data-install="done" hidden role="status">O app já está instalado neste aparelho. Procure o ícone do Cine Brasil na tela inicial.</div>
         </div>
 
-        <div class="install-steps">
+        <div class="install-steps so-navegador">
             <section class="card-soft" data-install-os="android">
                 <h2>Android</h2>
                 <ol>

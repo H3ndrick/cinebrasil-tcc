@@ -5,7 +5,9 @@ btnEditar.addEventListener('click', () => {
     atualizar();
 });
 
-function atualizar(){
+async function atualizar(){
+    if (!await confirmar({ titulo: 'Salvar as alterações da lista?', botao: 'Salvar', icone: 'bi-check2' })) return;
+
     let form = document.getElementById('formEditarLista');
     let formData = new FormData(form);
 

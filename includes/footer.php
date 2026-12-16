@@ -5,7 +5,7 @@
                 <img src="assets/img/logo-icone.png" alt="" width="36" height="33">
                 <span>Cine Brasil</span>
             </a>
-            <a href="app.php" class="btn btn-outline-light btn-sm"><i class="bi bi-phone"></i> Baixar o app</a>
+            <a href="app.php" class="btn btn-outline-light btn-sm so-navegador"><i class="bi bi-phone"></i> Baixar o app</a>
         </div>
 
         <nav class="footer-col" aria-label="Explorar">
@@ -35,6 +35,5 @@
 
     <div class="container footer-bottom">
         <span>&copy; <?= date('Y') ?> Cine Brasil</span>
-        <span>Feito com cinema nacional 🇧🇷</span>
     </div>
 </footer>

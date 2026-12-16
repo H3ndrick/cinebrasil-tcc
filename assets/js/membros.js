@@ -33,7 +33,8 @@ document.querySelectorAll('.membros[data-filtro]').forEach(lista => {
         const linhas = [...lista.querySelectorAll('.membro')];
         barra.querySelectorAll('button').forEach(botao => {
             const papel = botao.dataset.papel;
-            const qnt = linhas.filter(l => temPapel(l, papel) && casaBusca(l)).length;
+            // o admin do site listado sem ser membro não entra na contagem
+            const qnt = linhas.filter(l => temPapel(l, papel) && casaBusca(l) && !l.querySelector('.tag-admsite')).length;
             botao.querySelector('span').textContent = qnt;
             botao.hidden = papel !== 'todos' && !linhas.some(l => temPapel(l, papel));
             botao.setAttribute('aria-pressed', papel === ativo);

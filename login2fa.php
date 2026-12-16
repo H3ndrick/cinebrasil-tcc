@@ -15,6 +15,8 @@
 
     $conn = connect();
     $erro = $aviso = '';
+    // o envio automático do código (codigo2fa.js) pede JSON; sem JS o formulário segue normal
+    $querJson = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
 
     if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $codigo = preg_replace('/\D/', '', (string)($_POST["codigo"] ?? '')); // aceita "123 456" colado do e-mail
@@ -36,6 +38,7 @@
             limparTentativas('2fa');
             limparTentativas('login');
             iniciarSessaoUsuario($conn, $pendente['id']);
+            if ($querJson) responderJson(['success' => true, 'redirect' => 'perfil.php']);
             header("Location: perfil.php");
             exit();
         } else {
@@ -43,10 +46,13 @@
             $restam = TWOFA_MAX_ERROS - ++$_SESSION['2fa_pendente']['erros'];
             $erro = $restam > 0 ? "Código incorreto ou expirado. Restam $restam tentativas." : 'Código bloqueado depois de muitos erros. Peça um novo.';
         }
+        if ($querJson) responderJson(['success' => false, 'mensagem' => $erro]);
     }
 
     // "fu***@gmail.com": confirma o endereço sem expor o e-mail inteiro
     $emailMascarado = preg_replace('/^(.{1,2})[^@]*/', '$1***', $pendente['email']);
+
+    $scripts = ['assets/js/login/codigo2fa.js'];
 
     include "includes/head.php";
     include "includes/header.php";
@@ -57,9 +63,9 @@
             <p class="auth-sub">Enviamos um código de 6 dígitos para <strong><?= e($emailMascarado) ?></strong>. Ele vale por <?= LOGIN_CODIGO_MIN ?> minutos.</p>
 
             <?php if ($aviso): ?><div class="alert alert-success" role="status"><?= e($aviso) ?></div><?php endif; ?>
-            <?php if ($erro): ?><div class="alert alert-danger" role="alert"><?= e($erro) ?></div><?php endif; ?>
+            <div class="alert alert-danger" id="erroCodigo" role="alert"<?= $erro ? '' : ' hidden' ?>><?= e($erro) ?></div>
 
-            <form method="post" action="login2fa.php" novalidate>
+            <form method="post" action="login2fa.php" id="formCodigo" novalidate>
                 <div class="mb-3">
                     <label for="codigo" class="form-label">Código</label>
                     <input type="text" id="codigo" name="codigo" class="form-control code-input" required autofocus autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="123456">

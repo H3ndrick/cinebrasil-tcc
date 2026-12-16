@@ -1,4 +1,6 @@
-function reterAvaliacao(idFilme, idUsuario){
+async function reterAvaliacao(idFilme, idUsuario){
+    if (!await confirmar({ titulo: 'Reter esta avaliação?', texto: 'Ela sai da página até a moderação liberar.', botao: 'Reter', icone: 'bi-eye-slash', tipo: 'aviso' })) return;
+
     let formData = new FormData();
 
     formData.append('idFilme', idFilme);

@@ -311,6 +311,7 @@
         });
         document.getElementById('formEditarFilme')?.addEventListener('submit', async e => {
             e.preventDefault();
+            if (!await confirmar({ titulo: 'Salvar as alterações do filme?', botao: 'Salvar', icone: 'bi-check2' })) return;
             const botao = e.target.querySelector('[type="submit"]');
             botao.disabled = true;
             const dados = new FormData(e.target);

@@ -1,4 +1,7 @@
-function removerAdmComunidade(idComunidade, idUsuario, isDono){
+async function removerAdmComunidade(idComunidade, idUsuario, isDono){
+    const nome = document.querySelector(`#tr-usuario-${idUsuario} .membro-nome`)?.textContent ?? 'este membro';
+    if (!await confirmar({ titulo: `Remover o cargo de Adm de ${nome}?`, texto: 'Continua na comunidade, sem poderes de moderação.', botao: 'Remover Adm', icone: 'bi-shield-x', tipo: 'perigo' })) return;
+
     let formData = new FormData();
     formData.append('idComunidade', idComunidade);
     formData.append('idUsuario', idUsuario);

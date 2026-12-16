@@ -41,8 +41,15 @@
                 responderJson(['success' => false, 'mensagem' => 'Senha incorreta.']);
             }
             $ativar = ($_POST["ativar"] ?? '') === '1' ? 1 : 0;
-            if($ativar && !$conta["email_verificado_em"]){
-                responderJson(['success' => false, 'mensagem' => 'Confirme seu e-mail antes de ativar a verificação em duas etapas.']);
+            if($ativar && !$conta["email_confirmado"]){
+                // o link vai daqui porque o admin não tem o botão de reenviar (aparece como confirmado)
+                $enviou = false;
+                if(count(tentativasRecentes('confirmacao', 3600)) < 3){
+                    registrarTentativa('confirmacao', 3600);
+                    $enviou = enviarConfirmacaoEmail($conn, $conta);
+                }
+                responderJson(['success' => false, 'mensagem' => 'Confirme seu e-mail antes de ativar a verificação em duas etapas. '
+                    . ($enviou ? 'Enviamos o link para você.' : 'Não foi possível enviar o link agora, tente mais tarde.')]);
             }
             $stmt = mysqli_prepare($conn, "UPDATE usuarios SET twofa_email = ? WHERE id = ?");
             mysqli_stmt_bind_param($stmt, "ii", $ativar, $id);

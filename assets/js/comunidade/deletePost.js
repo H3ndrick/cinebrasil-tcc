@@ -1,4 +1,7 @@
-function deletePost(idPost){
+async function deletePost(idPost){
+    const comentario = document.querySelector(`#containerPost-${idPost}.analise-item`);
+    if (!await confirmar({ titulo: `Excluir ${comentario ? 'este comentário' : 'esta publicação'}?`, texto: comentario ? 'Não dá para desfazer.' : 'Os comentários também são apagados. Não dá para desfazer.', botao: 'Excluir', icone: 'bi-trash3', tipo: 'perigo' })) return;
+
     let formData = new FormData();
     formData.append('idPost', idPost); 
     formData.append('idComunidade', document.getElementById('idComunidadeInput').value);  

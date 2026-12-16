@@ -242,7 +242,7 @@
                 . ($segue ? '<i class="bi bi-person-check-fill"></i> Seguindo' : '<i class="bi bi-person-plus"></i> Seguir') . '</button>'));
         return '<article class="usuario-card" data-usuario="' . (int)$u["id"] . '">'
             . '<div class="usuario-card-banner" style="background-image: url(\'' . e(bannerPerfil($u["banner"] ?? '', $u["id"])) . '\')"></div>'
-            . '<a class="usuario-card-perfil" href="perfil.php?id=' . (int)$u["id"] . '"><img class="' . trim(fotoAdm($u["id"])) . '" src="' . e($u["foto"]) . '" alt=""><strong>' . e($u["username"]) . seloHtml($u["id"]) . '</strong></a>'
+            . '<a class="usuario-card-perfil" href="perfil.php?id=' . (int)$u["id"] . '"><img src="' . e($u["foto"]) . '" alt=""><strong>' . e($u["username"]) . seloHtml($u["id"]) . '</strong></a>'
             . ($u["bio"] ? '<p>' . e($u["bio"]) . '</p>' : '')
             . ($extraHtml ? '<div class="usuario-card-acoes">' . $acao . $extraHtml . '</div>' : $acao) . '</article>';
     }
@@ -563,8 +563,8 @@
         if ($n["tipo"] === 'pedido' || $n["tipo"] === 'pedidocom') {
             $alvo = $n["tipo"] === 'pedidocom' ? ' data-comunidade="' . (int)preg_replace('/\D/', '', $n["link"]) . '"' : '';
             return '<div class="notif' . ($n["lida"] ? '' : ' nova') . '">
-                <a href="perfil.php?id=' . (int)$n["id_autor"] . '"><img class="' . trim(fotoAdm($n["id_autor"])) . '" src="' . e($n["foto"]) . '" alt=""></a>
-                <span><span class="notif-texto"><a href="perfil.php?id=' . (int)$n["id_autor"] . '"><strong>' . e($n["username"]) . '</strong></a> ' . $acao . '</span><small>' . e(tempoRelativo($n["criado_em"])) . '</small>
+                <a href="perfil.php?id=' . (int)$n["id_autor"] . '"><img src="' . e($n["foto"]) . '" alt=""></a>
+                <span><span class="notif-texto"><a href="perfil.php?id=' . (int)$n["id_autor"] . '"><strong>' . e($n["username"]) . seloHtml($n["id_autor"]) . '</strong></a> ' . $acao . '</span><small>' . e(tempoRelativo($n["criado_em"])) . '</small>
                     <span class="notif-acoes"><button type="button" class="btn btn-primary btn-sm" data-pedido="aceitar" data-id="' . (int)$n["id_autor"] . '"' . $alvo . '>Aceitar</button><button type="button" class="btn btn-sm btn-neutro" data-pedido="recusar" data-id="' . (int)$n["id_autor"] . '"' . $alvo . '>Recusar</button></span></span>
             </div>';
         }
@@ -628,7 +628,7 @@
         $apagar = $eu == $c["id_usuario"] || $eu == $donoPost
             ? '<button type="button" class="feed-acao" data-excluir-comentario="' . (int)$c["id"] . '"><i class="bi bi-trash3"></i> Excluir</button>' : '';
         return '<article class="feed-comentario" id="comentario-' . (int)$c["id"] . '">
-                <a href="perfil.php?id=' . (int)$c["id_usuario"] . '"><img class="feed-avatar' . fotoAdm($c["id_usuario"]) . '" src="' . e($c["foto"]) . '" alt=""></a>
+                <a href="perfil.php?id=' . (int)$c["id_usuario"] . '"><img class="feed-avatar" src="' . e($c["foto"]) . '" alt=""></a>
                 <div class="feed-corpo">
                     <header><a href="perfil.php?id=' . (int)$c["id_usuario"] . '" class="feed-nome">' . e($c["username"]) . seloHtml($c["id_usuario"]) . '</a> <time datetime="' . e($c["criado_em"]) . '">' . tempoRelativo($c["criado_em"]) . '</time></header>
                     <p class="feed-texto">' . textoComMencoes($conn, $c["texto"]) . '</p>
@@ -667,7 +667,7 @@
         }
 
         return '<article class="feed-item" data-tipo="' . $item["tipo"] . '"' . ($item["tipo"] === 'feed' ? ' id="feed-' . (int)$item["id"] . '"' : '') . ' data-data="' . e($item["data"]) . '">
-                <a href="perfil.php?id=' . (int)$autor["id"] . '"><img class="feed-avatar' . fotoAdm($autor["id"]) . '" src="' . e($autor["foto"]) . '" alt=""></a>
+                <a href="perfil.php?id=' . (int)$autor["id"] . '"><img class="feed-avatar" src="' . e($autor["foto"]) . '" alt=""></a>
                 <div class="feed-corpo">
                     <header><a href="perfil.php?id=' . (int)$autor["id"] . '" class="feed-nome">' . e($autor["username"]) . seloHtml($autor["id"]) . '</a>' . ($acao ? ' <span class="feed-verbo">' . $acao . '</span>' : '') . ' <time datetime="' . e($item["data"]) . '">' . tempoRelativo($item["data"]) . '</time></header>
                     ' . $corpo . ($rodape ? '<footer class="feed-rodape">' . $rodape . '</footer>' : '') . '
@@ -935,11 +935,10 @@
         return true;
     }
 
-    function getAllusuarios($conn, $idUsuarioLogado){
-        $command = "SELECT id, username, email, foto, bio, role, suspenso_ate, banido_em FROM usuarios WHERE id != 1 AND id != ? ORDER BY username";
+    function getAllusuarios($conn){
+        $command = "SELECT id, username, email, foto, bio, role, suspenso_ate, banido_em FROM usuarios ORDER BY username";
 
         $stmt = mysqli_prepare($conn, $command);
-        mysqli_stmt_bind_param($stmt, "i", $idUsuarioLogado);
         mysqli_stmt_execute($stmt);
         $result = mysqli_stmt_get_result($stmt);
 
@@ -1054,7 +1053,7 @@
         return 'assets/img/banners/' . (isset(bannersDisponiveis($idUsuario)[$slug]) ? $slug : 'azul') . '.jpg';
     }
 
-    // admins do site (borda dourada na foto) e contas oficiais (selo); lidos uma vez por requisição
+    // admins do site e contas oficiais ganham o selo; lidos uma vez por requisição
     function marcasUsuarios(){
         static $m;
         if ($m === null) {
@@ -1070,9 +1069,8 @@
     }
     function ehAdmSite($id){ return in_array((int)$id, marcasUsuarios()['adm'], true); }
     function ehOficial($id){ return in_array((int)$id, marcasUsuarios()['oficial'], true); }
-    function fotoAdm($id){ return ehAdmSite($id) && !ehOficial($id) ? ' foto-adm' : ''; } // a conta oficial já tem o selo
     function seloHtml($id){
-        return ehOficial($id) ? '<i class="bi bi-patch-check-fill selo-oficial" title="Conta oficial" aria-label="Conta oficial"></i>' : '';
+        return ehAdmSite($id) || ehOficial($id) ? '<i class="bi bi-patch-check-fill selo-oficial" title="Conta verificada" aria-label="Conta verificada"></i>' : '';
     }
 
     function updateUsuario($conn, $id, $username, $foto, $bio, $banner){
@@ -2202,7 +2200,7 @@
         $id = (int)$usuario["id"];
         return '
             <div class="membro" id="tr-usuario-' . $id . '">
-                <a href="perfil.php?id=' . $id . '"><img src="' . e($usuario["foto"]) . '" alt="" class="membro-foto' . fotoAdm($id) . '"></a>
+                <a href="perfil.php?id=' . $id . '"><img src="' . e($usuario["foto"]) . '" alt="" class="membro-foto"></a>
                 <div class="membro-info">
                     <span class="membro-linha">
                         <a href="perfil.php?id=' . $id . '" class="membro-nome">' . e($usuario["username"]) . seloHtml($id) . '</a>
@@ -2261,7 +2259,7 @@
         echo '
             <article class="post-card' . ($completo ? ' post-completo' : '') . '" id="containerPost-' . (int)$post["id"] . '" data-post-id="' . (int)$post["id"] . '" data-data="' . e($post["data_hora"]) . '">
                 <header class="post-autor">
-                    <a href="perfil.php?id=' . (int)$autor["id"] . '"><img src="' . e($autor["foto"]) . '" alt="" class="analise-avatar' . fotoAdm($autor["id"]) . '"></a>
+                    <a href="perfil.php?id=' . (int)$autor["id"] . '"><img src="' . e($autor["foto"]) . '" alt="" class="analise-avatar"></a>
                     <a href="perfil.php?id=' . (int)$autor["id"] . '" class="post-nome">' . e($autor["username"]) . seloHtml($autor["id"]) . '</a>
                     <time datetime="' . e($post["data_hora"]) . '">' . tempoRelativo($post["data_hora"]) . '</time>
                 </header>

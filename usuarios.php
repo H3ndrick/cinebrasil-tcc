@@ -7,7 +7,7 @@
         header("Location: index.php");
         exit();
     }
-    $usuarios = getAllUsuarios($conn, $idLogado);
+    $usuarios = getAllUsuarios($conn);
     $scripts = ['assets/js/membros.js', 'assets/js/usuario/tornarADM.js', 'assets/js/usuario/removerADM.js', 'assets/js/usuario/moderarUsuario.js'];
 
     include "includes/head.php";
@@ -28,7 +28,9 @@
                     $isAdmUsuario = $usuario["role"] !== "user";
                     $banido = !empty($usuario["banido_em"]);
                     $suspenso = !$banido && $usuario["suspenso_ate"] && strtotime($usuario["suspenso_ate"]) > time();
-                    if ($banido || $suspenso) {
+                    if ($id === 1 || $id === $idLogado) {
+                        $acoes = ''; // o admin principal e a própria conta não se moderam
+                    } elseif ($banido || $suspenso) {
                         // bloqueado: só dá para reativar
                         $acoes = '<a href="#" data-moderar="reativar" data-id="' . $id . '"><i class="bi bi-arrow-counterclockwise"></i> Reativar</a>';
                     } elseif ($isAdmUsuario) {

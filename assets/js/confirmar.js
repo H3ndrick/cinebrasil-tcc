@@ -1,6 +1,14 @@
 // card de confirmação do site (substitui o confirm() do navegador). Uso: if (await confirmar({...})) { ... }
 // tipo: 'perigo' (vermelho), 'sucesso' (verde), 'primario' (azul) ou 'aviso' (âmbar)
-function confirmar({ titulo, texto = '', botao = 'Confirmar', icone = 'bi-question-lg', tipo = 'primario' }) {
+async function confirmar({ titulo, texto = '', botao = 'Confirmar', icone = 'bi-question-lg', tipo = 'primario' }) {
+    // modal sobre modal não funciona no Bootstrap: o que estiver aberto (ex.: editar avaliação) sai e volta depois
+    const aberto = document.querySelector('.modal.show:not(#modalConfirmar)');
+    const alternar = (acao, evento) => new Promise(resolve => {
+        aberto.addEventListener(evento, resolve, { once: true });
+        bootstrap.Modal.getOrCreateInstance(aberto)[acao]();
+    });
+    if (aberto) await alternar('hide', 'hidden.bs.modal');
+
     let modal = document.getElementById('modalConfirmar');
     if (!modal) {
         document.body.insertAdjacentHTML('beforeend', `
@@ -32,10 +40,12 @@ function confirmar({ titulo, texto = '', botao = 'Confirmar', icone = 'bi-questi
     ok.className = `btn ${{ perigo: 'btn-danger', sucesso: 'btn-success', aviso: 'btn-warning', primario: 'btn-primary' }[tipo]}`;
 
     const instancia = bootstrap.Modal.getOrCreateInstance(modal);
-    return new Promise(resolve => {
+    const resposta = await new Promise(resolve => {
         let confirmado = false;
         ok.onclick = () => { confirmado = true; instancia.hide(); };
         modal.addEventListener('hidden.bs.modal', () => resolve(confirmado), { once: true });
         instancia.show();
     });
+    if (aberto) await alternar('show', 'shown.bs.modal');
+    return resposta;
 }

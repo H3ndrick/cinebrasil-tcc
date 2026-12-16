@@ -62,7 +62,7 @@
                 <div id="lista-comentarios">
                 <?php foreach ($comentarios as $comentario): $autor = getUsuarioById($conn, $comentario["usuario_id"]); [$up, $down, $meu] = getVotosPost($conn, $comentario["id"], $idUsuario); ?>
                     <article class="analise-item" id="containerPost-<?= (int)$comentario["id"] ?>" data-post-id="<?= (int)$comentario["id"] ?>" data-data="<?= e($comentario["data_hora"]) ?>">
-                        <a href="perfil.php?id=<?= (int)$autor["id"] ?>"><img src="<?= e($autor["foto"]) ?>" alt="" class="analise-avatar<?= fotoAdm($autor["id"]) ?>"></a>
+                        <a href="perfil.php?id=<?= (int)$autor["id"] ?>"><img src="<?= e($autor["foto"]) ?>" alt="" class="analise-avatar"></a>
                         <div class="analise-corpo">
                             <header>
                                 <a href="perfil.php?id=<?= (int)$autor["id"] ?>"><?= e($autor["username"]) . seloHtml($autor["id"]) ?></a>

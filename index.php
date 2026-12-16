@@ -237,7 +237,7 @@
         </section>
 
         <section class="container page-section">
-            <div class="card-soft app-cta">
+            <div class="card-soft app-cta so-navegador">
                 <div>
                     <h2 class="mb-0">Cine Brasil no seu celular</h2>
                 </div>

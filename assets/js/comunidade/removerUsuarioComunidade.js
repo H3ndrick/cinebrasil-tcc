@@ -1,4 +1,7 @@
-function removerUsuarioComunidade(idComunidade, idUsuario){
+async function removerUsuarioComunidade(idComunidade, idUsuario){
+    const nome = document.querySelector(`#tr-usuario-${idUsuario} .membro-nome`)?.textContent ?? 'este membro';
+    if (!await confirmar({ titulo: `Remover ${nome} da comunidade?`, texto: 'A pessoa deixa de ser membro.', botao: 'Remover', icone: 'bi-person-x', tipo: 'perigo' })) return;
+
     let formData = new FormData();
     formData.append('idComunidade', idComunidade);
     formData.append('idUsuario', idUsuario);

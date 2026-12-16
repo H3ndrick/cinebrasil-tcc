@@ -3,10 +3,10 @@
 
     if($_SERVER["REQUEST_METHOD"] == "POST"){
         $conn = connect();
-        exigirAdm($conn);
+        $idAdm = exigirAdm($conn);
         $id = (int)($_POST["idUsuario"] ?? 0);
 
-        $ok = $id > 1 && getUsuarioById($conn, $id) && removerAdm($conn, $id);
+        $ok = $id > 1 && $id !== $idAdm && getUsuarioById($conn, $id) && removerAdm($conn, $id);
         disconnect($conn);
 
         responderJson($ok

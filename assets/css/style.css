@@ -1564,7 +1564,8 @@ a { text-decoration: none; transition: color var(--ease); }
 .post-comentarios .analise-corpo footer { margin-top: 1.1rem; }
 .post-comentarios .post-conteudo { margin-top: .35rem; }
 
-.tag-adm, .tag-dono, .tag-usuario, .tag-banido, .tag-suspenso { min-width: 4.6rem; border-radius: 999px; font-size: .72rem; font-weight: 600; text-align: center; padding: .25rem .55rem; border: 0; }
+.tag-adm, .tag-admsite, .tag-dono, .tag-usuario, .tag-banido, .tag-suspenso { min-width: 4.6rem; border-radius: 999px; font-size: .72rem; font-weight: 600; text-align: center; padding: .25rem .55rem; border: 0; }
+.tag-admsite,
 .tag-adm     { background: rgba(123, 155, 255, .18); color: #b3c4ff; }
 .tag-dono    { background: rgba(52, 168, 107, .18); color: #8fe0b4; }
 .tag-usuario { background: rgba(255, 255, 255, .08); color: #b4b7c3; }
@@ -1914,9 +1915,8 @@ a { text-decoration: none; transition: color var(--ease); }
 .admin-gatilho { position: relative; }
 .admin-pendencias { position: absolute; top: .15rem; right: -.1rem; min-width: 1.1rem; height: 1.1rem; padding: 0 .3rem; font-size: .66rem; font-weight: 700; line-height: 1.1rem; text-align: center; color: #fff; background: var(--danger); border: 2px solid var(--bg); border-radius: 999px; box-sizing: content-box; }
 .menu-admin { min-width: 250px; padding: .4rem; }
-.menu-admin-topo, .menu-admin-item { display: flex; align-items: center; gap: .75rem; padding: .55rem .6rem; border-radius: var(--radius-sm); }
-.menu-admin-topo { margin-bottom: .3rem; padding-bottom: .75rem; border-bottom: 1px solid var(--border); border-radius: 0; }
-.menu-admin-topo > span:last-child, .menu-admin-item > span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.menu-admin-item { display: flex; align-items: center; gap: .75rem; padding: .55rem .6rem; border-radius: var(--radius-sm); }
+.menu-admin-item > span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .menu-admin strong { font-size: .9rem; color: var(--text); }
 .menu-admin small { font-size: .76rem; color: var(--muted); }
 .menu-admin-item { color: var(--text); transition: background var(--ease); }
@@ -2351,9 +2351,7 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .btn-ok { color: #6fd69c; background: rgba(111, 214, 156, .12); border: 1px solid rgba(111, 214, 156, .4); border-radius: 999px; }
 .btn-ok:hover { color: #fff; background: #2f9e62; border-color: #2f9e62; }
 
-/* admins do site: borda azul fina com brilho; contas oficiais: selo */
-.foto-adm { box-shadow: 0 0 0 1.5px #7aa6ff, 0 0 10px rgba(110, 160, 255, .8); }
-.hero-avatar.foto-adm { border-color: #7aa6ff; border-width: 2px; box-shadow: 0 0 24px rgba(110, 160, 255, .7); }
+/* selo de admins do site e contas oficiais */
 .selo-oficial { margin-left: .3em; font-size: .85em; color: #4d9bff; vertical-align: -.05em; }
 .hero-title .selo-oficial { font-size: .6em; vertical-align: .25em; }
 
@@ -2432,3 +2430,13 @@ input.form-control[type="file"]::file-selector-button { margin-right: .8rem; bor
     --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23d6d8e4'/%3e%3c/svg%3e"); }
 .form-switch .form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
 .form-switch .form-check-label { margin-left: .35rem; cursor: pointer; font-weight: 500; }
+
+/* app instalado: nada de "baixar o app" */
+@media (display-mode: standalone) { .so-navegador { display: none !important; } }
+
+/* código de 6 dígitos: treme se errado, pulsa verde se certo */
+.code-input.erro, .code-input.erro:focus { border-color: var(--danger); box-shadow: 0 0 0 .2rem rgba(228, 95, 95, .35); animation: codigo-tremer .4s; }
+.code-input.certo, .code-input.certo:focus { border-color: #2f9e62; box-shadow: 0 0 0 .2rem rgba(47, 158, 98, .4); animation: codigo-pulsar .5s; }
+@keyframes codigo-tremer { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
+@keyframes codigo-pulsar { 50% { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .code-input.erro, .code-input.certo { animation: none; } }
