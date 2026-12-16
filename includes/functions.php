@@ -477,8 +477,8 @@
                 'c' => [$x = getComunidadeById($conn, $id), "comunidade.php?id=$id", $x["titulo"] ?? '', 'bi-people'],
                 'l' => [$x = getListaById($conn, $id), "lista.php?id=$id", $x["titulo"] ?? '', 'bi-collection'],
             };
-            // lista privada só aparece para o dono (o título não vaza pela menção)
-            if ($m[1] === 'l' && $linha && $linha["privada"] && $linha["idCriadorLista"] != idUsuarioLogado($conn)) $linha = null;
+            // lista que eu não posso abrir não vaza o título pela menção
+            if ($m[1] === 'l' && $linha && !podeVerLista($conn, idUsuarioLogado($conn), $linha)) $linha = null;
             if (!$linha) return '@menção removida';
             return '<a class="mencao" href="' . $href . '">' . ($icone ? '<i class="bi ' . $icone . '"></i> ' : '@') . e($nome) . '</a>';
         }, $html);
@@ -489,11 +489,14 @@
         $lista = [];
         $texto = preg_replace_callback('/@\[(u|f|c|l):(\d+)\]/', function($m) use ($conn, &$lista) {
             $id = (int)$m[2];
+            $mencionada = $m[1] === 'l' ? getListaById($conn, $id) : null;
+            // lista que eu não posso abrir: o marcador fica como está, então salvar de novo não apaga a menção
+            if ($mencionada && !podeVerLista($conn, idUsuarioLogado($conn), $mencionada)) return $m[0];
             $nome = match ($m[1]) {
                 'u' => getUsuarioById($conn, $id)["username"] ?? null,
                 'f' => getFilmeById($conn, $id)["titulo"] ?? null,
                 'c' => getComunidadeById($conn, $id)["titulo"] ?? null,
-                'l' => getListaById($conn, $id)["titulo"] ?? null,
+                'l' => $mencionada["titulo"] ?? null,
             };
             if ($nome === null) return '';
             $lista[] = ['tipo' => $m[1], 'id' => $id];
@@ -504,7 +507,8 @@
 
     // para trechos dentro de links (prévias), onde não cabe outro link
     function mencoesComoTexto($conn, $texto){
-        return mencoesParaEdicao($conn, $texto)[0];
+        // o que sobrou como marcador é o que eu não posso ver
+        return preg_replace('/@\[l:\d+\]/', '@menção removida', mencoesParaEdicao($conn, $texto)[0]);
     }
 
     // "@username" digitado à mão (sem o autocompletar, ex.: editor das publicações) também vira menção de pessoa
@@ -632,17 +636,59 @@
             WHERE c.id_post = ? AND c.id_usuario NOT IN (" . implode(',', array_map('intval', $bloqueio)) . ") AND " . sqlPerfilVisivel('c.id_usuario', $eu) . " ORDER BY c.criado_em, c.id", "i", $idPost);
     }
 
+    // ---------- menu ⋯ ----------
+    // um só menu para tudo o que aparece: compartilhar sempre; denunciar, reter e excluir conforme quem vê.
+    // $dados vira data-*: menu.js trata compartilhar, imagem, reter e excluir; denunciar.js trata denunciar
+    function itemMenuHtml($icone, $rotulo, $dados, $perigo = false){
+        $attrs = '';
+        foreach ($dados as $nome => $valor) $attrs .= ' data-' . $nome . '="' . e($valor) . '"';
+        return '<li><button type="button" class="menu-perfil-item' . ($perigo ? ' perigo' : '') . '"' . $attrs . '><span class="menu-perfil-icone"><i class="bi bi-' . $icone . '"></i></span> ' . $rotulo . '</button></li>';
+    }
+
+    function menuHtml($link, $itens = ''){
+        // fixed: não é cortado por card nem pelo trilho do perfil; a folga faz abrir para cima antes de entrar nas barras fixas
+        $popper = '{"strategy":"fixed","modifiers":[{"name":"offset","options":{"offset":[0,2]}},{"name":"flip","options":{"padding":{"top":70,"bottom":80}}}]}';
+        return '<div class="dropdown menu-mais"><button type="button" class="menu-mais-botao" data-bs-toggle="dropdown" data-bs-popper-config=\'' . $popper . '\' aria-expanded="false" aria-label="Mais opções"><i class="bi bi-three-dots"></i></button><ul class="dropdown-menu dropdown-menu-end menu-perfil">'
+            . itemMenuHtml('link-45deg', 'Compartilhar link', ['compartilhar' => $link]) . $itens . '</ul></div>';
+    }
+
+    // publicação ou comentário de comunidade
+    function menuPostHtml($post, $nomeAutor, $eu, $podeModerar){
+        $id = (int)$post["id"];
+        $meu = $eu && (int)$post["usuario_id"] === (int)$eu;
+        $link = $post["elemento_pai_id"] ? 'post.php?idPost=' . (int)$post["elemento_pai_id"] . "#containerPost-$id" : "post.php?idPost=$id";
+        return menuHtml($link,
+            ($eu && !$meu ? itemMenuHtml('flag', 'Denunciar', ['denunciar' => 'post', 'id-post' => $id, 'nome' => $nomeAutor]) : '')
+            . ($podeModerar ? itemMenuHtml('eye-slash', 'Reter', ['reter' => 'post', 'id' => $id]) : '')
+            . ($meu ? itemMenuHtml('trash3', 'Excluir', ['excluir' => 'post', 'id' => $id], true) : ''));
+    }
+
+    // avaliação: além do link, vira imagem (menu.js desenha com estes dados)
+    function dadosImagemAvaliacao($conn, $filme, $nomeAutor, $analise){
+        return ['imagem' => $filme["titulo"], 'capa' => $filme["capa"], 'usuario' => $nomeAutor, 'nota' => (float)$analise["nota"], 'texto' => mencoesComoTexto($conn, $analise["comentario"] ?? '')];
+    }
+
+    function menuAvaliacaoHtml($conn, $filme, $idAutor, $nomeAutor, $analise, $eu, $isAdm){
+        $idFilme = (int)$filme["id"];
+        $meu = $eu && (int)$idAutor === (int)$eu;
+        return menuHtml("filme.php?id=$idFilme#avaliacao-$idFilme-" . (int)$idAutor,
+            itemMenuHtml('image', 'Compartilhar imagem', dadosImagemAvaliacao($conn, $filme, $nomeAutor, $analise))
+            . ($eu && !$meu ? itemMenuHtml('flag', 'Denunciar', ['denunciar' => 'analise', 'id-filme' => $idFilme, 'id-autor' => (int)$idAutor, 'nome' => $nomeAutor]) : '')
+            . ($isAdm ? itemMenuHtml('eye-slash', 'Reter', ['reter' => 'analise', 'id' => $idFilme, 'autor' => (int)$idAutor]) : '')
+            . ($meu ? itemMenuHtml('trash3', 'Excluir', ['excluir' => 'analise', 'id' => $idFilme, 'autor' => (int)$idAutor], true) : ''));
+    }
+
     // o autor do comentário e o dono do post podem apagar
     function feedComentarioHtml($conn, $c, $eu, $donoPost){
-        $apagar = $eu == $c["id_usuario"] || $eu == $donoPost
-            ? '<button type="button" class="feed-acao" data-excluir-comentario="' . (int)$c["id"] . '"><i class="bi bi-trash3"></i> Excluir</button>' : '';
+        $menu = menuHtml('postFeed.php?id=' . (int)$c["id_post"] . '#comentario-' . (int)$c["id"],
+            $eu == $c["id_usuario"] || $eu == $donoPost ? itemMenuHtml('trash3', 'Excluir', ['excluir' => 'comentario', 'id' => (int)$c["id"]], true) : '');
         return '<article class="feed-comentario" id="comentario-' . (int)$c["id"] . '">
                 <a href="perfil.php?id=' . (int)$c["id_usuario"] . '"><img class="feed-avatar" src="' . e($c["foto"]) . '" alt=""></a>
                 <div class="feed-corpo">
                     <header><a href="perfil.php?id=' . (int)$c["id_usuario"] . '" class="feed-nome' . classeMeu($c["id_usuario"], $eu) . '">' . e($c["username"]) . seloHtml($c["id_usuario"]) . '</a> <time datetime="' . e($c["criado_em"]) . '">' . tempoRelativo($c["criado_em"]) . '</time></header>
                     <p class="feed-texto recolhivel">' . textoComMencoes($conn, $c["texto"]) . '</p>
-                    ' . ($apagar ? '<footer class="feed-rodape">' . $apagar . '</footer>' : '') . '
                 </div>
+                ' . $menu . '
             </article>';
     }
 
@@ -662,19 +708,21 @@
             $destino = 'postFeed.php?id=' . (int)$item["id"];
             $nComentarios = count(getFeedComentarios($conn, $item["id"], $eu)); // só os que eu consigo ver
             $rodape = votosFeedHtml($conn, $item["id"], $eu)
-                . '<a class="feed-acao" href="postFeed.php?id=' . (int)$item["id"] . '#comentarios"><i class="bi bi-chat"></i> ' . ($nComentarios ?: 'Comentar') . '</a>'
-                . ($item["autor"] == $eu
-                    ? '<button type="button" class="feed-acao" data-excluir-feed="' . (int)$item["id"] . '"><i class="bi bi-trash3"></i> Excluir</button>'
-                    : ($eu ? '<button type="button" class="feed-acao" data-denunciar="feed" data-id-feed="' . (int)$item["id"] . '" data-nome="' . e($autor["username"]) . '"><i class="bi bi-flag"></i> Denunciar</button>' : ''));
+                . '<a class="feed-acao" href="postFeed.php?id=' . (int)$item["id"] . '#comentarios"><i class="bi bi-chat"></i> ' . ($nComentarios ?: 'Comentar') . '</a>';
+            $menu = menuHtml($destino, $item["autor"] == $eu
+                ? itemMenuHtml('trash3', 'Excluir', ['excluir' => 'feed', 'id' => (int)$item["id"]], true)
+                : ($eu ? itemMenuHtml('flag', 'Denunciar', ['denunciar' => 'feed', 'id-feed' => (int)$item["id"], 'nome' => $autor["username"]]) : ''));
         } elseif ($item["tipo"] === 'comunidade') {
             $comunidade = getComunidadeById($conn, $item["comunidade_id"]);
             $acao = 'publicou em <a href="comunidade.php?id=' . (int)$item["comunidade_id"] . '">' . e($comunidade["titulo"] ?? 'comunidade') . '</a>';
             $destino = 'post.php?idPost=' . (int)$item["id"];
+            $menu = menuPostHtml(['id' => $item["id"], 'usuario_id' => $item["autor"], 'elemento_pai_id' => null], $autor["username"], $eu, podeModerarComunidade($conn, $item["comunidade_id"], $eu));
             $corpo = '<a class="feed-publicacao" href="post.php?idPost=' . (int)$item["id"] . '"><strong>' . e($item["titulo"]) . '</strong>'
                 . '<p>' . e(mb_strimwidth(trim(html_entity_decode(strip_tags(mencoesComoTexto($conn, $item["texto"])))), 0, 280, '…')) . '</p></a>';
         } else {
             $acao = 'avaliou <a href="filme.php?id=' . (int)$filme["id"] . '">' . e($filme["titulo"] ?? '') . '</a>';
             $destino = 'filme.php?id=' . (int)$filme["id"] . '#avaliacao-' . (int)$filme["id"] . '-' . (int)$item["autor"];
+            $menu = menuAvaliacaoHtml($conn, $filme, $item["autor"], $autor["username"], ['nota' => $item["nota"], 'comentario' => $item["texto"]], $eu, isAdm($conn, $eu));
             $corpo = '<div class="feed-avaliacao">' . $filmeHtml . '<div>' . gerarEstrelas($item["nota"]) . ($item["texto"] !== '' ? '<p class="feed-texto recolhivel">' . textoComMencoes($conn, $item["texto"]) . '</p>' : '') . '</div></div>';
         }
 
@@ -684,6 +732,7 @@
                     <header><a href="perfil.php?id=' . (int)$autor["id"] . '" class="feed-nome' . classeMeu($autor["id"], $eu) . '">' . e($autor["username"]) . seloHtml($autor["id"]) . '</a>' . ($acao ? ' <span class="feed-verbo">' . $acao . '</span>' : '') . ' <time datetime="' . e($item["data"]) . '">' . tempoRelativo($item["data"]) . '</time></header>
                     ' . $corpo . ($rodape ? '<footer class="feed-rodape">' . $rodape . '</footer>' : '') . '
                 </div>
+                ' . $menu . '
             </article>';
     }
 
@@ -2280,20 +2329,14 @@
                     <a href="perfil.php?id=' . (int)$autor["id"] . '" class="post-nome' . classeMeu($autor["id"], $idUsuario) . '">' . e($autor["username"]) . seloHtml($autor["id"]) . '</a>
                     <time datetime="' . e($post["data_hora"]) . '">' . tempoRelativo($post["data_hora"]) . '</time>
                 </header>
+                ' . menuPostHtml($post, $autor["username"], $idUsuario, $isAdm) . '
                 ' . ($completo ? '<h1 class="post-titulo">' . $titulo . '</h1>' : '<h3 class="post-titulo"><a href="' . $link . '" class="post-link">' . $titulo . '</a></h3>') . '
                 <div class="post-conteudo' . ($completo ? '' : ' recolhivel') . '">' . mencoesParaLinks($conn, sanitizeHtml($post["comentario"])) . '</div>
                 <footer class="post-rodape">
                     ' . votosPostHtml($post["id"], $up, $down, $meu) . '
                     <a href="' . $link . '#comentarios" class="post-acao"><i class="bi bi-chat"></i> ' . $qntComentarios . '</a>
-                    ' . ($isAdm ? '<button type="button" class="post-acao" data-action="reterPost"><i class="bi bi-eye-slash"></i> Reter</button>' : '') . '
-                    ' . ($idUsuario && $post["usuario_id"] != $idUsuario ? botaoDenunciarPost($post["id"], $autor["username"]) : '') . '
-                    ' . ($completo && $post["usuario_id"] == $idUsuario ? '<button type="button" class="post-acao perigo" onclick="deletePost(' . (int)$post["id"] . ')"><i class="bi bi-trash3"></i> Excluir</button>' : '') . '
                 </footer>
             </article>';
-    }
-
-    function botaoDenunciarPost($idPost, $autor){
-        return '<button type="button" class="post-acao" data-denunciar="post" data-id-post="' . (int)$idPost . '" data-nome="' . e($autor) . '"><i class="bi bi-flag"></i> Denunciar</button>';
     }
 
     function reterPostParaAnalise($conn, $idPost){

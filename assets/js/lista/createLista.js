@@ -33,8 +33,8 @@ function createLista(){
         return response.json();
     })
     .then(data => {
-        window.location.href = `lista.php?id=${data.idLista}`;
-        return;
+        if (!data.sucess) return document.getElementById('tituloError').textContent = data.mensagem;
+        sucesso('Lista criada!', () => location.assign(`lista.php?id=${data.idLista}`));
     }).catch(error => {
         return;
     });

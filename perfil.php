@@ -118,6 +118,7 @@ include "includes/head.php";
                         <?php $qtdBloqueados = count(getBloqueados($conn, $idLogado)); ?>
                         <ul class="dropdown-menu dropdown-menu-end menu-perfil">
                             <li><a class="menu-perfil-item" href="editarPerfil.php"><span class="menu-perfil-icone"><i class="bi bi-pencil"></i></span> Editar perfil</a></li>
+                            <?= itemMenuHtml('link-45deg', 'Compartilhar perfil', ['compartilhar' => "perfil.php?id=$idUser"]) ?>
                             <?php if ($user["privado"] || !empty($qtdPedidosSeguir)): // conta pública não recebe pedidos ?>
                                 <li><button type="button" class="menu-perfil-item" data-bs-toggle="modal" data-bs-target="#modalPedidos"><span class="menu-perfil-icone"><i class="bi bi-person-plus"></i></span> Pedidos para seguir<?php if (!empty($qtdPedidosSeguir)): ?><span class="menu-perfil-qnt"><?= $qtdPedidosSeguir ?></span><?php endif; ?></button></li>
                             <?php endif; ?>
@@ -131,6 +132,7 @@ include "includes/head.php";
                     <div class="dropdown">
                         <button type="button" class="btn btn-pilula btn-neutro btn-mais" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Mais opções"><i class="bi bi-three-dots"></i></button>
                         <ul class="dropdown-menu dropdown-menu-end menu-perfil">
+                            <?= itemMenuHtml('link-45deg', 'Compartilhar perfil', ['compartilhar' => "perfil.php?id=$idUser"]) ?>
                             <?php if (!$euBloqueei && isFollowing($conn, $idUser, $idLogado)): ?>
                                 <li><button type="button" class="menu-perfil-item" data-remover-seguidor="<?= $idUser ?>"><span class="menu-perfil-icone"><i class="bi bi-person-x"></i></span> Remover seguidor</button></li>
                             <?php endif; ?>
@@ -202,6 +204,7 @@ include "includes/head.php";
             <div class="review-list">
                     <?php
                     $analises = getAnalisesByIdUsuario($conn, $idUser);
+                    $admLogado = isAdm($conn, $idLogado);
                     if (sizeof($analises) > 0) {
                         foreach ($analises as $i => $analise) {
                             $filme = getFilmeById($conn, $analise["id_filme"]);
@@ -213,6 +216,7 @@ include "includes/head.php";
                                                 ' . gerarEstrelas($analise["nota"]) . '
                                                 <p class="recolhivel">' . textoComMencoes($conn, $analise["comentario"]) . '</p>
                                             </div>
+                                            ' . menuAvaliacaoHtml($conn, $filme, $idUser, $user["username"], $analise, $idLogado, $admLogado) . '
                                         </article>
                                     ';
                         }

@@ -21,7 +21,7 @@
     $podeModerar = podeModerarComunidade($conn, $post["comunidade_id"], $idUsuario);
     // comentários retidos só aparecem na aba Retidos de quem modera
     $comentarios = array_values(array_filter(getComentariosByIdElementoPai($conn, $idPost), fn($c) => !isPostRetido($conn, $c["id"]) && !in_array((int)$c["usuario_id"], $bloqueadoPor, true) && podeVerPerfil($conn, $idUsuario, $c["usuario_id"])));
-    $scripts = ['assets/js/comunidade/main.js', 'assets/js/comunidade/votosPost.js', 'assets/js/comunidade/ordenar.js', 'assets/js/comunidade/createComentario.js', 'assets/js/comunidade/deletePost.js', 'assets/js/denunciar.js'];
+    $scripts = ['assets/js/comunidade/main.js', 'assets/js/comunidade/votosPost.js', 'assets/js/comunidade/ordenar.js', 'assets/js/comunidade/createComentario.js', 'assets/js/denunciar.js'];
 
     include "includes/head.php";
     include "includes/header.php";
@@ -71,15 +71,9 @@
                             <div class="post-conteudo recolhivel"><?= mencoesParaLinks($conn, sanitizeHtml($comentario["comentario"])) ?></div>
                             <footer>
                                 <?= votosPostHtml($comentario["id"], $up, $down, $meu) ?>
-                                <?php if ($comentario["usuario_id"] == $idUsuario): ?>
-                                    <button type="button" class="post-acao perigo" onclick="deletePost(<?= (int)$comentario["id"] ?>)"><i class="bi bi-trash3"></i> Excluir</button>
-                                <?php endif; ?>
-                                <?php if ($podeModerar): ?>
-                                    <button type="button" class="post-acao" data-action="reterPost"><i class="bi bi-eye-slash"></i> Reter</button>
-                                <?php endif; ?>
-                                <?php if ($comentario["usuario_id"] != $idUsuario) echo botaoDenunciarPost($comentario["id"], $autor["username"]); ?>
                             </footer>
                         </div>
+                        <?= menuPostHtml($comentario, $autor["username"], $idUsuario, $podeModerar) ?>
                     </article>
                 <?php endforeach; ?>
                 </div>

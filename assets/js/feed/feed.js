@@ -1,4 +1,4 @@
-// Feed: publicar (menções com @ e uma mídia), votar, excluir, carregar mais e "Que tal hoje?" na lateral.
+// Feed: publicar (menções com @ e uma mídia), votar, carregar mais e "Que tal hoje?" na lateral.
 // Também roda na aba Atividade do perfil (só a lista).
 (() => {
     const WS = 'ws/feed/wsFeed.php';
@@ -59,12 +59,13 @@
                 document.getElementById('feedVazio')?.remove();
                 novo.reset(); contar();
                 previa.hidden = true; previa.innerHTML = '';
+                sucesso('Publicado!');
             } catch (err) { erro.textContent = err.message; }
             botao.disabled = false;
         });
     }
 
-    // ---------- votar / excluir ----------
+    // ---------- votar ----------
     lista?.addEventListener('click', async e => {
         const voto = e.target.closest('.votos[data-feed] .voto');
         if (voto) {
@@ -72,17 +73,6 @@
             try {
                 const r = await post(form({ acao: 'votar', id: caixa.dataset.feed, voto: voto.dataset.voto }));
                 caixa.outerHTML = r.html;
-            } catch (err) { alert(err.message); }
-            return;
-        }
-        const excluir = e.target.closest('[data-excluir-feed]');
-        if (excluir) {
-            if (!await confirmar({ titulo: 'Excluir este post?', texto: 'Não dá para desfazer.', botao: 'Excluir', icone: 'bi-trash3', tipo: 'perigo' })) return;
-            try {
-                await post(form({ acao: 'excluir', id: excluir.dataset.excluirFeed }));
-                const card = excluir.closest('.feed-item');
-                card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180 }).onfinish = () => card.remove();
-                if (document.getElementById('feedComentar')) location.assign('index.php'); // estava na página do post
             } catch (err) { alert(err.message); }
         }
     });

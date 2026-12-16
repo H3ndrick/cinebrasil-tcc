@@ -59,7 +59,7 @@
 
             <div class="filme-meio">
                 <header class="filme-titulo">
-                    <h1><?= e($comunidade["titulo"]) ?></h1>
+                    <div class="comu-titulo-linha"><h1><?= e($comunidade["titulo"]) ?></h1><?= menuHtml("comunidade.php?id=$idComunidade") ?></div>
                     <p class="filme-meta"><i class="bi bi-people"></i> <?= $qntMembros ?> <?= $qntMembros === 1 ? 'membro' : 'membros' ?> · <?= count($posts) ?> <?= count($posts) === 1 ? 'publicação' : 'publicações' ?></p>
                 </header>
 

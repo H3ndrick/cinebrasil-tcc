@@ -2,13 +2,15 @@
 (() => {
     // clicar numa área livre de um card ([data-href]) abre o item; o que tem ação própria continua com ela
     const PROPRIO = 'a, button, input, textarea, select, label, video, audio, [role="button"], [data-bs-toggle], .votos, .dropdown-menu';
+    let menuAberto = false; // o Bootstrap fecha o menu antes do clique chegar aqui
+    document.addEventListener('pointerdown', () => { menuAberto = !!document.querySelector('.menu-mais .show'); }, true);
     document.addEventListener('click', e => {
         const card = e.target.closest('[data-href]');
-        if (!card || e.defaultPrevented || e.target.closest(PROPRIO) || String(getSelection())) return;
+        if (!card || menuAberto || e.defaultPrevented || e.target.closest(PROPRIO) || String(getSelection())) return;
         const destino = new URL(card.dataset.href, location.href);
         if (destino.pathname === location.pathname && destino.search === location.search) return; // já estou no item
         if (e.ctrlKey || e.metaKey || e.shiftKey) open(destino, '_blank');
-        else location.assign(destino);
+        else { window.navegando?.(destino); location.assign(destino); }
     });
 
     // link para uma parte da própria página (#comentarios) não entra no histórico, senão o "Voltar" fica nela

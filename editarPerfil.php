@@ -137,7 +137,7 @@
                     <strong>Baixar meus dados</strong>
                     <p class="text-white-50 mb-0">Um arquivo JSON com todos os dados da sua conta.</p>
                 </div>
-                <a href="ws/usuario/wsConta.php?acao=exportar" class="btn btn-outline-light btn-sm">Baixar</a>
+                <a href="ws/usuario/wsConta.php?acao=exportar" class="btn btn-outline-light btn-sm" download>Baixar</a>
             </div>
 
             <?php if ($usuario["id"] != 1): ?>

@@ -46,8 +46,8 @@ function criarPost(){
         return response.json();
     })
     .then(data => {
-        window.location.href = `comunidade.php?id=${data.idComunidade}`;
-        return;
+        if (!data.sucess) return document.getElementById('erroConteudo').innerText = data.mensagem;
+        sucesso('Publicado!', () => location.assign(`comunidade.php?id=${data.idComunidade}`));
     }).catch(error => {
         return;
     });

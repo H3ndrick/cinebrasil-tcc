@@ -15,6 +15,8 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/css/style.css?v=<?= @filemtime(__DIR__ . '/../assets/css/style.css') ?>">
     <script src="assets/js/util.js"></script>
+    <script src="assets/js/transicao.js?v=<?= @filemtime(__DIR__ . '/../assets/js/transicao.js') ?>" defer></script>
+    <script src="assets/js/menu.js?v=<?= @filemtime(__DIR__ . '/../assets/js/menu.js') ?>" defer></script>
     <script src="assets/js/mencoes.js?v=<?= @filemtime(__DIR__ . '/../assets/js/mencoes.js') ?>" defer></script>
 </head>
 <body>

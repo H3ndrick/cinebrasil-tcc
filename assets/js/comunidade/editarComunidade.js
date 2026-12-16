@@ -64,7 +64,7 @@ btnEditar.addEventListener('click', async e => {
     })
     .then(data => {
         if (data.sucess) {
-            window.location.href = `comunidade.php?id=${formData.get('idComunidade')}`;
+            sucesso('Comunidade salva!', () => location.assign(`comunidade.php?id=${formData.get('idComunidade')}`));
         }
     })
     .catch(error => console.error(error));

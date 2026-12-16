@@ -78,7 +78,7 @@ function cadastrarComunidade(){
     })
     .then(data => {
         if (data.sucess) {
-            window.location.href = `comunidade.php?id=${data.idComunidade}`;
+            sucesso('Comunidade criada!', () => location.assign(`comunidade.php?id=${data.idComunidade}`));
         } else {
             erroCadastro.textContent = data.mensagem || 'Erro ao criar comunidade.';
         }

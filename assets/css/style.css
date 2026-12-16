@@ -959,8 +959,6 @@ a { text-decoration: none; transition: color var(--ease); }
 .analise-item .voto i { font-size: .78rem; }
 .analise-item .votos-sep { height: 13px; }
 
-.analise-acao { padding: 0; font-size: .8rem; color: var(--muted); background: none; border: 0; }
-.analise-acao:hover { color: var(--danger); }
 
 /* estrelas: a parte vazia fica apagada, o preenchimento vem por cima (--p) */
 .estrelas { display: inline-flex; align-items: center; gap: 2px; font-size: .85rem; line-height: 1; }
@@ -1536,7 +1534,6 @@ a { text-decoration: none; transition: color var(--ease); }
 .post-rodape { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1.35rem; }
 .post-acao { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .75rem; font-size: .8rem; font-weight: 600; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 999px; transition: color var(--ease), background var(--ease); }
 .post-acao:hover { color: var(--text); background: var(--surface-3); }
-.post-acao.perigo:hover { color: var(--danger); background: rgba(228, 95, 95, .1); }
 
 .post-pagina { max-width: 820px; }
 .comu-chip { display: inline-flex; align-items: center; gap: .7rem; margin-bottom: 1.25rem; padding: .35rem .9rem .35rem .35rem; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; transition: background-color var(--ease), border-color var(--ease); }
@@ -2425,7 +2422,7 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
     /* tela pequena: tudo levemente maior para o dedo e para ler */
     html { font-size: 106.25%; }
     .btn, .btn-pilula { min-height: 2.6rem; }
-    .feed-acao, .post-acao, .analise-acao { padding-block: .35rem; }
+    .feed-acao, .post-acao { padding-block: .35rem; }
     /* perfil: ações em linha cheia; o "⋯" fica quadrado ao lado */
     .hero-actions { width: 100%; flex-wrap: nowrap; }
     .hero-actions > .btn { flex: 1; justify-content: center; }
@@ -2464,3 +2461,39 @@ input.form-control[type="file"]::file-selector-button { margin-right: .8rem; bor
 @keyframes codigo-tremer { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
 @keyframes codigo-pulsar { 50% { transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .code-input.erro, .code-input.certo { animation: none; } }
+
+/* ---------- menu ⋯ nos cards ---------- */
+.feed-item, .feed-comentario, .analise-item { position: relative; }
+.menu-mais { position: absolute; top: .55rem; right: .5rem; }
+.menu-mais-botao { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; font-size: 1.1rem; color: var(--muted); background: none; border: 0; border-radius: 50%; transition: color var(--ease), background var(--ease); }
+.menu-mais-botao:hover, .menu-mais-botao.show { color: var(--text); background: rgba(255, 255, 255, .08); }
+.menu-mais .menu-perfil { max-width: calc(100vw - 1.5rem); }
+.feed-corpo > header, .analise-corpo > header, .post-autor, .review-body h3 { padding-right: 2rem; }
+.review-card:has(.menu-mais .show) { z-index: 5; } /* o card isola o empilhamento: sobe inteiro com o menu aberto */
+.comu-titulo-linha { display: flex; align-items: center; gap: .5rem; }
+.comu-titulo-linha h1 { min-width: 0; }
+.comu-titulo-linha .menu-mais { position: static; }
+@media (max-width: 575.98px) { .menu-mais-botao { width: 2.75rem; height: 2.75rem; } .menu-mais { top: .2rem; right: .15rem; } }
+.minha-acoes { flex-wrap: wrap; }
+
+/* ---------- imagem da avaliação ---------- */
+.modal-imagem { max-width: 420px; }
+.imagem-avaliacao { display: block; max-width: 100%; max-height: 62vh; margin-inline: auto; border-radius: var(--radius-sm); }
+
+/* ---------- tela de sucesso e esqueleto ---------- */
+.tela-sucesso { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: 1rem; text-align: center; font-size: 1.15rem; font-weight: 700; background: rgba(19, 20, 27, .94); animation: confirmar-entra .18s ease; }
+.tela-sucesso .excluir-icone { width: 5.5rem; height: 5.5rem; font-size: 2.6rem; animation: check-pula .45s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes check-pula { from { opacity: 0; transform: scale(.4); } }
+.esqueleto { position: fixed; inset: 0; z-index: 1020; overflow: hidden; padding-top: 1.5rem; background: var(--bg); }
+.esqueleto .container { max-width: 720px; }
+.esqueleto i { display: block; height: .8rem; border-radius: 999px; background: linear-gradient(100deg, var(--surface-2) 40%, var(--surface-3) 50%, var(--surface-2) 60%) 0 0 / 300% 100%; animation: esq-brilho 1.2s linear infinite; }
+.esqueleto .esq-titulo { width: 45%; height: 1.6rem; margin-bottom: 1.5rem; }
+.esq-card { display: flex; gap: .85rem; margin-bottom: .9rem; padding: 1.2rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.esqueleto .esq-foto { flex: none; width: 42px; height: 42px; }
+.esq-card span { flex: 1; display: flex; flex-direction: column; gap: .7rem; }
+.esq-card span i:first-child { width: 35%; }
+.esq-card span i:last-child { width: 70%; }
+@keyframes esq-brilho { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+    .tela-sucesso, .tela-sucesso .excluir-icone, .esqueleto i, .menu-perfil.show { animation: none; }
+}

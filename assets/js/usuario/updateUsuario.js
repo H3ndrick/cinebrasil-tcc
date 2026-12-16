@@ -99,7 +99,7 @@ async function atualizar(){
     })
     .then(data => {
         if(data.sucess){
-            window.location.href = 'perfil.php';
+            sucesso('Perfil salvo!', () => location.assign('perfil.php'));
         } else{
             document.getElementById('erroCadastro').innerText = data.mensagem;
         }

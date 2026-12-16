@@ -23,13 +23,10 @@
         $naWatchlist = $idLogado && naWatchlist($conn, $idLogado, $idFilme);
         $scripts = [
             'assets/js/filme/createAnalise.js',
-            'assets/js/filme/deleteAnalise.js',
             'assets/js/filme/getAnalisesFilme.js',
-            'assets/js/centralAnalises/centralAnaliseAvaliacao.js',
         ];
         if ($idLogado) array_push($scripts, 'assets/js/filme/gerenciarLista.js', 'assets/js/filme/watchlist.js', 'assets/js/denunciar.js');
     ?>
-    <input type="hidden" id="isAdmInput" value="<?= $isAdm ? '1' : '' ?>">
     <input type="hidden" id="idUsuarioLogado" value="<?= (int)$idLogado ?>">
     <input type="hidden" id="inputIdFilme" value="<?= $idFilme ?>">
     <?php include "includes/header.php"; ?>
@@ -111,7 +108,10 @@
                         <?php else: ?>
                             <div class="minha-acoes">
                                 <button type="button" data-bs-toggle="modal" data-bs-target="#modalAvaliarFilme"><i class="bi bi-pencil"></i> Editar</button>
-                                <button type="button" class="perigo" data-bs-toggle="modal" data-bs-target="#modalExcluirAnalise"><i class="bi bi-trash3"></i> Excluir</button>
+                                <?php $dados = dadosImagemAvaliacao($conn, $filme, getUsuarioById($conn, $idLogado)["username"], $minhaAnalise)
+                                    + ['link' => "filme.php?id=$idFilme#avaliacao-$idFilme-$idLogado"]; ?>
+                                <button type="button"<?php foreach ($dados as $nome => $valor) echo ' data-' . $nome . '="' . e($valor) . '"'; ?>><i class="bi bi-share"></i> Compartilhar</button>
+                                <button type="button" class="perigo" data-excluir="analise" data-id="<?= $idFilme ?>" data-autor="<?= (int)$idLogado ?>"><i class="bi bi-trash3"></i> Excluir</button>
                             </div>
                         <?php endif; ?>
                     <?php else: ?>
@@ -199,24 +199,6 @@
                     <div class="modal-footer">
                         <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button>
                         <button type="submit" class="btn btn-primary" id="btnEnviarAnalise"><?= $minhaAnalise ? 'Salvar' : 'Publicar' ?></button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <div class="modal fade" id="modalExcluirAnalise" tabindex="-1" aria-labelledby="modalExcluirAnaliseLabel" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered modal-sm">
-                <form class="modal-content" id="formExcluirAnalise">
-                    <div class="modal-body excluir-corpo">
-                        <span class="excluir-icone"><i class="bi bi-trash3"></i></span>
-                        <h5 id="modalExcluirAnaliseLabel">Excluir sua avaliação?</h5>
-                        <p>A nota e o comentário serão removidos. Essa ação não pode ser desfeita.</p>
-                        <input type="hidden" name="idFilme" value="<?= $idFilme ?>">
-                        <input type="hidden" name="idUsuario" value="<?= (int)$idLogado ?>">
-                    </div>
-                    <div class="modal-footer excluir-rodape">
-                        <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="button" class="btn btn-danger" onclick="deleteAnalise()">Excluir</button>
                     </div>
                 </form>
             </div>

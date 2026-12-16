@@ -73,7 +73,7 @@ document.getElementById('formAvaliarFilme')?.addEventListener('submit', async e 
     fetch(`${baseUrl}filme/${ws}`, { method: 'POST', body: new FormData(form) })
         .then(resposta => resposta.json())
         .then(data => {
-            if (data.sucess || data.success) window.location.reload();
+            if (data.sucess || data.success) sucesso(form.dataset.edicao ? 'Avaliação atualizada!' : 'Avaliação publicada!', () => location.reload());
             else erro.textContent = data.mensagem;
         })
         .catch(() => { erro.textContent = 'Não foi possível publicar agora.'; });

@@ -36,8 +36,6 @@ function htmlVotos(a) {
 
 function renderizarAnalises() {
     const container = document.getElementById('container-avaliacoes-filme');
-    const isAdm = document.getElementById('isAdmInput').value;
-
     if (!analisesFilme.length) {
         container.innerHTML = '<p class="empty-note">Ninguém avaliou este filme ainda.</p>';
         return;
@@ -56,10 +54,9 @@ function renderizarAnalises() {
                 ${a.comentario ? `<p class="recolhivel">${a.comentario_html}</p>` : ''}
                 <footer>
                     ${htmlVotos(a)}
-                    ${isAdm ? `<button type="button" class="analise-acao" onclick="reterAvaliacao(${a.id_filme}, ${a.id_usuario})"><i class="bi bi-eye-slash"></i> Reter</button>` : ''}
-                    ${idLogadoAnalises && a.id_usuario !== idLogadoAnalises ? `<button type="button" class="analise-acao" data-denunciar="analise" data-id-filme="${a.id_filme}" data-id-autor="${a.id_usuario}" data-nome="${esc(a.username)}"><i class="bi bi-flag"></i> Denunciar</button>` : ''}
                 </footer>
             </div>
+            ${a.menu}
         </article>
     `).join('');
 }
