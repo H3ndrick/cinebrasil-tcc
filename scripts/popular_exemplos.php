@@ -1,6 +1,7 @@
 <?php
 // Popula o banco local com exemplos de moderação e chat: denúncias (perfis, comentários e avaliações),
 // conteúdo retido e conversas/grupos. Uso: php scripts/popular_exemplos.php — roda uma vez só.
+if (PHP_SAPI !== 'cli') exit; // grava no banco: nunca pela web
 require __DIR__ . '/../includes/functions.php';
 $conn = connect();
 $q = fn($sql) => mysqli_query($conn, $sql);

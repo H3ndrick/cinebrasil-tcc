@@ -126,6 +126,16 @@
                     <button type="submit" class="btn btn-outline-light btn-sm"<?= $usuario["email_verificado_em"] ? '' : ' disabled' ?>>Trocar senha</button>
                 </form>
             </div>
+
+            <?php if ($vapid = chavesVapid()): // assets/js/push.js cuida do botão ?>
+                <div class="setting-row">
+                    <div>
+                        <strong>Notificações neste aparelho</strong>
+                        <p class="text-white-50 mb-0" id="pushEstado" role="status">Receba notificações e mensagens mesmo com o site fechado.</p>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary" id="btnPush" data-chave="<?= e($vapid["public"]) ?>" hidden></button>
+                </div>
+            <?php endif; ?>
         </section>
 
         <section class="card-soft mb-4">

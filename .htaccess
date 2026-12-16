@@ -1,7 +1,8 @@
 Options -Indexes
 
-# Bloqueia acesso direto a configurações, logs, scripts SQL e arquivos ocultos
-RedirectMatch 404 ^.*/(config|storage|scripts)/.*$
+# Bloqueia acesso direto a configurações, logs, scripts SQL e pastas ocultas (.git, .claude).
+# O Windows ignora maiúsculas, ponto/espaço no fim e aceita nomes curtos (GIT~1): a regra cobre tudo isso
+RedirectMatch 404 "(?i)/((config|storage|scripts|_agents_workspace)[. ]*|(_agent|claude|git)~[0-9]+|\.(?!well-known(/|$))[^/]*)(/|:|$)"
 <FilesMatch "\.(sql|md|log|ini|bak)$|^\.">
     Require all denied
 </FilesMatch>

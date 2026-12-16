@@ -1,5 +1,6 @@
 <?php 
     require_once __DIR__ . '/../config/config.php';
+    require_once __DIR__ . '/push.php';
 
     ini_set('display_errors', '0');
     ini_set('log_errors', '1');
@@ -539,9 +540,11 @@
     // seguir de novo só atualiza a notificação antiga; menção e entrada repetidas não notificam outra vez
     function notificar($conn, $para, $de, $tipo, $link, $contexto = ''){
         if (!$para || (int)$para === (int)$de || bloqueou($conn, $para, $de) || bloqueou($conn, $de, $para)) return;
-        $existe = chatSql($conn, "SELECT id FROM notificacoes WHERE id_usuario = ? AND id_autor = ? AND tipo = ? AND link = ?", "iiss", $para, $de, $tipo, $link)[0]["id"] ?? null;
-        if ($existe && $tipo === 'seguiu') chatSql($conn, "UPDATE notificacoes SET lida = 0, criado_em = NOW() WHERE id = ?", "i", $existe);
+        $existe = chatSql($conn, "SELECT id, criado_em < NOW() - INTERVAL 1 HOUR AS antiga FROM notificacoes WHERE id_usuario = ? AND id_autor = ? AND tipo = ? AND link = ?", "iiss", $para, $de, $tipo, $link)[0] ?? null;
+        if ($existe && $tipo === 'seguiu') chatSql($conn, "UPDATE notificacoes SET lida = 0, criado_em = NOW() WHERE id = ?", "i", $existe["id"]);
         elseif (!$existe) chatSql($conn, "INSERT INTO notificacoes (id_usuario, id_autor, tipo, link, contexto) VALUES (?, ?, ?, ?, ?)", "iisss", $para, $de, $tipo, $link, mb_substr($contexto, 0, 255));
+        // seguir e deixar de seguir em sequência não vira uma enxurrada de push
+        if (!$existe || ($tipo === 'seguiu' && $existe["antiga"])) agendarPush($para);
     }
 
     function notificarMencoes($conn, $texto, $de, $link, $contexto){
@@ -560,8 +563,9 @@
         return (int)chatSql($conn, "SELECT COUNT(*) n FROM notificacoes WHERE id_usuario = ? AND lida = 0", "i", $eu)[0]["n"];
     }
 
-    function notificacaoHtml($n){
-        $acao = match ($n["tipo"]) {
+    // o que o autor fez (HTML): usado no sino e, sem as tags, no push
+    function notificacaoAcao($n){
+        return match ($n["tipo"]) {
             'seguiu' => 'começou a seguir você',
             'pedido' => 'pediu para seguir você',
             'aceitou' => 'aceitou seu pedido para seguir',
@@ -572,6 +576,10 @@
             'sugestao' => 'adicionou sua sugestão <strong>' . e($n["contexto"]) . '</strong> ao catálogo',
             default => 'mencionou você ' . e($n["contexto"]),
         };
+    }
+
+    function notificacaoHtml($n){
+        $acao = notificacaoAcao($n);
         // pedidos (seguir ou entrar na comunidade): aceitar/recusar ali mesmo (botão não pode ficar dentro do link)
         if ($n["tipo"] === 'pedido' || $n["tipo"] === 'pedidocom') {
             $alvo = $n["tipo"] === 'pedidocom' ? ' data-comunidade="' . (int)preg_replace('/\D/', '', $n["link"]) . '"' : '';
@@ -862,6 +870,11 @@
         $id = mysqli_insert_id($conn);
         chatSql($conn, "UPDATE conversas SET atualizada_em = NOW() WHERE id = ?", "i", $idConversa);
         chatSql($conn, "UPDATE conversa_membros SET lida_ate = ? WHERE id_conversa = ? AND id_usuario = ?", "iii", $id, $idConversa, $idUsuario);
+        // push para os outros; solicitação ainda não aceita avisa só na primeira mensagem (contra spam)
+        $outros = array_column(chatSql($conn, "SELECT m.id_usuario FROM conversa_membros m JOIN conversas c ON c.id = m.id_conversa
+            WHERE m.id_conversa = ? AND m.id_usuario <> ? AND (m.status = 'aceito' OR (c.grupo = 0 AND (SELECT COUNT(*) FROM mensagens x WHERE x.id_conversa = c.id) = 1))",
+            "ii", $idConversa, $idUsuario), 'id_usuario');
+        agendarPush(...array_values(array_diff($outros, idsBloqueioMutuo($conn, $idUsuario))));
         return $id;
     }
 
