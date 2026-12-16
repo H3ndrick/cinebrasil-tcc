@@ -53,7 +53,7 @@
 
         case 'mais':
             $itens = getFeed($conn, $eu, $_GET["antes"] ?? null);
-            responderJson(['sucess' => true, 'html' => implode('', array_map(fn($i) => feedItemHtml($conn, $i, $eu), $itens)), 'fim' => count($itens) < 25]);
+            responderJson(['sucess' => true, 'html' => implode('', array_map(fn($i) => feedItemHtml($conn, $i, $eu), $itens)), 'fim' => count($itens) < FEED_PAGINA]);
 
         case 'mencionar': // o que dá para mencionar com @: pessoas, filmes do site, comunidades e listas
             $q = trim($_GET["q"] ?? '');

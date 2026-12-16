@@ -992,10 +992,6 @@ a { text-decoration: none; transition: color var(--ease); }
 .minha-nota-num { font-size: 1.25rem; font-weight: 600; line-height: 1; letter-spacing: -.02em; }
 .painel-avaliacao > .estrelas-grandes { display: flex; justify-content: flex-start; }
 .minha-analise-texto {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
-    overflow: hidden;
     margin: .9rem 0 0;
     padding-left: .75rem;
     border-left: 2px solid var(--primary);
@@ -1138,6 +1134,8 @@ a { text-decoration: none; transition: color var(--ease); }
 .categoria-perfil.ativa { color: var(--text); }
 .categoria-perfil:hover::after { width: 100%; }
 .tabs-perfil .categoria-perfil::after { display: none; } /* nas abas quem marca é a .tabs-indicador */
+/* celular: as quatro abas numa linha só (quebradas, a listra não acompanha) */
+@media (max-width: 575.98px) { #abasPerfil { justify-content: space-between; gap: .25rem .4rem; } #abasPerfil .categoria-perfil { font-size: .85rem; min-height: 44px; } }
 
 .perfil-follow-info { display: flex; flex-wrap: wrap; gap: .5rem; color: var(--muted); font-size: .95rem; }
 .perfil-conexao { padding: 0; color: var(--muted); font-weight: 550; background: none; border: 0; transition: color var(--ease); }
@@ -1515,7 +1513,6 @@ a { text-decoration: none; transition: color var(--ease); }
     transition: background-color var(--ease), border-color var(--ease);
 }
 .post-card:not(.post-completo):hover { background-color: var(--surface-2); border-color: rgba(255, 255, 255, .16); }
-.post-card:not(.post-completo):hover .comentario-limitado.fadeFim::after { background: linear-gradient(to bottom, transparent, var(--surface-2)); }
 
 .post-autor { display: flex; align-items: center; gap: .65rem; font-size: .9rem; }
 .post-autor .analise-avatar { width: 36px; height: 36px; }
@@ -1528,9 +1525,6 @@ a { text-decoration: none; transition: color var(--ease); }
 .post-completo .post-titulo { font-size: clamp(1.4rem, 1.1rem + 1.2vw, 1.9rem); margin-top: 1rem; }
 .post-link { color: var(--text); }
 .post-link:hover { color: var(--text); }
-/* o card inteiro abre o post; votos e links ficam por cima */
-.post-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-.post-autor a, .post-rodape, .post-conteudo a { position: relative; z-index: 1; }
 
 .post-conteudo { color: #d4d5df; line-height: 1.65; overflow-wrap: anywhere; }
 .post-conteudo > :last-child { margin-bottom: 0; }
@@ -1538,10 +1532,8 @@ a { text-decoration: none; transition: color var(--ease); }
 .post-conteudo blockquote { padding-left: .85rem; border-left: 2px solid var(--primary); color: var(--muted); }
 .post-completo .post-conteudo { font-size: 1.05rem; }
 
-.comentario-limitado { position: relative; max-height: 220px; overflow: hidden; }
-.comentario-limitado.fadeFim::after { content: ""; position: absolute; inset: auto 0 0; height: 64px; background: linear-gradient(to bottom, transparent, var(--surface)); }
 
-.post-rodape { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1rem; }
+.post-rodape { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1.35rem; }
 .post-acao { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .75rem; font-size: .8rem; font-weight: 600; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 999px; transition: color var(--ease), background var(--ease); }
 .post-acao:hover { color: var(--text); background: var(--surface-3); }
 .post-acao.perigo:hover { color: var(--danger); background: rgba(228, 95, 95, .1); }
@@ -1561,7 +1553,7 @@ a { text-decoration: none; transition: color var(--ease); }
 .comentar-form textarea { padding: .35rem .4rem; resize: vertical; background: transparent; border: 0; box-shadow: none !important; }
 .comentar-rodape { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .4rem; }
 .comentar-rodape .btn { border-radius: 999px; padding-inline: 1.2rem; }
-.post-comentarios .analise-corpo footer { margin-top: 1.1rem; }
+.post-comentarios .analise-corpo footer { margin-top: 1.4rem; }
 .post-comentarios .post-conteudo { margin-top: .35rem; }
 
 .tag-adm, .tag-admsite, .tag-dono, .tag-usuario, .tag-banido, .tag-suspenso { min-width: 4.6rem; border-radius: 999px; font-size: .72rem; font-weight: 600; text-align: center; padding: .25rem .55rem; border: 0; }
@@ -2061,7 +2053,7 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 
 /* ---------- Feed (início logado) ---------- */
 .feed-grade { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1.75rem; align-items: start; }
-@media (max-width: 991px) { .feed-grade { grid-template-columns: 1fr; } .feed-lateral { position: static; } }
+@media (max-width: 991px) { .feed-grade { grid-template-columns: minmax(0, 1fr); } .feed-lateral { position: static; } }
 .feed-principal { min-width: 0; }
 
 .feed-fundo { position: absolute; inset: 0 0 auto; height: min(640px, 85vh); z-index: 0; overflow: hidden; }
@@ -2077,7 +2069,14 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .feed-novo-corpo { flex: 1; min-width: 0; }
 .feed-novo textarea { width: 100%; padding: .4rem 0; font-size: 1.05rem; color: var(--text); background: none; border: 0; resize: none; field-sizing: content; min-height: 3rem; }
 .feed-novo textarea:focus { outline: 0; }
-.feed-novo-rodape { display: flex; align-items: center; gap: .75rem; padding-top: .6rem; border-top: 1px solid var(--border); }
+.feed-novo-rodape { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding-top: .6rem; border-top: 1px solid var(--border); }
+.feed-novo-rotulo { margin-left: .1rem; }
+/* celular: Mídia e Mencionar só com o ícone, para o Publicar caber no card */
+@media (max-width: 575.98px) {
+    .feed-novo-rodape { gap: .4rem; }
+    .feed-novo-rotulo { display: none; }
+    .feed-novo-rodape .feed-acao { justify-content: center; min-width: 44px; min-height: 44px; font-size: 1.1rem; }
+}
 .feed-contador { margin-left: auto; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .feed-contador.perto { color: #f0c97a; }
 
@@ -2111,8 +2110,8 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .feed-avaliacao .estrelas { font-size: .95rem; }
 .feed-publicacao { display: block; margin-top: .5rem; padding: .75rem .9rem; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); transition: border-color var(--ease); }
 .feed-publicacao:hover { color: var(--text); border-color: rgba(123, 155, 255, .5); }
-.feed-publicacao p { margin: .25rem 0 0; font-size: .9rem; color: #cfd0da; }
-.feed-rodape { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .6rem; }
+.feed-publicacao p { display: -webkit-box; margin: .25rem 0 0; overflow: hidden; font-size: .9rem; color: #cfd0da; -webkit-line-clamp: 6; -webkit-box-orient: vertical; }
+.feed-rodape { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: 1.1rem; }
 @media (max-width: 575.98px) {
     .feed-item, .feed-comentario { gap: .6rem; padding: .9rem; }
     .feed-rodape { gap: .4rem .5rem; }
@@ -2238,8 +2237,33 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .menu-notif-vazio { margin: 0; padding: 1.5rem .5rem; text-align: center; font-size: .88rem; color: var(--muted); }
 
 /* página de um post do feed e comentários */
-.voltar-link { display: inline-flex; align-items: center; gap: .4rem; margin-bottom: 1rem; font-size: .9rem; color: var(--muted); }
-.voltar-link:hover { color: var(--text); }
+/* voltar: só a seta, embaixo do logo e alinhada com ele; área de toque de 44px. A linha tem altura zero
+   e rola com a página (não fica por cima do conteúdo ao rolar) */
+.voltar-linha { position: relative; z-index: 2; height: 0; }
+.voltar-link { display: inline-flex; align-items: center; width: 44px; height: 44px; font-size: 1.5rem; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
+.voltar-link:hover { color: var(--accent); }
+.site-header--sobre ~ .voltar-linha { top: 4rem; } /* a nav fica sobre a imagem: desce a altura dela */
+.voltar-linha ~ main:is(.page, .doc-page, .auth-page) { padding-top: 3rem; } /* sobra para a seta */
+.chat-voltar { min-width: 44px; min-height: 44px; }
+
+/* cards que abrem o item ao clicar numa área livre (cards.js) */
+[data-href] { cursor: pointer; }
+
+/* meu nome em azul nas minhas postagens, comentários e avaliações */
+.feed-corpo header .meu, .post-autor .meu, .analise-corpo header .meu { color: var(--accent); }
+
+/* texto longo (anti-spam): 6 linhas até o "Mostrar mais" */
+.recolhivel { max-height: 10em; max-height: 6lh; overflow: hidden; }
+.recolhivel.cortado:not(.aberto) { -webkit-mask-image: linear-gradient(#000 70%, rgba(0, 0, 0, .35)); mask-image: linear-gradient(#000 70%, rgba(0, 0, 0, .35)); }
+.recolhivel.aberto { max-height: none; }
+.mostrar-mais { display: block; padding: .35rem 0; font-size: .85rem; font-weight: 600; color: var(--accent); background: none; border: 0; }
+.mostrar-mais:hover { text-decoration: underline; }
+.feed-post-pagina #feedLista .recolhivel { max-height: none; } /* o post aberto na própria página fica inteiro */
+/* listas longas: 10 primeiros (o alvo de um link direto aparece mesmo assim) */
+.limitada:not(.aberta) > :nth-child(n+11):not(.destacado) { display: none; }
+
+/* perfil, aba Postagens vazia */
+.feed-perfil:not(:empty) + .empty-note { display: none; }
 .feed-comentarios { margin-top: 1.5rem; }
 .feed-comentarios h2 { margin-bottom: .9rem; font-size: 1.05rem; font-weight: 700; }
 .feed-comentar { margin-bottom: 1rem; }

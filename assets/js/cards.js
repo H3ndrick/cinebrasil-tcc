@@ -1,0 +1,65 @@
+// Cards clicáveis, "Mostrar mais" em textos longos e listas longas. Usado no site inteiro.
+(() => {
+    // clicar numa área livre de um card ([data-href]) abre o item; o que tem ação própria continua com ela
+    const PROPRIO = 'a, button, input, textarea, select, label, video, audio, [role="button"], [data-bs-toggle], .votos, .dropdown-menu';
+    document.addEventListener('click', e => {
+        const card = e.target.closest('[data-href]');
+        if (!card || e.defaultPrevented || e.target.closest(PROPRIO) || String(getSelection())) return;
+        const destino = new URL(card.dataset.href, location.href);
+        if (destino.pathname === location.pathname && destino.search === location.search) return; // já estou no item
+        if (e.ctrlKey || e.metaKey || e.shiftKey) open(destino, '_blank');
+        else location.assign(destino);
+    });
+
+    // link para uma parte da própria página (#comentarios) não entra no histórico, senão o "Voltar" fica nela
+    document.addEventListener('click', e => {
+        const a = e.target.closest('a[href*="#"]');
+        if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || !a.hash || a.pathname !== location.pathname || a.search !== location.search) return;
+        e.preventDefault();
+        location.replace(a.hash);
+    });
+
+    const botao = (classe, texto) => Object.assign(document.createElement('button'), { type: 'button', className: classe, textContent: texto });
+
+    // texto acima de 6 linhas (.recolhivel no CSS) ganha "Mostrar mais"
+    const medir = new ResizeObserver(entradas => entradas.forEach(({ target: el }) => {
+        if (el.classList.contains('aberto') || !el.clientHeight) return; // aberto ou escondido
+        const corta = el.scrollHeight > el.clientHeight + 1;
+        const tem = el.nextElementSibling?.matches('.mostrar-mais');
+        el.classList.toggle('cortado', corta);
+        if (corta && !tem) el.after(botao('mostrar-mais', 'Mostrar mais'));
+        else if (!corta && tem) el.nextElementSibling.remove();
+    }));
+
+    // listas longas (.limitada no CSS) mostram os 10 primeiros até pedirem o resto
+    function botoesDasListas() {
+        document.querySelectorAll('.limitada').forEach(lista => {
+            const tem = lista.nextElementSibling?.matches('.mostrar-mais-lista');
+            const precisa = !lista.classList.contains('aberta') && lista.children.length > 10;
+            if (precisa && !tem) lista.after(botao('btn btn-outline-light btn-sm d-block mx-auto mt-3 mostrar-mais-lista', lista.dataset.rotulo || 'Mostrar mais comentários'));
+            else if (!precisa && tem) lista.nextElementSibling.remove();
+        });
+    }
+
+    document.addEventListener('click', e => {
+        const texto = e.target.closest('.mostrar-mais');
+        if (texto) texto.textContent = texto.previousElementSibling.classList.toggle('aberto') ? 'Mostrar menos' : 'Mostrar mais';
+        const lista = e.target.closest('.mostrar-mais-lista');
+        if (lista) { lista.previousElementSibling.classList.add('aberta'); lista.remove(); }
+    });
+
+    // o conteúdo também chega depois (carregar mais, comentar, análises): observa o que for entrando
+    const varrer = () => { document.querySelectorAll('.recolhivel').forEach(el => medir.observe(el)); botoesDasListas(); };
+    varrer();
+    new MutationObserver(varrer).observe(document.body, { childList: true, subtree: true });
+
+    // link direto para um comentário ou análise além dos 10 primeiros: .destacado aparece mesmo recolhido
+    window.revelarAlvo = () => {
+        const alvo = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+        if (!alvo || !alvo.parentElement.classList.contains('limitada')) return;
+        alvo.classList.add('destacado');
+        alvo.scrollIntoView({ block: 'center' });
+    };
+    addEventListener('DOMContentLoaded', revelarAlvo); // depois do ordenar.js
+    addEventListener('hashchange', revelarAlvo);
+})();

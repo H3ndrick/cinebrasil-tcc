@@ -194,10 +194,11 @@
                 : '<span class="lista-poster vazio" style="--i:' . $i . '"></span>';
         }
         $qnt = count($filmes);
+        $salvos = salvamentosLista($conn, $lista["id"]);
         // fundo: a primeira capa bem desfocada vira um degradê leve com as cores da lista
         $capa = $qnt ? (getFilmeById($conn, $filmes[0]["id_filme"])["capa"] ?? '') : '';
         return '
-            <a class="lista-card" href="lista.php?id=' . (int)$lista["id"] . '"' . ($capa ? ' style="--capa: url(\'' . urlCss($capa) . '\')"' : '') . '>
+            <a class="lista-card" href="lista.php?id=' . (int)$lista["id"] . '" data-relevancia="' . $salvos . '" data-data="' . sprintf('%010d', $lista["id"]) . '"' . ($capa ? ' style="--capa: url(\'' . urlCss($capa) . '\')"' : '') . '>
                 <div class="lista-pilha">' . $colagem . '</div>
                 <div class="lista-info">
                     <h2 class="lista-nome">' . (!empty($lista["watchlist_de"]) ? '<i class="bi bi-bookmark-star-fill" title="Watchlist"></i> ' : '') . e($lista["titulo"]) . '</h2>
@@ -205,6 +206,7 @@
                     <div class="lista-meta">
                         <span class="lista-meta-autor"><img src="' . e($criador["foto"] ?? '') . '" alt="">' . e($criador["username"] ?? '') . '</span>
                         <span class="lista-meta-qnt">' . (!empty($lista["privada"]) ? '<i class="bi bi-lock-fill" title="Privada"></i> ' : '') . '<i class="bi bi-film"></i> ' . $qnt . '</span>
+                        <span class="lista-meta-qnt" title="Salva ' . $salvos . ($salvos === 1 ? ' vez' : ' vezes') . '"><i class="bi bi-bookmark"></i> ' . $salvos . '</span>
                     </div>
                 </div>
             </a>';
@@ -240,7 +242,7 @@
                 ? '<button type="button" class="btn btn-pilula btn-neutro" data-seguir="' . (int)$u["id"] . '" data-seguindo="p"><i class="bi bi-hourglass-split"></i> Solicitado</button>'
                 : '<button type="button" class="btn btn-pilula ' . ($segue ? 'btn-marcado' : 'btn-primary') . '" data-seguir="' . (int)$u["id"] . '" data-seguindo="' . ($segue ? '1' : '0') . '">'
                 . ($segue ? '<i class="bi bi-person-check-fill"></i> Seguindo' : '<i class="bi bi-person-plus"></i> Seguir') . '</button>'));
-        return '<article class="usuario-card" data-usuario="' . (int)$u["id"] . '">'
+        return '<article class="usuario-card" data-usuario="' . (int)$u["id"] . '" data-href="perfil.php?id=' . (int)$u["id"] . '">'
             . '<div class="usuario-card-banner" style="background-image: url(\'' . e(bannerPerfil($u["banner"] ?? '', $u["id"])) . '\')"></div>'
             . '<a class="usuario-card-perfil" href="perfil.php?id=' . (int)$u["id"] . '"><img src="' . e($u["foto"]) . '" alt=""><strong>' . e($u["username"]) . seloHtml($u["id"]) . '</strong></a>'
             . ($u["bio"] ? '<p>' . e($u["bio"]) . '</p>' : '')
@@ -428,9 +430,11 @@
         return array_map('intval', array_column(chatSql($conn, "SELECT id_bloqueado AS id FROM bloqueios WHERE id_bloqueador = ? UNION SELECT id_bloqueador FROM bloqueios WHERE id_bloqueado = ?", "ii", $eu, $eu), 'id'));
     }
 
+    const FEED_PAGINA = 25;
+
     // linha do tempo: posts do feed (meus e de quem sigo), publicações das minhas comunidades
     // e avaliações de quem sigo, do mais novo ao mais antigo; $antes pagina pela data
-    function getFeed($conn, $eu, $antes = null, $limite = 25){
+    function getFeed($conn, $eu, $antes = null, $limite = FEED_PAGINA){
         $sql = "SELECT * FROM (
             SELECT 'feed' AS tipo, p.id, p.id_usuario AS autor, p.texto, p.id_filme, NULL AS comunidade_id, NULL AS titulo, NULL AS nota, p.midia, p.midia_tipo, p.criado_em AS data
               FROM feed_posts p WHERE p.id_usuario = ? OR p.id_usuario IN (SELECT id_usuario_seguindo FROM seguidores WHERE id_usuario_seguidor = ?)
@@ -442,10 +446,15 @@
             SELECT 'avaliacao', NULL, a.id_usuario, a.comentario, a.id_filme, NULL, NULL, a.nota, NULL, NULL, a.criado_em
               FROM analises a WHERE a.id_usuario IN (SELECT id_usuario_seguindo FROM seguidores WHERE id_usuario_seguidor = ?)
               AND NOT EXISTS (SELECT 1 FROM avaliacoesretidas r WHERE r.idFilme = a.id_filme AND r.idUsuario = a.id_usuario)
-        ) x WHERE data < ? ORDER BY data DESC LIMIT ?";
+        ) x WHERE data < ? AND autor NOT IN (" . implode(',', idsBloqueioMutuo($conn, $eu) ?: [0]) . ") ORDER BY data DESC LIMIT ?";
         $antes = $antes ?: '9999-12-31';
-        $bloqueio = idsBloqueioMutuo($conn, $eu);
-        return array_values(array_filter(chatSql($conn, $sql, "iiiisi", $eu, $eu, $eu, $eu, $antes, $limite), fn($i) => !in_array((int)$i["autor"], $bloqueio, true)));
+        // bloqueio filtrado no SQL: a página só vem menor que o limite quando o feed acabou
+        return chatSql($conn, $sql, "iiiisi", $eu, $eu, $eu, $eu, $antes, $limite);
+    }
+
+    // meu nome fica azul nas minhas postagens e comentários (só eu vejo)
+    function classeMeu($idAutor, $eu){
+        return $eu && (int)$idAutor === (int)$eu ? ' meu' : '';
     }
 
     function getFeedDoUsuario($conn, $idUsuario){
@@ -630,8 +639,8 @@
         return '<article class="feed-comentario" id="comentario-' . (int)$c["id"] . '">
                 <a href="perfil.php?id=' . (int)$c["id_usuario"] . '"><img class="feed-avatar" src="' . e($c["foto"]) . '" alt=""></a>
                 <div class="feed-corpo">
-                    <header><a href="perfil.php?id=' . (int)$c["id_usuario"] . '" class="feed-nome">' . e($c["username"]) . seloHtml($c["id_usuario"]) . '</a> <time datetime="' . e($c["criado_em"]) . '">' . tempoRelativo($c["criado_em"]) . '</time></header>
-                    <p class="feed-texto">' . textoComMencoes($conn, $c["texto"]) . '</p>
+                    <header><a href="perfil.php?id=' . (int)$c["id_usuario"] . '" class="feed-nome' . classeMeu($c["id_usuario"], $eu) . '">' . e($c["username"]) . seloHtml($c["id_usuario"]) . '</a> <time datetime="' . e($c["criado_em"]) . '">' . tempoRelativo($c["criado_em"]) . '</time></header>
+                    <p class="feed-texto recolhivel">' . textoComMencoes($conn, $c["texto"]) . '</p>
                     ' . ($apagar ? '<footer class="feed-rodape">' . $apagar . '</footer>' : '') . '
                 </div>
             </article>';
@@ -649,7 +658,8 @@
             if ($item["midia"]) $midia = $item["midia_tipo"] === 'video'
                 ? '<video class="feed-midia" src="' . e($item["midia"]) . '" controls preload="metadata"></video>'
                 : '<a href="' . e($item["midia"]) . '" target="_blank" rel="noopener"><img class="feed-midia" src="' . e($item["midia"]) . '" alt="" loading="lazy"></a>';
-            $corpo = '<p class="feed-texto">' . textoComMencoes($conn, $item["texto"]) . '</p>' . $midia . $filmeHtml;
+            $corpo = '<p class="feed-texto recolhivel">' . textoComMencoes($conn, $item["texto"]) . '</p>' . $midia . $filmeHtml;
+            $destino = 'postFeed.php?id=' . (int)$item["id"];
             $nComentarios = count(getFeedComentarios($conn, $item["id"], $eu)); // só os que eu consigo ver
             $rodape = votosFeedHtml($conn, $item["id"], $eu)
                 . '<a class="feed-acao" href="postFeed.php?id=' . (int)$item["id"] . '#comentarios"><i class="bi bi-chat"></i> ' . ($nComentarios ?: 'Comentar') . '</a>'
@@ -659,17 +669,19 @@
         } elseif ($item["tipo"] === 'comunidade') {
             $comunidade = getComunidadeById($conn, $item["comunidade_id"]);
             $acao = 'publicou em <a href="comunidade.php?id=' . (int)$item["comunidade_id"] . '">' . e($comunidade["titulo"] ?? 'comunidade') . '</a>';
+            $destino = 'post.php?idPost=' . (int)$item["id"];
             $corpo = '<a class="feed-publicacao" href="post.php?idPost=' . (int)$item["id"] . '"><strong>' . e($item["titulo"]) . '</strong>'
                 . '<p>' . e(mb_strimwidth(trim(html_entity_decode(strip_tags(mencoesComoTexto($conn, $item["texto"])))), 0, 280, '…')) . '</p></a>';
         } else {
             $acao = 'avaliou <a href="filme.php?id=' . (int)$filme["id"] . '">' . e($filme["titulo"] ?? '') . '</a>';
-            $corpo = '<div class="feed-avaliacao">' . $filmeHtml . '<div>' . gerarEstrelas($item["nota"]) . ($item["texto"] !== '' ? '<p class="feed-texto">' . textoComMencoes($conn, $item["texto"]) . '</p>' : '') . '</div></div>';
+            $destino = 'filme.php?id=' . (int)$filme["id"] . '#avaliacao-' . (int)$filme["id"] . '-' . (int)$item["autor"];
+            $corpo = '<div class="feed-avaliacao">' . $filmeHtml . '<div>' . gerarEstrelas($item["nota"]) . ($item["texto"] !== '' ? '<p class="feed-texto recolhivel">' . textoComMencoes($conn, $item["texto"]) . '</p>' : '') . '</div></div>';
         }
 
-        return '<article class="feed-item" data-tipo="' . $item["tipo"] . '"' . ($item["tipo"] === 'feed' ? ' id="feed-' . (int)$item["id"] . '"' : '') . ' data-data="' . e($item["data"]) . '">
+        return '<article class="feed-item" data-tipo="' . $item["tipo"] . '"' . ($item["tipo"] === 'feed' ? ' id="feed-' . (int)$item["id"] . '"' : '') . ' data-data="' . e($item["data"]) . '" data-href="' . $destino . '">
                 <a href="perfil.php?id=' . (int)$autor["id"] . '"><img class="feed-avatar" src="' . e($autor["foto"]) . '" alt=""></a>
                 <div class="feed-corpo">
-                    <header><a href="perfil.php?id=' . (int)$autor["id"] . '" class="feed-nome">' . e($autor["username"]) . seloHtml($autor["id"]) . '</a>' . ($acao ? ' <span class="feed-verbo">' . $acao . '</span>' : '') . ' <time datetime="' . e($item["data"]) . '">' . tempoRelativo($item["data"]) . '</time></header>
+                    <header><a href="perfil.php?id=' . (int)$autor["id"] . '" class="feed-nome' . classeMeu($autor["id"], $eu) . '">' . e($autor["username"]) . seloHtml($autor["id"]) . '</a>' . ($acao ? ' <span class="feed-verbo">' . $acao . '</span>' : '') . ' <time datetime="' . e($item["data"]) . '">' . tempoRelativo($item["data"]) . '</time></header>
                     ' . $corpo . ($rodape ? '<footer class="feed-rodape">' . $rodape . '</footer>' : '') . '
                 </div>
             </article>';
@@ -1666,6 +1678,11 @@
         return $filmes;
     }
 
+    // vezes que a lista foi salva por outras pessoas (é a relevância dela)
+    function salvamentosLista($conn, $idLista){
+        return (int)chatSql($conn, "SELECT COUNT(*) AS n FROM listas_salvas s JOIN listas l ON l.id = s.id_lista WHERE s.id_lista = ? AND s.id_usuario <> l.idCriadorLista", "i", $idLista)[0]["n"];
+    }
+
     function salvarLista($conn, $idLista, $idUsuario){
         $command = "INSERT INTO listas_salvas(id_lista, id_usuario) values(?, ?)";
 
@@ -1722,7 +1739,7 @@
     function cardComunidadeHtml($conn, $comunidade){
         $qntMembros = getQntUsuariosComunidade($conn, $comunidade["id"])["qntUsers"];
         $criador = getUsuarioById($conn, $comunidade["criador_id"]);
-        return '<a class="comu-card" href="comunidade.php?id=' . (int)$comunidade["id"] . '">
+        return '<a class="comu-card" href="comunidade.php?id=' . (int)$comunidade["id"] . '" data-relevancia="' . (int)$qntMembros . '" data-data="' . e($comunidade["criado_em"] ?? '') . '">
                 <div class="comu-banner" style="background-image: url(\'' . e($comunidade["banner"]) . '\')"></div>
                 <div class="comu-body">
                     <img class="comu-avatar" src="' . e($comunidade["capa"]) . '" alt="">
@@ -1745,7 +1762,7 @@
     }
 
     function getAllComunidades($conn){
-        $command = "SELECT id, titulo, descricao, criador_id, capa, banner, privada FROM comunidades";
+        $command = "SELECT id, titulo, descricao, criador_id, capa, banner, privada, criado_em FROM comunidades";
 
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_execute($stmt);
@@ -2257,14 +2274,14 @@
         $titulo = e($post["titulo"]);
 
         echo '
-            <article class="post-card' . ($completo ? ' post-completo' : '') . '" id="containerPost-' . (int)$post["id"] . '" data-post-id="' . (int)$post["id"] . '" data-data="' . e($post["data_hora"]) . '">
+            <article class="post-card' . ($completo ? ' post-completo' : '') . '" id="containerPost-' . (int)$post["id"] . '" data-post-id="' . (int)$post["id"] . '" data-data="' . e($post["data_hora"]) . '"' . ($completo ? '' : ' data-href="' . $link . '"') . '>
                 <header class="post-autor">
                     <a href="perfil.php?id=' . (int)$autor["id"] . '"><img src="' . e($autor["foto"]) . '" alt="" class="analise-avatar"></a>
-                    <a href="perfil.php?id=' . (int)$autor["id"] . '" class="post-nome">' . e($autor["username"]) . seloHtml($autor["id"]) . '</a>
+                    <a href="perfil.php?id=' . (int)$autor["id"] . '" class="post-nome' . classeMeu($autor["id"], $idUsuario) . '">' . e($autor["username"]) . seloHtml($autor["id"]) . '</a>
                     <time datetime="' . e($post["data_hora"]) . '">' . tempoRelativo($post["data_hora"]) . '</time>
                 </header>
                 ' . ($completo ? '<h1 class="post-titulo">' . $titulo . '</h1>' : '<h3 class="post-titulo"><a href="' . $link . '" class="post-link">' . $titulo . '</a></h3>') . '
-                <div class="post-conteudo' . ($completo ? '' : ' comentario-limitado') . '">' . mencoesParaLinks($conn, sanitizeHtml($post["comentario"])) . '</div>
+                <div class="post-conteudo' . ($completo ? '' : ' recolhivel') . '">' . mencoesParaLinks($conn, sanitizeHtml($post["comentario"])) . '</div>
                 <footer class="post-rodape">
                     ' . votosPostHtml($post["id"], $up, $down, $meu) . '
                     <a href="' . $link . '#comentarios" class="post-acao"><i class="bi bi-chat"></i> ' . $qntComentarios . '</a>

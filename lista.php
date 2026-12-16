@@ -24,6 +24,7 @@
     $isWatchlist = (bool)$lista["watchlist_de"]; // não pode ser excluída
     $isSalva = $idUserAtual && in_array($idLista, array_column(getListasSalvas($conn, $idUserAtual), "id_lista"));
     $qnt = count($idFilmes);
+    $salvos = salvamentosLista($conn, $idLista);
     $banner = $idFilmes ? (getFilmeById($conn, $idFilmes[0]["id_filme"])["foto"] ?? '') : '';
 
     $scripts = [];
@@ -46,6 +47,7 @@
                 <p class="lista-hero-meta">
                     <a href="perfil.php?id=<?= (int)$criadorLista["id"] ?>" class="lista-autor"><img src="<?= e($criadorLista["foto"]) ?>" alt=""><?= e($criadorLista["username"]) ?></a>
                     <span>·</span> <span id="qntFilmesLista"><?= $qnt ?> <?= $qnt == 1 ? 'filme' : 'filmes' ?></span>
+                    <span>·</span> <span id="qntSalvosLista">salva <?= $salvos ?> <?= $salvos === 1 ? 'vez' : 'vezes' ?></span>
                 </p>
                 <?php if ($lista["descricao"] !== ''): ?><p class="lista-descricao"><?= e($lista["descricao"]) ?></p><?php endif; ?>
 

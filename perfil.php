@@ -58,11 +58,11 @@ if ($meBloqueou && !isAdm($conn, $idLogado)) {
     exit();
 }
 
-// "Atividade" (posts do feed) só aparece, e como primeira aba, para quem já postou
-$atividade = getFeedDoUsuario($conn, $idUser);
-$abas = $atividade ? ['atividade', 'avaliacoes', 'comunidades', 'listas'] : ['avaliacoes', 'comunidades', 'listas'];
+// "Postagens" são só as do feed (as de comunidade ficam nas comunidades); quem nunca postou abre em Avaliações
+$postagens = getFeedDoUsuario($conn, $idUser);
+$abas = ['postagens', 'avaliacoes', 'comunidades', 'listas'];
 $categorias = array_merge($abas, ['seguidores', 'seguindo']); // as abas na ordem do trilho; seguidores/seguindo abrem o modal
-$categoria = in_array($_GET["categoria"] ?? '', $categorias) ? $_GET["categoria"] : $abas[0];
+$categoria = in_array($_GET["categoria"] ?? '', $categorias) ? $_GET["categoria"] : ($postagens ? 'postagens' : 'avaliacoes');
 
 include "includes/head.php";
 ?>
@@ -157,12 +157,12 @@ include "includes/head.php";
                 <div class="perfil-indisponivel">
                     <i class="bi bi-lock"></i>
                     <h2>Esta conta é privada</h2>
-                    <p><?= $pedidoFeito ? 'Seu pedido foi enviado. Quando ' . e($user["username"]) . ' aceitar, você verá as avaliações, listas e atividade.' : 'Siga ' . e($user["username"]) . ' para ver as avaliações, listas e atividade.' ?></p>
+                    <p><?= $pedidoFeito ? 'Seu pedido foi enviado. Quando ' . e($user["username"]) . ' aceitar, você verá as avaliações, listas e postagens.' : 'Siga ' . e($user["username"]) . ' para ver as avaliações, listas e postagens.' ?></p>
                 </div>
             </section>
         <?php else: ?>
         <nav class="container tabs-perfil" id="abasPerfil" aria-label="Seções do perfil">
-            <?php if ($atividade): ?><a class="categoria-perfil<?= $categoria == 'atividade' ? ' ativa' : '' ?>" id="atividade-perfil">Atividade</a><?php endif; ?>
+            <a class="categoria-perfil<?= $categoria == 'postagens' ? ' ativa' : '' ?>" id="postagens-perfil">Postagens</a>
             <a class="categoria-perfil<?= $categoria == 'avaliacoes' ? ' ativa' : '' ?>" id="avaliacoes-perfil">Avaliações</a>
             <a class="categoria-perfil<?= $categoria == 'comunidades' ? ' ativa' : '' ?>" id="comunidades-perfil">Comunidades</a>
             <a class="categoria-perfil<?= $categoria == 'listas' ? ' ativa' : '' ?>" id="listas-perfil">Listas</a>
@@ -173,11 +173,10 @@ include "includes/head.php";
         <div class="perfil-janela" id="janelaPerfil" data-aba="<?= (int)array_search($categoria, $abas) ?>">
         <div class="perfil-trilho">
 
-        <?php if ($atividade): ?>
-        <section class="page-section" id="atividade">
-            <div class="feed-lista feed-perfil" id="feedLista"><?php foreach ($atividade as $item) echo feedItemHtml($conn, $item, $idLogado); ?></div>
+        <section class="page-section" id="postagens">
+            <div class="feed-lista feed-perfil" id="feedLista"><?php foreach ($postagens as $item) echo feedItemHtml($conn, $item, $idLogado); ?></div>
+            <p class="empty-note"><?= e($user["username"]) ?> ainda não postou nada no feed.</p>
         </section>
-        <?php endif; ?>
 
         <section class="page-section perfil-avaliacoes" id="linha-do-tempo">
             <?php $num = meusNumeros($conn, $idUser); $maior = max($num['dist']) ?: 1; ?>
@@ -207,12 +206,12 @@ include "includes/head.php";
                         foreach ($analises as $i => $analise) {
                             $filme = getFilmeById($conn, $analise["id_filme"]);
                             echo '
-                                        <article class="review-card" style="background-image: url(\''.e($filme["foto"]).'\')">
+                                        <article class="review-card" style="background-image: url(\''.e($filme["foto"]).'\')" data-href="filme.php?id='.(int)$filme["id"].'#avaliacao-'.(int)$filme["id"].'-'.$idUser.'">
                                             <a href="filme.php?id='.e($filme["id"]).'" class="review-poster"><img src="'.e($filme["capa"]).'" alt="Pôster de '.e($filme["titulo"]).'"></a>
                                             <div class="review-body">
                                                 <h3><a href="filme.php?id='.e($filme["id"]).'">'.e($filme["titulo"]).'</a></h3>
                                                 ' . gerarEstrelas($analise["nota"]) . '
-                                                <p>' . textoComMencoes($conn, $analise["comentario"]) . '</p>
+                                                <p class="recolhivel">' . textoComMencoes($conn, $analise["comentario"]) . '</p>
                                             </div>
                                         </article>
                                     ';
@@ -386,6 +385,7 @@ include "includes/head.php";
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
 <script src="assets/js/confirmar.js?v=<?= @filemtime(__DIR__ . '/assets/js/confirmar.js') ?>"></script>
+<script src="assets/js/cards.js?v=<?= @filemtime(__DIR__ . '/assets/js/cards.js') ?>"></script>
 <script src="assets/js/denunciar.js?v=<?= @filemtime(__DIR__ . '/assets/js/denunciar.js') ?>"></script>
 <script src="assets/js/feed/feed.js?v=<?= @filemtime(__DIR__ . '/assets/js/feed/feed.js') ?>"></script>
 

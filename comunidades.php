@@ -12,6 +12,10 @@
             </div>
         </div>
 
+        <div class="analises-abas mb-3" role="tablist" aria-label="Ordenar" data-alvo=".comu-grid">
+            <button type="button" role="tab" data-ordem="relevantes" aria-selected="true">Mais relevantes</button>
+            <button type="button" role="tab" data-ordem="recentes" aria-selected="false">Recentes</button>
+        </div>
             <div class="comu-grid">
                 <a class="comu-card comu-criar" href="cadastroComunidades.php">
                     <div class="comu-body">
@@ -24,4 +28,4 @@
                 <?php foreach ($comunidades as $comunidade) echo cardComunidadeHtml($conn, $comunidade); ?>
             </div>
     </main>
-<?php include "includes/fim.php"; ?>
+<?php $scripts = ['assets/js/comunidade/ordenar.js']; include "includes/fim.php"; ?>

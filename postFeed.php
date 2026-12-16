@@ -16,7 +16,6 @@
     include "includes/header.php";
 ?>
     <main class="container page page-narrow feed-post-pagina">
-        <a href="index.php" class="voltar-link"><i class="bi bi-arrow-left"></i> Início</a>
         <div class="feed-lista" id="feedLista"><?= feedItemHtml($conn, $post, $eu) ?></div>
 
         <section class="feed-comentarios" id="comentarios">
@@ -29,7 +28,7 @@
                     <button type="submit" class="btn btn-primary btn-sm px-3">Comentar</button>
                 </div>
             </form>
-            <div id="listaComentarios">
+            <div id="listaComentarios" class="limitada">
                 <?php foreach ($comentarios as $c) echo feedComentarioHtml($conn, $c, $eu, $post["autor"]); ?>
             </div>
         </section>

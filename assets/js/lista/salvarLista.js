@@ -10,6 +10,10 @@ document.getElementById('btnRemoverListaSalva').addEventListener('click', () => 
     removerListaSalva(id);
 });
 
+function mostrarSalvos(qnt){
+    document.getElementById('qntSalvosLista').textContent = `salva ${qnt} ${qnt === 1 ? 'vez' : 'vezes'}`;
+}
+
 function salvarLista(id){
     let formData = new FormData();
     formData.append('idLista', id);
@@ -24,6 +28,8 @@ function salvarLista(id){
         return response.json();
     })
     .then(data => {
+        if (!data.sucess) return;
+        mostrarSalvos(data.salvos);
         document.getElementById('btnSalvarLista').classList.add('hidden');
         document.getElementById('btnRemoverListaSalva').classList.remove('hidden');
         return;
@@ -46,9 +52,10 @@ function removerListaSalva(id){
         return response.json();
     })
     .then(data => {
+        if (!data.sucess) return;
+        mostrarSalvos(data.salvos);
         document.getElementById('btnSalvarLista').classList.remove('hidden');
         document.getElementById('btnRemoverListaSalva').classList.add('hidden');
-        return console.log(data);
     }).catch(error => {
         return console.log(error);
     });

@@ -59,16 +59,16 @@
             </form>
 
             <?php if ($comentarios): ?>
-                <div id="lista-comentarios">
+                <div id="lista-comentarios" class="limitada">
                 <?php foreach ($comentarios as $comentario): $autor = getUsuarioById($conn, $comentario["usuario_id"]); [$up, $down, $meu] = getVotosPost($conn, $comentario["id"], $idUsuario); ?>
                     <article class="analise-item" id="containerPost-<?= (int)$comentario["id"] ?>" data-post-id="<?= (int)$comentario["id"] ?>" data-data="<?= e($comentario["data_hora"]) ?>">
                         <a href="perfil.php?id=<?= (int)$autor["id"] ?>"><img src="<?= e($autor["foto"]) ?>" alt="" class="analise-avatar"></a>
                         <div class="analise-corpo">
                             <header>
-                                <a href="perfil.php?id=<?= (int)$autor["id"] ?>"><?= e($autor["username"]) . seloHtml($autor["id"]) ?></a>
+                                <a href="perfil.php?id=<?= (int)$autor["id"] ?>" class="<?= trim(classeMeu($autor["id"], $idUsuario)) ?>"><?= e($autor["username"]) . seloHtml($autor["id"]) ?></a>
                                 <time datetime="<?= e($comentario["data_hora"]) ?>"><?= tempoRelativo($comentario["data_hora"]) ?></time>
                             </header>
-                            <div class="post-conteudo"><?= mencoesParaLinks($conn, sanitizeHtml($comentario["comentario"])) ?></div>
+                            <div class="post-conteudo recolhivel"><?= mencoesParaLinks($conn, sanitizeHtml($comentario["comentario"])) ?></div>
                             <footer>
                                 <?= votosPostHtml($comentario["id"], $up, $down, $meu) ?>
                                 <?php if ($comentario["usuario_id"] == $idUsuario): ?>

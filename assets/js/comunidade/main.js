@@ -22,8 +22,3 @@ async function reterPost(item) {
         })
         .catch(() => {});
 }
-
-// texto longo no feed: esmaece o fim
-document.querySelectorAll('.comentario-limitado').forEach(el => {
-    if (el.scrollHeight > el.clientHeight) el.classList.add('fadeFim');
-});

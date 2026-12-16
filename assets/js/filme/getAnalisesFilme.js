@@ -48,12 +48,12 @@ function renderizarAnalises() {
             <a href="perfil.php?id=${a.id_usuario}" class="analise-avatar-link"><img src="${esc(a.foto)}" alt="" class="analise-avatar"></a>
             <div class="analise-corpo">
                 <header>
-                    <a href="perfil.php?id=${a.id_usuario}">${esc(a.username)}${a.selo}</a>
+                    <a href="perfil.php?id=${a.id_usuario}"${a.id_usuario === idLogadoAnalises ? ' class="meu"' : ''}>${esc(a.username)}${a.selo}</a>
                     <time datetime="${esc(a.criado_em)}">${quandoFoi(a.criado_em)}</time>
                     ${a.id_usuario === idLogadoAnalises ? '<span class="analise-tag">Sua análise</span>' : ''}
                 </header>
                 ${gerarEstrelas(parseFloat(a.nota))}
-                ${a.comentario ? `<p>${a.comentario_html}</p>` : ''}
+                ${a.comentario ? `<p class="recolhivel">${a.comentario_html}</p>` : ''}
                 <footer>
                     ${htmlVotos(a)}
                     ${isAdm ? `<button type="button" class="analise-acao" onclick="reterAvaliacao(${a.id_filme}, ${a.id_usuario})"><i class="bi bi-eye-slash"></i> Reter</button>` : ''}
@@ -74,9 +74,7 @@ function getAnalisesFilme() {
             analisesFilme = data.analises.map(a => ({ ...a, up: Number(a.up), down: Number(a.down), meu_voto: Number(a.meu_voto) }));
             renderizarAnalises();
 
-            // vindo de uma notificação (#avaliacao-filme-autor): rola até a avaliação e destaca
-            const alvo = location.hash.startsWith('#avaliacao-') && document.getElementById(location.hash.slice(1));
-            if (alvo) { alvo.scrollIntoView({ block: 'center' }); alvo.classList.add('destacado'); }
+            revelarAlvo(); // cards.js: link direto (#avaliacao-filme-autor) rola até a avaliação e destaca
 
             const total = analisesFilme.length;
             const contagem = Array(10).fill(0); // 0,5 … 5 estrelas

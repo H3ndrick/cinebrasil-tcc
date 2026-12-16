@@ -13,6 +13,11 @@
             </div>
         </div>
 
+        <div class="analises-abas mb-3" role="tablist" aria-label="Ordenar" data-alvo=".listas-grid">
+            <button type="button" role="tab" data-ordem="relevantes" aria-selected="true">Mais relevantes</button>
+            <button type="button" role="tab" data-ordem="recentes" aria-selected="false">Recentes</button>
+        </div>
+
         <div class="listas-grid">
             <?php if ($idLogadoHeader) echo cardCriarListaHtml(); ?>
             <?php foreach ($listas as $lista) echo cardListaHtml($conn, $lista); ?>
@@ -21,4 +26,4 @@
             <p class="empty-note">Nenhuma lista criada ainda.</p>
         <?php endif; ?>
     </main>
-<?php include "includes/fim.php"; ?>
+<?php $scripts = ['assets/js/comunidade/ordenar.js']; include "includes/fim.php"; ?>

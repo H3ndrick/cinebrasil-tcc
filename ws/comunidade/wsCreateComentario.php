@@ -19,7 +19,7 @@
             if ($idPost) notificarMencoes($conn, $comentario, $idUser, "post.php?idPost=$idElementoPai#containerPost-$idPost", 'num comentário em ' . getComunidadeById($conn, $postPai["comunidade_id"])["titulo"]);
 
             $response = $idPost
-                ? ['sucess' => true, 'mensagem' => 'Comentario criado com sucesso!', 'idComunidade' => $postPai["comunidade_id"]]
+                ? ['sucess' => true, 'mensagem' => 'Comentario criado com sucesso!', 'idComunidade' => $postPai["comunidade_id"], 'idComentario' => $idPost]
                 : ['sucess' => false, 'mensagem' => 'Algo deu errado, o comentário não foi criado com sucesso.'];
         }
 

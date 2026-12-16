@@ -9,6 +9,9 @@
         return r;
     }
     const form = (obj) => { const f = new FormData(); Object.entries(obj).forEach(([k, v]) => f.append(k, v)); return f; };
+    const celular = matchMedia('(max-width: 991.98px)').matches; // mesma quebra em que a lateral vai para baixo
+    const PASSO_CELULAR = 6;
+    let visiveis = celular ? PASSO_CELULAR : Infinity;
 
     // ---------- novo post (só no início) ----------
     const novo = document.getElementById('feedNovo');
@@ -52,6 +55,7 @@
             try {
                 const r = await post(dados);
                 lista.insertAdjacentHTML('afterbegin', r.html);
+                visiveis++; // o novo não empurra outro para fora
                 document.getElementById('feedVazio')?.remove();
                 novo.reset(); contar();
                 previa.hidden = true; previa.innerHTML = '';
@@ -84,15 +88,42 @@
     });
 
     // ---------- carregar mais ----------
+    // computador: carrega sozinho 3 vezes e depois só pelo botão, para o footer continuar alcançável.
+    // celular: lista curta e só pelo botão, para chegar logo aos tópicos da lateral
     const mais = document.getElementById('feedMais');
-    mais?.addEventListener('click', async () => {
-        mais.disabled = true;
-        const antes = [...lista.querySelectorAll('.feed-item')].pop()?.dataset.data || '';
-        const r = await (await fetch(`${WS}?acao=mais&antes=${encodeURIComponent(antes)}`)).json();
-        lista.insertAdjacentHTML('beforeend', r.html || '');
-        mais.disabled = false;
-        if (r.fim) mais.remove();
-    });
+    if (mais) {
+        let acabou = mais.classList.contains('hidden'), carregando = false;
+        const mostrar = () => {
+            const itens = [...lista.querySelectorAll('.feed-item')];
+            itens.forEach((item, i) => item.classList.toggle('hidden', i >= visiveis));
+            mais.classList.toggle('hidden', acabou && itens.length <= visiveis);
+        };
+        const carregar = async () => {
+            carregando = mais.disabled = true;
+            try {
+                if (!lista.querySelector('.feed-item.hidden')) { // não há escondidos: busca no servidor
+                    const antes = [...lista.querySelectorAll('.feed-item')].pop()?.dataset.data || '';
+                    const r = await (await fetch(`${WS}?acao=mais&antes=${encodeURIComponent(antes)}`)).json();
+                    if (!r.sucess) throw new Error(r.mensagem); // sessão expirada: não insere nada
+                    lista.insertAdjacentHTML('beforeend', r.html || '');
+                    acabou = r.fim;
+                }
+                visiveis += PASSO_CELULAR;
+                mostrar();
+            } finally { carregando = mais.disabled = false; }
+        };
+        mostrar();
+        mais.addEventListener('click', () => carregar().catch(err => alert(err.message)));
+        if (!celular) {
+            let automaticas = 3;
+            new IntersectionObserver(async ([entrada], observador) => {
+                if (!entrada.isIntersecting || carregando) return;
+                try { await carregar(); } catch { return observador.disconnect(); } // falhou: fica só o botão
+                observador.unobserve(mais);
+                if (--automaticas > 0) observador.observe(mais); // observar de novo confere se ainda está perto
+            }, { rootMargin: '600px' }).observe(mais);
+        }
+    }
 
     // ---------- "Que tal hoje?": sorteia outro filme da watchlist ----------
     const sorteio = document.getElementById('feedSorteio');

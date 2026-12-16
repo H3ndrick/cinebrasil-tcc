@@ -23,6 +23,10 @@
     $secaoAtual = $secoes[$paginaAtual] ?? $paginaAtual;
     // a nav é a mesma em todo o site; nas páginas com imagem no topo ela fica por cima da imagem
     $headerSobreposto = in_array($paginaAtual, ['index.php', 'filme.php', 'perfil.php', 'comunidade.php', 'lista.php']);
+    // "Voltar" em toda página interna (as do menu e o meu perfil não); sem página anterior, vai para a seção dela
+    $temVoltar = !isset($links[$paginaAtual]) && !in_array($paginaAtual, ['login.php', 'cadastro.php'])
+        && !($paginaAtual === 'perfil.php' && (int)($_GET['id'] ?? $idLogadoHeader) === (int)$idLogadoHeader);
+    $voltarPara = $paginaAtual !== 'perfil.php' && isset($secoes[$paginaAtual]) ? $secaoAtual : 'index.php';
 ?>
 <header class="site-header<?= $headerSobreposto ? ' site-header--sobre' : '' ?>" id="siteHeader">
     <nav class="navbar navbar-expand-lg navbar-dark">
@@ -125,6 +129,9 @@
         </div>
     </nav>
 </header>
+<?php if ($temVoltar): ?>
+<div class="container voltar-linha"><a class="voltar-link" href="<?= $voltarPara ?>" data-voltar aria-label="Voltar" title="Voltar"><i class="bi bi-arrow-left" aria-hidden="true"></i></a></div>
+<?php endif; ?>
 
 <!-- celular: navegação fixa embaixo, como em apps de rede social -->
 <nav class="tab-bar" aria-label="Navegação principal">
@@ -140,6 +147,15 @@
 </nav>
 
 <script>
+    // "Voltar": volta no histórico quando a página anterior é do próprio site; senão segue o link
+    document.querySelector('[data-voltar]')?.addEventListener('click', e => {
+        const antes = document.referrer ? new URL(document.referrer) : null;
+        if (e.ctrlKey || e.metaKey || !antes || antes.origin !== location.origin || antes.href === location.href
+            || history.length < 2<?php if ($idLogadoHeader): // logado não volta para a tela de entrar ?> || /\/(login|login2fa|cadastro)\.php$/.test(antes.pathname)<?php endif; ?>) return;
+        e.preventDefault();
+        history.back();
+    });
+
     // a nav escurece aos poucos conforme a rolagem (0 no topo, 1 após 300px)
     (() => {
         const header = document.getElementById('siteHeader');

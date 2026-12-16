@@ -21,6 +21,7 @@
         try {
             const r = await (await fetch('ws/feed/wsFeed.php', { method: 'POST', body: dados })).json();
             if (!r.sucess) throw new Error(r.mensagem);
+            lista.classList.add('aberta'); // o novo vai para o fim: não pode ficar recolhido
             lista.insertAdjacentHTML('beforeend', r.html);
             lista.lastElementChild.scrollIntoView({ block: 'nearest' });
             form.reset();
@@ -41,8 +42,4 @@
         b.closest('.feed-comentario').remove();
         atualizarTotal(-1);
     });
-
-    // vindo de uma notificação: destaca o comentário citado
-    const alvo = location.hash && document.querySelector(location.hash);
-    if (alvo?.classList.contains('feed-comentario')) alvo.classList.add('destacado');
 })();

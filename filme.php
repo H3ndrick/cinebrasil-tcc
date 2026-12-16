@@ -87,7 +87,7 @@
                         <button type="button" role="tab" data-ordem="recentes" aria-selected="false">Recentes</button>
                     </div>
                 </div>
-                <div id="container-avaliacoes-filme"></div>
+                <div id="container-avaliacoes-filme" class="limitada" data-rotulo="Mostrar mais análises"></div>
             </section>
             </div>
 
@@ -104,7 +104,7 @@
                         </div>
                         <div class="estrelas-grandes"><?= gerarEstrelas($minhaAnalise["nota"]) ?></div>
                         <?php if ($minhaAnalise["comentario"] !== ''): ?>
-                            <p class="minha-analise-texto"><?= textoComMencoes($conn, $minhaAnalise["comentario"]) ?></p>
+                            <p class="minha-analise-texto recolhivel"><?= textoComMencoes($conn, $minhaAnalise["comentario"]) ?></p>
                         <?php endif; ?>
                         <?php if ($minhaRetida): ?>
                             <p class="painel-aviso"><i class="bi bi-hourglass-split"></i> Em revisão pela moderação</p>

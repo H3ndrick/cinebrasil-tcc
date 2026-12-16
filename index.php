@@ -46,8 +46,8 @@
                         </div>
                         <div class="feed-previa" id="feedPrevia" hidden></div>
                         <div class="feed-novo-rodape">
-                            <label class="feed-acao" title="Imagem ou vídeo"><input type="file" id="feedMidia" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" hidden><i class="bi bi-image"></i> Mídia</label>
-                            <button type="button" class="feed-acao" id="feedArroba" title="Mencionar"><i class="bi bi-at"></i> Mencionar</button>
+                            <label class="feed-acao" title="Imagem ou vídeo"><input type="file" id="feedMidia" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" hidden><i class="bi bi-image"></i><span class="feed-novo-rotulo">Mídia</span></label>
+                            <button type="button" class="feed-acao" id="feedArroba" title="Mencionar" aria-label="Mencionar"><i class="bi bi-at"></i><span class="feed-novo-rotulo">Mencionar</span></button>
                             <span class="feed-contador" id="feedContador">500</span>
                             <button type="submit" class="btn btn-primary btn-sm px-3" id="feedPublicar">Publicar</button>
                         </div>
@@ -60,8 +60,8 @@
                 </div>
                 <?php if (!$feed): ?>
                     <p class="empty-note" id="feedVazio">Seu feed está vazio. Siga pessoas e entre em comunidades para ver o que elas publicam.</p>
-                <?php elseif (count($feed) >= 25): ?>
-                    <button type="button" class="btn btn-outline-light btn-sm d-block mx-auto mt-3" id="feedMais">Carregar mais</button>
+                <?php else: // escondido se veio tudo; o feed.js mostra de novo no celular, que exibe menos ?>
+                    <button type="button" class="btn btn-outline-light btn-sm d-block mx-auto mt-3<?= count($feed) < FEED_PAGINA ? ' hidden' : '' ?>" id="feedMais">Carregar mais</button>
                 <?php endif; ?>
             </div>
 
