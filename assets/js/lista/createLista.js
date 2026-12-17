@@ -34,7 +34,7 @@ function createLista(){
     })
     .then(data => {
         if (!data.sucess) return document.getElementById('tituloError').textContent = data.mensagem;
-        sucesso('Lista criada!', () => location.assign(`lista.php?id=${data.idLista}`));
+        sucesso('Lista criada!', () => location.replace(`lista.php?id=${data.idLista}`));
     }).catch(error => {
         return;
     });

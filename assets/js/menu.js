@@ -241,7 +241,7 @@
         // o item era a própria página: sai dela
         if (card?.matches('.post-completo')) return location.assign(`comunidade.php?id=${document.getElementById('idComunidadeInput').value}`);
         if (card?.matches('.feed-item') && document.getElementById('feedComentar')) return location.assign('index.php');
-        if (card?.matches('.review-card')) return location.replace('perfil.php?categoria=avaliacoes'); // o reload voltaria para a primeira aba
+        if (card?.matches('.review-card')) return location.replace(`perfil.php?id=${botao.dataset.autor}&categoria=avaliacoes`); // o reload voltaria para a primeira aba
         // cards de lista somem; o resto (comentário de comunidade, página do filme, perfil) recarrega para acertar os totais
         if (!card?.matches('.feed-item, .feed-comentario, .post-card')) return location.reload();
         card.dispatchEvent(new Event('removido', { bubbles: true }));

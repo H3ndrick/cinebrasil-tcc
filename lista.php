@@ -6,6 +6,7 @@
     $lista = getListaById($conn, $idLista);
 
     if(!$lista){
+        exigirLoginPagina($conn); // visitante vai ao login, igual para lista privada: nada é revelado
         header("Location: listas.php");
         exit();
     }
@@ -17,6 +18,7 @@
     // quem bloqueou o visitante não aparece para ele
     // lista privada ou de conta privada que não sigo também não abre
     if (($idUserAtual && bloqueou($conn, $lista["idCriadorLista"], $idUserAtual)) || !podeVerLista($conn, $idUserAtual, $lista)) {
+        exigirLoginPagina($conn); // pode ser o dono ou um seguidor deslogado: entra e volta
         header("Location: listas.php");
         exit();
     }

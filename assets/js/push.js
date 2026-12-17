@@ -8,6 +8,7 @@
     if (!suporte) avisar('Este navegador não recebe notificações. No iPhone, instale o app e abra por ele.');
     if (!('serviceWorker' in navigator)) return;
     navigator.serviceWorker.register('sw.js').catch(() => {});
+    if (document.querySelector('script[src*="visitante.js"]')) return; // sem login o wsPush só devolveria 401
     if (!suporte) return;
 
     const chamar = async (acao, endpoint) =>

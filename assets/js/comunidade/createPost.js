@@ -47,7 +47,7 @@ function criarPost(){
     })
     .then(data => {
         if (!data.sucess) return document.getElementById('erroConteudo').innerText = data.mensagem;
-        sucesso('Publicado!', () => location.assign(`comunidade.php?id=${data.idComunidade}`));
+        sucesso('Publicado!', () => location.replace(`comunidade.php?id=${data.idComunidade}`));
     }).catch(error => {
         return;
     });

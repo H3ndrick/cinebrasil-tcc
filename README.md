@@ -125,7 +125,9 @@ cinebrasil-tcc/
 
 2. Coloque a pasta dentro de `htdocs` do XAMPP (ou da pasta equivalente no WAMP) e inicie o Apache e o MySQL.
 
-3. Importe o arquivo `scripts/banco.sql` no MySQL. Ele apaga e recria o banco `cinema` do zero. Se o seu banco foi criado antes da versão com confirmação de e-mail, rode também os arquivos da pasta `scripts/migrations`.
+3. Prepare o banco:
+   - instalação nova: importe `scripts/banco.sql` no MySQL. Ele apaga e recria o banco `cinema` do zero;
+   - banco que já existe: não importe o `banco.sql`. Rode os arquivos de `scripts/migrations` que ainda faltam; a `004_push.sql` cria a tabela das notificações (selecione o banco antes de rodar).
 
 4. Copie `config/env.example.php` para `config/env.php` e preencha:
    - `DB_*`: dados de conexão com o banco (no XAMPP, usuário `root` sem senha);
@@ -135,4 +137,6 @@ cinebrasil-tcc/
 
    O arquivo `config/env.php` não vai para o Git. Sem SMTP configurado, os e-mails são gravados em `storage/mail.log`, o que basta para testar localmente.
 
-5. Abra no navegador: http://localhost/cinebrasil-tcc
+5. Para as notificações no aparelho, gere as chaves uma vez com `php scripts/gerar_vapid.php` (no XAMPP, `C:\xampp\php\php.exe`). Elas ficam em `storage/vapid.php`; sem elas, as notificações ficam desligadas.
+
+6. Abra no navegador: http://localhost/cinebrasil-tcc

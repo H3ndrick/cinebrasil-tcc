@@ -24,7 +24,7 @@ async function atualizar(){
     .then(data => {
 
         if(data.sucess){
-            sucesso('Lista salva!', () => location.assign(`lista.php?id=${data.id}`));
+            sucesso('Lista salva!', () => location.replace(`lista.php?id=${data.id}`));
         } else{
             document.getElementById('erroCadastro').innerText = data.mensagem;
         }
