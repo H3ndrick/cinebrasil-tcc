@@ -146,6 +146,10 @@
     </a>
 </nav>
 
+<?php if (!$idLogadoHeader): ?>
+<script src="assets/js/visitante.js?v=<?= @filemtime(__DIR__ . '/../assets/js/visitante.js') ?>"></script>
+<?php endif; ?>
+
 <script>
     // "Voltar": volta no histórico quando a página anterior é do próprio site; senão segue o link
     document.querySelector('[data-voltar]')?.addEventListener('click', e => {

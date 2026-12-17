@@ -2,15 +2,18 @@
     include "includes/functions.php";
 
     $conn = connect();
-    $eu = exigirLoginPagina($conn);
+    $eu = idUsuarioLogado($conn); // visitante lê o que é público
     $post = getFeedPost($conn, (int)($_GET["id"] ?? 0));
     // post apagado ou de alguém com bloqueio comigo → volta ao início
     if (!$post || bloqueou($conn, $post["autor"], $eu) || bloqueou($conn, $eu, $post["autor"]) || !podeVerPerfil($conn, $eu, $post["autor"])) {
+        // visitante pode ser um seguidor deslogado: entra e volta. Vale também para post inexistente, para não revelar nada
+        if (!$eu) exigirLoginPagina($conn);
         header("Location: index.php");
         exit();
     }
     $comentarios = getFeedComentarios($conn, $post["id"], $eu);
-    $scripts = ['assets/js/denunciar.js', 'assets/js/feed/feed.js', 'assets/js/feed/comentarios.js'];
+    $scripts = ['assets/js/denunciar.js', 'assets/js/feed/feed.js'];
+    if ($eu) $scripts[] = 'assets/js/feed/comentarios.js';
 
     include "includes/head.php";
     include "includes/header.php";
@@ -20,6 +23,7 @@
 
         <section class="feed-comentarios" id="comentarios">
             <h2><?= count($comentarios) ?> <?= count($comentarios) === 1 ? 'comentário' : 'comentários' ?></h2>
+            <?php if ($eu): ?>
             <form class="feed-comentar" id="feedComentar" data-post="<?= (int)$post["id"] ?>" novalidate>
                 <textarea name="texto" class="form-control" rows="2" maxlength="500" placeholder="Escreva um comentário. Use @ para mencionar" aria-label="Comentário" data-mencoes data-enviar-enter required></textarea>
                 <input type="hidden" name="mencoes" value="[]">
@@ -28,6 +32,9 @@
                     <button type="submit" class="btn btn-primary btn-sm px-3">Comentar</button>
                 </div>
             </form>
+            <?php else: ?>
+                <p class="text-center"><a href="login.php" class="btn btn-pilula btn-primary"><i class="bi bi-chat"></i> Entre para comentar</a></p>
+            <?php endif; ?>
             <div id="listaComentarios" class="limitada">
                 <?php foreach ($comentarios as $c) echo feedComentarioHtml($conn, $c, $eu, $post["autor"]); ?>
             </div>

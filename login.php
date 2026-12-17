@@ -2,8 +2,9 @@
     include "includes/functions.php";
 
     $conn = connect();
+    $volta = destinoAposLogin($_GET['volta'] ?? null);
     if (idUsuarioLogado($conn)) {
-        header("Location: perfil.php");
+        header("Location: $volta");
         exit();
     }
 
@@ -18,6 +19,7 @@
             <h1 class="auth-title">Entrar</h1>
 
             <form method="post" id="loginForm" novalidate>
+                <input type="hidden" name="volta" value="<?= e($volta) ?>">
                 <div class="mb-3">
                     <label for="email" class="form-label">E-mail</label>
                     <div class="campo-icone">

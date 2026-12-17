@@ -2,7 +2,7 @@
     include "includes/functions.php";
 
     $conn = connect();
-    $idUsuario = exigirLoginPagina($conn);
+    $idUsuario = idUsuarioLogado($conn); // leitura aberta; o privado continua só para membros
     $idComunidade = (int)($_GET["id"] ?? 0);
     $comunidade = getComunidadeById($conn, $idComunidade);
 

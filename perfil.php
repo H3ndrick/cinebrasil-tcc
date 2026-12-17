@@ -2,7 +2,8 @@
 include "includes/functions.php";
 
 $conn = connect();
-$idLogado = exigirLoginPagina($conn);
+// o perfil dos outros é aberto a visitante; sem ?id= é o meu, que exige conta
+$idLogado = isset($_GET["id"]) ? idUsuarioLogado($conn) : exigirLoginPagina($conn);
 $idUser = isset($_GET["id"]) ? (int)$_GET["id"] : $idLogado;
 $user = getUsuarioById($conn, $idUser);
 
@@ -74,7 +75,7 @@ include "includes/head.php";
     $podeVer = podeVerPerfil($conn, $idLogado, $idUser);
     $followersCount = getFollowersCount($conn, $idUser);
     $followingCount = getFollowingCount($conn, $idUser);
-    $usuarioLogado = getUsuarioById($conn, $idLogado);
+    $usuarioLogado = $idLogado ? getUsuarioById($conn, $idLogado) : null;
     ?>
 
     <main class="">
@@ -292,7 +293,7 @@ include "includes/head.php";
     $seguidores = array_filter(array_map(fn($r) => getUsuarioById($conn, $r["id_usuario_seguidor"]), getFollowersIds($conn, $idUser)));
     $seguindo = array_filter(array_map(fn($r) => getUsuarioById($conn, $r["id_usuario_seguindo"]), getFollowingIds($conn, $idUser)));
     ?>
-    <?php if (!$euBloqueei): ?>
+    <?php if (!$euBloqueei && $podeVer): ?>
     <!-- seguidores/seguindo: fora do trilho dos tópicos, com o próprio scroll entre as duas abas -->
     <div class="modal fade" id="modalConexoes" tabindex="-1" aria-labelledby="modalConexoesTitulo" aria-hidden="true" data-aba="<?= $categoria == 'seguindo' ? 1 : 0 ?>">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
@@ -377,7 +378,7 @@ include "includes/head.php";
     <!-- denúncia: motivo obrigatório, detalhes opcionais (obrigatórios em "Outro motivo") -->
     <?= modalDenunciaHtml() ?>
     <?php endif; ?>
-    <template id="cardEu"><?= cardUsuarioHtml($conn, $usuarioLogado, $idLogado) ?></template>
+    <?php if ($idLogado): ?><template id="cardEu"><?= cardUsuarioHtml($conn, $usuarioLogado, $idLogado) ?></template><?php endif; ?>
 
     <?php
         include ('includes/footer.php'); 
@@ -517,7 +518,7 @@ include "includes/head.php";
         }
     });
 
-    <?php if (in_array($categoria, ['seguidores', 'seguindo'])): ?>
+    <?php if ($podeVer && !$euBloqueei && in_array($categoria, ['seguidores', 'seguindo'])): ?>
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalConexoes')).show();
     <?php endif; ?>
 </script>

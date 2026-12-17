@@ -2,7 +2,7 @@
     include "includes/functions.php";
 
     $conn = connect();
-    $idUsuario = exigirLoginPagina($conn);
+    $idUsuario = idUsuarioLogado($conn); // visitante lê o que é público
     $idPost = (int)($_GET["idPost"] ?? 0);
 
     $post = getPostById($conn, $idPost);
@@ -21,7 +21,8 @@
     $podeModerar = podeModerarComunidade($conn, $post["comunidade_id"], $idUsuario);
     // comentários retidos só aparecem na aba Retidos de quem modera
     $comentarios = array_values(array_filter(getComentariosByIdElementoPai($conn, $idPost), fn($c) => !isPostRetido($conn, $c["id"]) && !in_array((int)$c["usuario_id"], $bloqueadoPor, true) && podeVerPerfil($conn, $idUsuario, $c["usuario_id"])));
-    $scripts = ['assets/js/comunidade/main.js', 'assets/js/comunidade/votosPost.js', 'assets/js/comunidade/ordenar.js', 'assets/js/comunidade/createComentario.js', 'assets/js/denunciar.js'];
+    $scripts = ['assets/js/comunidade/main.js', 'assets/js/comunidade/votosPost.js', 'assets/js/comunidade/ordenar.js', 'assets/js/denunciar.js'];
+    if ($idUsuario) $scripts[] = 'assets/js/comunidade/createComentario.js';
 
     include "includes/head.php";
     include "includes/header.php";
@@ -47,6 +48,7 @@
                 <?php endif; ?>
             </div>
 
+            <?php if ($idUsuario): ?>
             <form method="post" class="comentar-form" id="formComentario">
                 <input type="hidden" name="idElementoPai" value="<?= $idPost ?>">
                 <label for="comentario" class="visually-hidden">Comentário</label>
@@ -57,6 +59,9 @@
                     <button class="btn btn-primary" id="btnCriarPublicacao">Comentar</button>
                 </div>
             </form>
+            <?php else: ?>
+                <p class="text-center"><a href="login.php" class="btn btn-pilula btn-primary"><i class="bi bi-chat"></i> Entre para comentar</a></p>
+            <?php endif; ?>
 
             <?php if ($comentarios): ?>
                 <div id="lista-comentarios" class="limitada">

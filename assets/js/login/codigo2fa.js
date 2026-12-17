@@ -44,7 +44,7 @@
             campo.classList.add('certo');
             botao.classList.replace('btn-primary', 'btn-success');
             botao.innerHTML = '<i class="bi bi-check-circle-fill"></i> Código confirmado';
-            setTimeout(() => location.assign(r.redirect), 700);
+            setTimeout(() => location.replace(r.redirect), 700);
         } catch {
             falhar('Não foi possível confirmar agora. Tente de novo.');
         }

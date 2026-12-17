@@ -2,11 +2,7 @@
     include "includes/conta.php";
 
     $conn = connect();
-    $idUsuarioLogado = idUsuarioLogado($conn);
-    if (!$idUsuarioLogado) {
-        header("Location: login.php");
-        exit();
-    }
+    $idUsuarioLogado = exigirLoginPagina($conn);
     $usuario = getContaById($conn, $idUsuarioLogado);
 
     include "includes/head.php";

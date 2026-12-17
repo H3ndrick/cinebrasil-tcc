@@ -14,6 +14,7 @@
     }
 
     $conn = connect();
+    $destino = destinoAposLogin($pendente['volta'] ?? null);
     $erro = $aviso = '';
     // o envio automático do código (codigo2fa.js) pede JSON; sem JS o formulário segue normal
     $querJson = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json');
@@ -38,8 +39,8 @@
             limparTentativas('2fa');
             limparTentativas('login');
             iniciarSessaoUsuario($conn, $pendente['id']);
-            if ($querJson) responderJson(['success' => true, 'redirect' => 'perfil.php']);
-            header("Location: perfil.php");
+            if ($querJson) responderJson(['success' => true, 'redirect' => $destino]);
+            header("Location: $destino");
             exit();
         } else {
             registrarTentativa('2fa', 900);
@@ -78,7 +79,7 @@
                 <button type="submit" class="btn btn-outline-light w-100">Reenviar código</button>
             </form>
 
-            <p class="auth-foot"><a href="login.php">Voltar para o login</a></p>
+            <p class="auth-foot"><a href="login.php?volta=<?= e(urlencode($destino)) ?>">Voltar para o login</a></p>
         </div>
     </main>
 <?php include "includes/fim.php"; ?>

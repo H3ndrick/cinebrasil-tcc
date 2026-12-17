@@ -105,12 +105,14 @@
     function perfilGosto($conn, $idUsuario){
         $pontos = array_fill_keys(getGostos($conn, $idUsuario), 2.0);
         $vistos = [];
-        $stmt = mysqli_prepare($conn, "SELECT f.*, a.nota FROM analises a JOIN filmes f ON f.id = a.id_filme WHERE a.id_usuario = ? ORDER BY a.criado_em DESC LIMIT 40");
+        $stmt = mysqli_prepare($conn, "SELECT f.*, a.nota, EXISTS(SELECT 1 FROM avaliacoesretidas r WHERE r.idFilme = a.id_filme AND r.idUsuario = a.id_usuario) AS retida
+            FROM analises a JOIN filmes f ON f.id = a.id_filme WHERE a.id_usuario = ? ORDER BY a.criado_em DESC LIMIT 40");
         mysqli_stmt_bind_param($stmt, "i", $idUsuario);
         mysqli_stmt_execute($stmt);
         foreach (mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC) as $f) {
             $d = detalhesFilme($f);
             $vistos[] = $d['tmdb'] ?? (int)$f['id'];
+            if ($f['retida']) continue; // não pesa no gosto (o perfil é público)
             foreach ($d['generos'] ?? [] as $g) $pontos[$g] = ($pontos[$g] ?? 0) + ($f['nota'] - 3);
         }
         arsort($pontos);
@@ -312,11 +314,17 @@
         return $id;
     }
 
-    // Para páginas: redireciona para o login se não houver sessão válida
+    // para onde ir depois de entrar: só página deste site ("nome.php?..."), nunca outro domínio nem de volta às telas de conta
+    function destinoAposLogin($volta){
+        return is_string($volta) && preg_match('/^(?!(?:login|login2fa|cadastro|esqueciSenha|redefinirSenha|verificarEmail|sucessoCadastro)\.php)[a-z0-9]+\.php(?:[?#][!-~]*)?\z/i', $volta) ? $volta : 'perfil.php';
+    }
+
+    // Para páginas: redireciona para o login se não houver sessão válida; depois de entrar, volta para cá
     function exigirLoginPagina($conn){
         $id = idUsuarioLogado($conn);
         if(!$id){
-            header("Location: login.php");
+            $volta = basename($_SERVER["SCRIPT_NAME"]) . (empty($_SERVER["QUERY_STRING"]) ? '' : "?{$_SERVER["QUERY_STRING"]}");
+            header("Location: login.php?volta=" . urlencode($volta));
             exit();
         }
         return $id;
@@ -666,7 +674,7 @@
         $meu = $eu && (int)$post["usuario_id"] === (int)$eu;
         $link = $post["elemento_pai_id"] ? 'post.php?idPost=' . (int)$post["elemento_pai_id"] . "#containerPost-$id" : "post.php?idPost=$id";
         return menuHtml($link,
-            ($eu && !$meu ? itemMenuHtml('flag', 'Denunciar', ['denunciar' => 'post', 'id-post' => $id, 'nome' => $nomeAutor]) : '')
+            (!$meu ? itemMenuHtml('flag', 'Denunciar', ['denunciar' => 'post', 'id-post' => $id, 'nome' => $nomeAutor]) : '')
             . ($podeModerar ? itemMenuHtml('eye-slash', 'Reter', ['reter' => 'post', 'id' => $id]) : '')
             . ($meu ? itemMenuHtml('trash3', 'Excluir', ['excluir' => 'post', 'id' => $id], true) : ''));
     }
@@ -681,7 +689,7 @@
         $meu = $eu && (int)$idAutor === (int)$eu;
         return menuHtml("filme.php?id=$idFilme#avaliacao-$idFilme-" . (int)$idAutor,
             itemMenuHtml('image', 'Compartilhar imagem', dadosImagemAvaliacao($conn, $filme, $nomeAutor, $analise))
-            . ($eu && !$meu ? itemMenuHtml('flag', 'Denunciar', ['denunciar' => 'analise', 'id-filme' => $idFilme, 'id-autor' => (int)$idAutor, 'nome' => $nomeAutor]) : '')
+            . (!$meu ? itemMenuHtml('flag', 'Denunciar', ['denunciar' => 'analise', 'id-filme' => $idFilme, 'id-autor' => (int)$idAutor, 'nome' => $nomeAutor]) : '')
             . ($isAdm ? itemMenuHtml('eye-slash', 'Reter', ['reter' => 'analise', 'id' => $idFilme, 'autor' => (int)$idAutor]) : '')
             . ($meu ? itemMenuHtml('trash3', 'Excluir', ['excluir' => 'analise', 'id' => $idFilme, 'autor' => (int)$idAutor], true) : ''));
     }
@@ -719,7 +727,7 @@
                 . '<a class="feed-acao" href="postFeed.php?id=' . (int)$item["id"] . '#comentarios"><i class="bi bi-chat"></i> ' . ($nComentarios ?: 'Comentar') . '</a>';
             $menu = menuHtml($destino, $item["autor"] == $eu
                 ? itemMenuHtml('trash3', 'Excluir', ['excluir' => 'feed', 'id' => (int)$item["id"]], true)
-                : ($eu ? itemMenuHtml('flag', 'Denunciar', ['denunciar' => 'feed', 'id-feed' => (int)$item["id"], 'nome' => $autor["username"]]) : ''));
+                : itemMenuHtml('flag', 'Denunciar', ['denunciar' => 'feed', 'id-feed' => (int)$item["id"], 'nome' => $autor["username"]]));
         } elseif ($item["tipo"] === 'comunidade') {
             $comunidade = getComunidadeById($conn, $item["comunidade_id"]);
             $acao = 'publicou em <a href="comunidade.php?id=' . (int)$item["comunidade_id"] . '">' . e($comunidade["titulo"] ?? 'comunidade') . '</a>';
@@ -789,13 +797,15 @@
 
     // números do usuário para a lateral: avaliações, média, gênero favorito, posts e saldo de votos
     function meusNumeros($conn, $eu){
-        $a = chatSql($conn, "SELECT COUNT(*) AS n, AVG(nota) AS media FROM analises WHERE id_usuario = ?", "i", $eu)[0];
+        // o perfil é aberto a visitante: avaliação retida não entra nos números (senão o filme e a nota vazam)
+        $visivel = "NOT EXISTS (SELECT 1 FROM avaliacoesretidas r WHERE r.idFilme = a.id_filme AND r.idUsuario = a.id_usuario)";
+        $a = chatSql($conn, "SELECT COUNT(*) AS n, AVG(nota) AS media FROM analises a WHERE id_usuario = ? AND $visivel", "i", $eu)[0];
         $p = chatSql($conn, "SELECT COUNT(DISTINCT p.id) AS posts, COALESCE(SUM(v.voto), 0) AS saldo FROM feed_posts p LEFT JOIN feed_votos v ON v.id_post = p.id WHERE p.id_usuario = ?", "i", $eu)[0];
         $gosto = perfilGosto($conn, $eu)['gosta'][0] ?? null;
-        $melhor = chatSql($conn, "SELECT f.id, f.titulo, a.nota FROM analises a JOIN filmes f ON f.id = a.id_filme WHERE a.id_usuario = ? ORDER BY a.nota DESC, a.criado_em DESC LIMIT 1", "i", $eu)[0] ?? null;
+        $melhor = chatSql($conn, "SELECT f.id, f.titulo, a.nota FROM analises a JOIN filmes f ON f.id = a.id_filme WHERE a.id_usuario = ? AND $visivel ORDER BY a.nota DESC, a.criado_em DESC LIMIT 1", "i", $eu)[0] ?? null;
         // quantas avaliações em cada nota, de meia em meia estrela: chave = nota x 2 (1 = 0,5 ... 10 = 5)
         $dist = array_fill(1, 10, 0);
-        foreach (chatSql($conn, "SELECT ROUND(nota * 2) AS e, COUNT(*) AS n FROM analises WHERE id_usuario = ? GROUP BY e", "i", $eu) as $r) if (isset($dist[(int)$r["e"]])) $dist[(int)$r["e"]] = (int)$r["n"];
+        foreach (chatSql($conn, "SELECT ROUND(nota * 2) AS e, COUNT(*) AS n FROM analises a WHERE id_usuario = ? AND $visivel GROUP BY e", "i", $eu) as $r) if (isset($dist[(int)$r["e"]])) $dist[(int)$r["e"]] = (int)$r["n"];
         return ['avaliacoes' => (int)$a["n"], 'media' => $a["media"] ? round($a["media"], 1) : null, 'genero' => GENEROS[$gosto] ?? null, 'posts' => (int)$p["posts"], 'saldo' => (int)$p["saldo"], 'melhor' => $melhor, 'dist' => $dist];
     }
 
@@ -2331,7 +2341,7 @@
     function exibirPost($conn, $post, $idUsuario, $isAdm = false, $completo = false){
         $autor = getUsuarioById($conn, $post["usuario_id"]);
         [$up, $down, $meu] = getVotosPost($conn, $post["id"], $idUsuario);
-        $qntComentarios = count(array_filter(getComentariosByIdElementoPai($conn, $post["id"]), fn($c) => podeVerPerfil($conn, $idUsuario, $c["usuario_id"]))); // só os que eu consigo ver
+        $qntComentarios = count(array_filter(getComentariosByIdElementoPai($conn, $post["id"]), fn($c) => !isPostRetido($conn, $c["id"]) && podeVerPerfil($conn, $idUsuario, $c["usuario_id"]))); // só os que eu consigo ver
         $link = 'post.php?idPost=' . (int)$post["id"];
         $titulo = e($post["titulo"]);
 

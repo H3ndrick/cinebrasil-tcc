@@ -69,7 +69,7 @@ function login() {
     .then(data => {
 
         if (data.success) {
-            window.location.href = data.doisFatores ? 'login2fa.php' : 'perfil.php';
+            window.location.replace(data.doisFatores ? 'login2fa.php' : data.redirect);
         } else {
             // Exibe a mensagem de erro caso o login não tenha sido bem-sucedido; conta banida/suspensa vira um aviso destacado
             const erro = document.getElementById('mensagemErro');

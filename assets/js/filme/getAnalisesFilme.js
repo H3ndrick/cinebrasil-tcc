@@ -100,7 +100,6 @@ document.querySelectorAll('.analises-abas button').forEach(aba => aba.addEventLi
 document.getElementById('container-avaliacoes-filme').addEventListener('click', e => {
     const botao = e.target.closest('.voto');
     if (!botao || botao.disabled) return;
-    if (!idLogadoAnalises) { window.location.href = 'login.php'; return; }
 
     const caixa = botao.closest('.votos');
     const analise = analisesFilme.find(a => a.id_filme == caixa.dataset.filme && a.id_usuario == caixa.dataset.autor);
