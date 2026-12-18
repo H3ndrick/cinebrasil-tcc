@@ -20,6 +20,7 @@
         header("Location: comunidade.php?id=" . (int)$comunidade["id"]);
         exit();
     }
+    $retido = isPostRetido($conn, $idPost); // só o autor e admins chegam aqui: veem, sem agir
     $podeModerar = podeModerarComunidade($conn, $post["comunidade_id"], $idUsuario);
     // comentários retidos só aparecem na aba Retidos de quem modera
     $comentarios = array_values(array_filter(getComentariosByIdElementoPai($conn, $idPost), fn($c) => !isPostRetido($conn, $c["id"]) && !in_array((int)$c["usuario_id"], $bloqueadoPor, true) && podeVerPerfil($conn, $idUsuario, $c["usuario_id"])));
@@ -37,7 +38,7 @@
         </a>
 
         <input type="hidden" id="idComunidadeInput" value="<?= (int)$comunidade["id"] ?>">
-        <?php exibirPost($conn, $post, $idUsuario, $podeModerar, true); ?>
+        <?php exibirPost($conn, $post, $idUsuario, $podeModerar, true, $retido); ?>
 
         <section class="post-comentarios" id="comentarios">
             <div class="analises-topo">
@@ -50,7 +51,9 @@
                 <?php endif; ?>
             </div>
 
-            <?php if ($idUsuario): ?>
+            <?php if ($retido): ?>
+                <p class="painel-aviso"><i class="bi bi-hourglass-split"></i> Em revisão pela moderação</p>
+            <?php elseif ($idUsuario): ?>
             <form method="post" class="comentar-form" id="formComentario">
                 <input type="hidden" name="idElementoPai" value="<?= $idPost ?>">
                 <label for="comentario" class="visually-hidden">Comentário</label>

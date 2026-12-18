@@ -63,23 +63,24 @@
                                 <?php if ($totalPendencias): ?><span class="admin-pendencias" aria-label="<?= $totalPendencias ?> pendências"><?= $totalPendencias > 99 ? '99+' : $totalPendencias ?></span><?php endif; ?>
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end menu-admin">
+                                <li class="menu-admin-titulo">Administração</li>
                                 <li><a class="menu-admin-item" href="usuarios.php">
                                     <span class="menu-admin-icone"><i class="bi bi-people"></i></span>
-                                    <strong>Usuários</strong>
+                                    <span><strong>Usuários</strong><small>Buscar e moderar contas</small></span>
                                 </a></li>
                                 <li><a class="menu-admin-item" href="denuncias.php">
                                     <span class="menu-admin-icone"><i class="bi bi-flag"></i></span>
-                                    <strong>Denúncias</strong>
+                                    <span><strong>Denúncias</strong><small>Conteúdo denunciado por usuários</small></span>
                                     <?php if ($pendenciasAdm['denuncias']): ?><span class="menu-admin-qnt"><?= $pendenciasAdm['denuncias'] ?></span><?php endif; ?>
                                 </a></li>
                                 <li><a class="menu-admin-item" href="comentariosRetidos.php">
                                     <span class="menu-admin-icone"><i class="bi bi-hourglass-split"></i></span>
-                                    <strong>Comentários retidos</strong>
+                                    <span><strong>Comentários retidos</strong><small>Publicações e avaliações em revisão</small></span>
                                     <?php if ($pendenciasAdm['retidos']): ?><span class="menu-admin-qnt"><?= $pendenciasAdm['retidos'] ?></span><?php endif; ?>
                                 </a></li>
                                 <li><a class="menu-admin-item" href="sugestoes.php">
                                     <span class="menu-admin-icone"><i class="bi bi-lightbulb"></i></span>
-                                    <strong>Sugestões e catálogo</strong>
+                                    <span><strong>Sugestões e catálogo</strong><small>Pedidos de filmes e ajustes no catálogo</small></span>
                                     <?php if ($pendenciasAdm['sugestoes']): ?><span class="menu-admin-qnt"><?= $pendenciasAdm['sugestoes'] ?></span><?php endif; ?>
                                 </a></li>
                             </ul>

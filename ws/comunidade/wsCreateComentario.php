@@ -11,6 +11,8 @@
 
         if($postPai && !podeVerPost($conn, $postPai, $idUser)){
             $response = ['sucess' => false, 'mensagem' => 'Você não tem acesso a esta publicação.'];
+        } else if($postPai && isPostRetido($conn, $postPai["id"])){
+            $response = ['sucess' => false, 'mensagem' => 'Esta publicação está em revisão pela moderação.'];
         } else if($comentario === '' || !$postPai){
             $response = ['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.'];
         } else {

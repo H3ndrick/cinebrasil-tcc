@@ -208,8 +208,11 @@
                     ' . ($lista["descricao"] !== '' ? '<p class="lista-desc">' . e($lista["descricao"]) . '</p>' : '') . '
                     <div class="lista-meta">
                         <span class="lista-meta-autor"><img src="' . e($criador["foto"] ?? '') . '" alt="">' . e($criador["username"] ?? '') . '</span>
-                        <span class="lista-meta-qnt">' . (!empty($lista["privada"]) ? '<i class="bi bi-lock-fill" title="Privada"></i> ' : '') . '<i class="bi bi-film"></i> ' . $qnt . '</span>
-                        <span class="lista-meta-qnt" title="Salva ' . $salvos . ($salvos === 1 ? ' vez' : ' vezes') . '"><i class="bi bi-bookmark"></i> ' . $salvos . '</span>
+                        <span class="lista-stats">
+                            ' . (!empty($lista["privada"]) ? '<span title="Privada"><i class="bi bi-lock-fill"></i></span>' : '') . '
+                            <span title="' . $qnt . ($qnt === 1 ? ' filme' : ' filmes') . '"><i class="bi bi-film"></i> ' . $qnt . '</span>
+                            <span><i class="bi bi-bookmark-fill"></i> ' . $salvos . ($salvos === 1 ? ' Salvo' : ' Salvos') . '</span>
+                        </span>
                     </div>
                 </div>
             </a>';
@@ -669,14 +672,14 @@
     }
 
     // publicação ou comentário de comunidade
-    function menuPostHtml($post, $nomeAutor, $eu, $podeModerar){
+    function menuPostHtml($post, $nomeAutor, $eu, $podeModerar, $retido = false){
         $id = (int)$post["id"];
         $meu = $eu && (int)$post["usuario_id"] === (int)$eu;
         $link = $post["elemento_pai_id"] ? 'post.php?idPost=' . (int)$post["elemento_pai_id"] . "#containerPost-$id" : "post.php?idPost=$id";
         return menuHtml($link,
             (!$meu ? itemMenuHtml('flag', 'Denunciar', ['denunciar' => 'post', 'id-post' => $id, 'nome' => $nomeAutor]) : '')
             . ($podeModerar ? itemMenuHtml('eye-slash', 'Reter', ['reter' => 'post', 'id' => $id]) : '')
-            . ($meu ? itemMenuHtml('trash3', 'Excluir', ['excluir' => 'post', 'id' => $id], true) : ''));
+            . ($meu && !$retido ? itemMenuHtml('trash3', 'Excluir', ['excluir' => 'post', 'id' => $id], true) : '')); // retido: só leitura para o autor
     }
 
     // avaliação: além do link, vira imagem (menu.js desenha com estes dados)
@@ -1990,11 +1993,15 @@
         if(!$post || !podeModerarComunidade($conn, $post["comunidade_id"], $idUsuario)){
             responderJson(['sucess' => false, 'success' => false, 'mensagem' => 'Acesso negado.'], 403);
         }
+        // quem modera a comunidade não libera nem apaga a própria publicação retida: só o admin do site decide
+        if($post["usuario_id"] == $idUsuario && !isAdm($conn, $idUsuario) && isPostRetido($conn, $post["id"])){
+            responderJson(['sucess' => false, 'success' => false, 'mensagem' => 'Sua publicação está em revisão pela moderação do site.'], 403);
+        }
         return $post;
     }
 
     // cartão de conteúdo retido: chip com o tipo, onde foi feito, autor, conteúdo e a origem (post respondido ou filme)
-    function cartaoRetidoHtml($tipo, $rotulo, $icone, $ondeHtml, $autor, $dataHora, $extraAutor, $corpoHtml, $origemHtml, $dados){
+    function cartaoRetidoHtml($tipo, $rotulo, $icone, $ondeHtml, $autor, $dataHora, $extraAutor, $corpoHtml, $origemHtml, $dados, $comAcoes = true){
         return '
             <article class="retido" data-tipo-retido="' . $tipo . '" ' . $dados . '>
                 <header class="retido-cab">
@@ -2009,12 +2016,13 @@
                 </div>
                 ' . $corpoHtml . '
                 ' . $origemHtml . '
-                <footer class="retido-rodape">
+                ' . ($comAcoes ? '<footer class="retido-rodape">
                     <div class="membro-acoes retido-acoes">
                         <a href="#" data-retido="excluir"><i class="bi bi-trash3"></i> Excluir</a>
                         <a href="#" data-retido="liberar"><i class="bi bi-check2"></i> Liberar</a>
                     </div>
-                </footer>
+                </footer>' : '<footer class="retido-rodape"><span class="painel-aviso"><i class="bi bi-hourglass-split"></i> Em revisão pelo admin do site</span></footer>') . '
+
             </article>';
     }
 
@@ -2054,7 +2062,8 @@
             . '<div class="post-conteudo retido-conteudo">' . mencoesParaLinks($conn, sanitizeHtml($post["comentario"])) . '</div>';
 
         return cartaoRetidoHtml($tipo, $rotulo, $icone, $onde, $autor, $post["data_hora"], '', $corpo, $origem,
-            'id="retido-' . $id . '" data-tipo="post" data-id="' . $id . '"');
+            'id="retido-' . $id . '" data-tipo="post" data-id="' . $id . '"',
+            !($post["usuario_id"] == idUsuarioLogado($conn) && !isAdm($conn, idUsuarioLogado($conn)))); // o autor-moderador só vê
     }
 
     // ---------- Central de comentários retidos (admin do site) ----------
@@ -2338,7 +2347,7 @@
     }
 
     // card de publicação: no feed vira link para o post; $completo mostra o texto inteiro (página do post)
-    function exibirPost($conn, $post, $idUsuario, $isAdm = false, $completo = false){
+    function exibirPost($conn, $post, $idUsuario, $isAdm = false, $completo = false, $retido = false){
         $autor = getUsuarioById($conn, $post["usuario_id"]);
         [$up, $down, $meu] = getVotosPost($conn, $post["id"], $idUsuario);
         $qntComentarios = count(array_filter(getComentariosByIdElementoPai($conn, $post["id"]), fn($c) => !isPostRetido($conn, $c["id"]) && podeVerPerfil($conn, $idUsuario, $c["usuario_id"]))); // só os que eu consigo ver
@@ -2352,11 +2361,11 @@
                     <a href="perfil.php?id=' . (int)$autor["id"] . '" class="post-nome' . classeMeu($autor["id"], $idUsuario) . '">' . e($autor["username"]) . seloHtml($autor["id"]) . '</a>
                     <time datetime="' . e($post["data_hora"]) . '">' . tempoRelativo($post["data_hora"]) . '</time>
                 </header>
-                ' . menuPostHtml($post, $autor["username"], $idUsuario, $isAdm) . '
+                ' . menuPostHtml($post, $autor["username"], $idUsuario, $isAdm, $retido) . '
                 ' . ($completo ? '<h1 class="post-titulo">' . $titulo . '</h1>' : '<h3 class="post-titulo"><a href="' . $link . '" class="post-link">' . $titulo . '</a></h3>') . '
                 <div class="post-conteudo' . ($completo ? '' : ' recolhivel') . '">' . mencoesParaLinks($conn, sanitizeHtml($post["comentario"])) . '</div>
                 <footer class="post-rodape">
-                    ' . votosPostHtml($post["id"], $up, $down, $meu) . '
+                    ' . ($retido ? '<span class="painel-aviso"><i class="bi bi-hourglass-split"></i> Em revisão pela moderação</span>' : votosPostHtml($post["id"], $up, $down, $meu)) . '
                     <a href="' . $link . '#comentarios" class="post-acao"><i class="bi bi-chat"></i> ' . $qntComentarios . '</a>
                 </footer>
             </article>';

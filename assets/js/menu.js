@@ -14,7 +14,7 @@
         catch { prompt('Copie o link:', url); }
     }
 
-    // ---------- imagem da avaliação (1080x1350) ----------
+    // ---------- imagem da avaliação (1080x1920, 9:16) ----------
     const carregar = src => new Promise(resolve => {
         const img = new Image(), url = new URL(src, location.href);
         if (url.origin !== location.origin) {
@@ -64,98 +64,125 @@
 
     async function desenharAvaliacao(d) {
         const [capa, logo] = await Promise.all([carregar(d.capa), carregar('assets/img/logo-icone.png')]);
-        const canvas = Object.assign(document.createElement('canvas'), { width: 1080, height: 1350 });
+        const L = 1080, A = 1920; // 9:16
+        const canvas = Object.assign(document.createElement('canvas'), { width: L, height: A });
         const ctx = canvas.getContext('2d');
         const fonte = getComputedStyle(document.body).fontFamily;
-        const escrever = (texto, y, tamanho, peso, cor) => { ctx.font = `${peso} ${tamanho}px ${fonte}`; ctx.fillStyle = cor; ctx.fillText(texto, 540, y); };
+        const escrever = (texto, y, tamanho, peso, cor) => { ctx.font = `${peso} ${tamanho}px ${fonte}`; ctx.fillStyle = cor; ctx.fillText(texto, L / 2, y); };
 
         // fundo: o próprio pôster desfocado e escurecido
         ctx.fillStyle = '#13141b';
-        ctx.fillRect(0, 0, 1080, 1350);
+        ctx.fillRect(0, 0, L, A);
         if (capa) {
             ctx.save();
-            ctx.filter = 'blur(50px)';
-            const escala = Math.max(1200 / capa.width, 1470 / capa.height);
-            ctx.drawImage(capa, 540 - capa.width * escala / 2, 675 - capa.height * escala / 2, capa.width * escala, capa.height * escala);
+            ctx.filter = 'blur(60px) saturate(1.3)';
+            const escala = Math.max((L + 200) / capa.width, (A + 200) / capa.height);
+            ctx.drawImage(capa, L / 2 - capa.width * escala / 2, A / 2 - capa.height * escala / 2, capa.width * escala, capa.height * escala);
             ctx.restore();
         }
-        const sombra = ctx.createLinearGradient(0, 0, 0, 1350);
-        sombra.addColorStop(0, 'rgba(19, 20, 27, .72)');
-        sombra.addColorStop(.55, 'rgba(19, 20, 27, .9)');
+        const sombra = ctx.createLinearGradient(0, 0, 0, A);
+        sombra.addColorStop(0, 'rgba(19, 20, 27, .55)');
+        sombra.addColorStop(.5, 'rgba(19, 20, 27, .86)');
         sombra.addColorStop(1, '#13141b');
         ctx.fillStyle = sombra;
-        ctx.fillRect(0, 0, 1080, 1350);
+        ctx.fillRect(0, 0, L, A);
+        const brilho = ctx.createRadialGradient(L / 2, 520, 40, L / 2, 520, 700); // luz azul atrás do pôster
+        brilho.addColorStop(0, 'rgba(123, 155, 255, .28)');
+        brilho.addColorStop(1, 'rgba(123, 155, 255, 0)');
+        ctx.fillStyle = brilho;
+        ctx.fillRect(0, 0, L, A);
 
-        // marca
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.font = `800 44px ${fonte}`;
-        const largMarca = ctx.measureText('CineBrasil').width + (logo ? 84 : 0);
-        if (logo) ctx.drawImage(logo, 540 - largMarca / 2, 46, 68, 68 * logo.height / logo.width);
-        ctx.fillStyle = '#fff';
-        ctx.fillText('CineBrasil', 540 - largMarca / 2 + (logo ? 84 : 0), 78);
         ctx.textAlign = 'center';
-
+        ctx.textBaseline = 'middle';
         const texto = d.texto.trim();
-        const desce = texto ? 0 : 130; // só a nota: o bloco fica no meio, sem um vazio embaixo
+        const PX = 315, PY = 120, PL = 450, PA = 675;
+
+        // mede o bloco (pôster até o @usuario) antes de desenhar, para centralizá-lo entre o topo e o rodapé
+        ctx.font = `800 68px ${fonte}`;
+        const titulo = linhas(ctx, d.imagem, 920, 2);
+        const yNota = PY + PA + 85 + titulo.length * 78 + 28;
+        const passo = 56, topo = yNota + 130, fim = A - 300; // sobra espaço para o @usuario e o rodapé
+        ctx.font = `400 38px ${fonte}`;
+        const ls = texto ? linhas(ctx, texto, 840, Math.max(1, Math.floor((fim - topo - 50) / passo))) : [];
+        const alt = ls.length * passo + 90;
+        const fundo = texto ? topo - 50 + alt : yNota + 70;
+        const desce = Math.max(0, Math.round(90 + (A - 190 - 90 - (fundo + 107 - PY)) / 2 - PY));
         ctx.translate(0, desce);
 
         // pôster
         ctx.save();
-        ctx.shadowColor = 'rgba(0, 0, 0, .65)';
-        ctx.shadowBlur = 50;
-        ctx.shadowOffsetY = 22;
+        ctx.shadowColor = 'rgba(0, 0, 0, .7)';
+        ctx.shadowBlur = 70;
+        ctx.shadowOffsetY = 30;
         ctx.fillStyle = '#222430';
         ctx.beginPath();
-        ctx.roundRect(370, 140, 340, 510, 22);
+        ctx.roundRect(PX, PY, PL, PA, 32);
         ctx.fill();
         ctx.restore();
         if (capa) {
             ctx.save();
             ctx.beginPath();
-            ctx.roundRect(370, 140, 340, 510, 22);
+            ctx.roundRect(PX, PY, PL, PA, 32);
             ctx.clip();
-            const escala = Math.max(340 / capa.width, 510 / capa.height);
-            ctx.drawImage(capa, 540 - capa.width * escala / 2, 395 - capa.height * escala / 2, capa.width * escala, capa.height * escala);
+            const escala = Math.max(PL / capa.width, PA / capa.height);
+            ctx.drawImage(capa, L / 2 - capa.width * escala / 2, PY + PA / 2 - capa.height * escala / 2, capa.width * escala, capa.height * escala);
             ctx.restore();
         }
 
-        ctx.font = `800 58px ${fonte}`;
-        let y = 725;
-        for (const linha of linhas(ctx, d.imagem, 940, 2)) { escrever(linha, y, 58, 800, '#fff'); y += 68; }
+        ctx.font = `800 68px ${fonte}`;
+        let y = PY + PA + 85;
+        for (const linha of titulo) { escrever(linha, y, 68, 800, '#fff'); y += 78; }
 
         // nota: cinco estrelas com preenchimento parcial
         const nota = Number(d.nota);
-        y += 14;
+        y += 28;
         for (let i = 0; i < 5; i++) {
-            const x = 357 + i * 66;
-            estrela(ctx, x, y, 30);
+            const x = 300 + i * 78;
+            estrela(ctx, x, y, 36);
             ctx.fillStyle = 'rgba(255, 255, 255, .18)';
             ctx.fill();
             ctx.save();
             ctx.beginPath();
-            ctx.rect(x - 30, y - 32, 60 * Math.max(0, Math.min(1, nota - i)), 64);
+            ctx.rect(x - 36, y - 38, 72 * Math.max(0, Math.min(1, nota - i)), 76);
             ctx.clip();
-            estrela(ctx, x, y, 30);
+            estrela(ctx, x, y, 36);
             ctx.fillStyle = '#7b9bff';
             ctx.fill();
             ctx.restore();
         }
         ctx.textAlign = 'left';
         ctx.fillStyle = '#fff';
-        ctx.font = `800 40px ${fonte}`;
-        ctx.fillText(nota.toFixed(1).replace('.', ','), 668, y + 2); // à direita das estrelas
+        ctx.font = `800 52px ${fonte}`;
+        ctx.fillText(nota.toFixed(1).replace('.', ','), 710, y + 2); // à direita das estrelas
         ctx.textAlign = 'center';
-        y += 84;
+        y += 70;
 
         if (texto) {
-            ctx.font = `400 36px ${fonte}`;
-            for (const linha of linhas(ctx, `“${texto}”`, 900, Math.floor((1230 - y) / 50) + 1)) { escrever(linha, y, 36, 400, '#dcdde6'); y += 50; }
+            ctx.fillStyle = 'rgba(255, 255, 255, .07)'; // cartão translúcido atrás da review
+            ctx.beginPath();
+            ctx.roundRect(70, topo - 50, L - 140, alt, 40);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, .1)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            let yt = topo + 22;
+            for (const linha of ls) { escrever(linha, yt, 38, 400, '#e6e7ef'); yt += passo; }
         }
+
+        // só o @usuario embaixo da review
+        escrever(`@${d.usuario}`, fundo + 85, 44, 700, '#9db4ff');
         ctx.translate(0, -desce);
-        ctx.fillStyle = 'rgba(255, 255, 255, .14)';
-        ctx.fillRect(440, 1262, 200, 2);
-        escrever(`avaliação de @${d.usuario}`, 1304, 32, 600, '#a2a3b3');
+
+        // rodapé: logo e nome do site
+        ctx.fillStyle = 'rgba(255, 255, 255, .12)';
+        ctx.fillRect(L / 2 - 60, A - 175, 120, 3);
+        ctx.font = `800 54px ${fonte}`;
+        const largMarca = ctx.measureText('CineBrasil').width + (logo ? 90 : 0);
+        ctx.textAlign = 'left';
+        if (logo) ctx.drawImage(logo, L / 2 - largMarca / 2, A - 126, 72, 72 * logo.height / logo.width);
+        ctx.fillStyle = '#fff';
+        ctx.fillText('CineBrasil', L / 2 - largMarca / 2 + (logo ? 90 : 0), A - 90);
+        ctx.textAlign = 'center';
         return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(), 'image/png'));
     }
 

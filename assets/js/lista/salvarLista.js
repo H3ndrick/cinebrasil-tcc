@@ -11,7 +11,7 @@ document.getElementById('btnRemoverListaSalva').addEventListener('click', () => 
 });
 
 function mostrarSalvos(qnt){
-    document.getElementById('qntSalvosLista').textContent = `salva ${qnt} ${qnt === 1 ? 'vez' : 'vezes'}`;
+    document.getElementById('qntSalvosLista').textContent = `${qnt} ${qnt === 1 ? 'Salvo' : 'Salvos'}`;
 }
 
 function salvarLista(id){

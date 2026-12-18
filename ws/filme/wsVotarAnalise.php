@@ -11,6 +11,8 @@
 
         if(!in_array($voto, [1, -1], true) || !jaAnalisei($conn, $idFilme, $idAutor)){
             $response = ['success' => false, 'mensagem' => 'Voto inválido.'];
+        } else if(isAvaliacaoRetida($conn, $idFilme, $idAutor)){
+            $response = ['success' => false, 'mensagem' => 'Esta avaliação está em revisão pela moderação.'];
         } else if($idAutor === $idUser){
             $response = ['success' => false, 'mensagem' => 'Você não pode votar na própria análise.'];
         } else {

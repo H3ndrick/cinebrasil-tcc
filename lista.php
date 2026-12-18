@@ -49,7 +49,7 @@
                 <p class="lista-hero-meta">
                     <a href="perfil.php?id=<?= (int)$criadorLista["id"] ?>" class="lista-autor"><img src="<?= e($criadorLista["foto"]) ?>" alt=""><?= e($criadorLista["username"]) ?></a>
                     <span>·</span> <span id="qntFilmesLista"><?= $qnt ?> <?= $qnt == 1 ? 'filme' : 'filmes' ?></span>
-                    <span>·</span> <span id="qntSalvosLista">salva <?= $salvos ?> <?= $salvos === 1 ? 'vez' : 'vezes' ?></span>
+                    <span>·</span> <span id="qntSalvosLista"><?= $salvos ?> <?= $salvos === 1 ? 'Salvo' : 'Salvos' ?></span>
                 </p>
                 <?php if ($lista["descricao"] !== ''): ?><p class="lista-descricao"><?= e($lista["descricao"]) ?></p><?php endif; ?>
 
