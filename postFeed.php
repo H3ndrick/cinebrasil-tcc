@@ -22,7 +22,8 @@
         <div class="feed-lista" id="feedLista"><?= feedItemHtml($conn, $post, $eu) ?></div>
 
         <section class="feed-comentarios" id="comentarios">
-            <h2><?= count($comentarios) ?> <?= count($comentarios) === 1 ? 'comentário' : 'comentários' ?></h2>
+            <?php $qntComentarios = contarFeedComentarios($conn, $post["id"], $eu); ?>
+            <h2><?= $qntComentarios ?> <?= $qntComentarios === 1 ? 'comentário' : 'comentários' ?></h2>
             <?php if ($eu): ?>
             <form class="feed-comentar" id="feedComentar" data-post="<?= (int)$post["id"] ?>" novalidate>
                 <textarea name="texto" class="form-control" rows="2" maxlength="500" placeholder="Escreva um comentário. Use @ para mencionar" aria-label="Comentário" data-mencoes data-enviar-enter required></textarea>

@@ -551,7 +551,7 @@
     // preferências (migration 006): quem não tem linha está com tudo ligado
     const NOTIFICACAO_CATEGORIAS = [
         'mensagens' => ['Mensagens', 'Novas mensagens nos chats'],
-        'seguidores' => ['Novos seguidores', 'Quando alguém começar a seguir você'],
+        'seguidores' => ['Novos seguidores', 'Novos seguidores e entradas nas suas comunidades'],
         'mencoes' => ['Menções', 'Quando alguém marcar você com @'],
         'votos' => ['Votos', 'Upvotes e downvotes em posts, publicações e avaliações'],
         'comentarios' => ['Comentários', 'Comentários nos seus posts e publicações'],
@@ -564,12 +564,12 @@
         return array_map('intval', array_intersect_key($linha, $padrao) + $padrao);
     }
 
-    // sem categoria só a chave geral desliga: sugestão (resposta a um pedido da própria pessoa) e o que espera uma
-    // decisão dela (pedido de seguir, pedido de entrada e convite de comunidade, que ela aceita ou recusa)
+    // sem categoria só a chave geral desliga: a resposta a um pedido da própria pessoa (sugestão, pedido aceito) e o que espera
+    // uma decisão dela (pedido de seguir, pedido de entrada e convite de comunidade, que ela aceita ou recusa)
     function categoriaNotificacao($tipo){
         return match ($tipo) {
             'mencao' => 'mencoes', 'upvote', 'downvote' => 'votos', 'comentario' => 'comentarios', 'salvou' => 'listas',
-            'sugestao', 'pedido', 'pedidocom', 'convite' => null, default => 'seguidores',
+            'sugestao', 'aceitou', 'aceitocom', 'pedido', 'pedidocom', 'convite' => null, default => 'seguidores', // 'entrou' e 'seguiu'
         };
     }
 
@@ -657,10 +657,11 @@
     const NOTIFICACOES_MENU = 5, NOTIFICACOES_PAGINA = 20;
 
     // conteúdo do sino: as 5 mais novas e, havendo mais, o link para a página com todas
-    function notificacoesMenuHtml($conn, $eu){
+    // $previa = false no carregamento da página (sem as ~8 consultas por item); o sino busca o conteúdo completo ao abrir
+    function notificacoesMenuHtml($conn, $eu, $previa = true){
         $itens = getNotificacoes($conn, $eu, NOTIFICACOES_MENU + 1);
         if (!$itens) return '<p class="menu-notif-vazio"><i class="bi bi-bell-slash"></i> Nenhuma notificação ainda.</p>';
-        return '<div class="menu-notif-lista">' . implode('', array_map(fn($n) => notificacaoHtml($conn, $n), array_slice($itens, 0, NOTIFICACOES_MENU))) . '</div>'
+        return '<div class="menu-notif-lista">' . implode('', array_map(fn($n) => notificacaoHtml($conn, $n, $previa), array_slice($itens, 0, NOTIFICACOES_MENU))) . '</div>'
             . (count($itens) > NOTIFICACOES_MENU ? '<a class="menu-notif-mais" href="notificacoes.php">Ver mais</a>' : '');
     }
 
@@ -693,7 +694,7 @@
     function notificacaoPrevia($conn, $n){
         if (!in_array($n["tipo"], ['upvote', 'downvote', 'comentario', 'salvou'], true)) return '';
         $eu = (int)$n["id_usuario"];
-        $trecho = fn($t) => e(mb_strimwidth(trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(mencoesComoTexto($conn, (string)$t)), ENT_QUOTES, 'UTF-8'))), 0, 140, '…'));
+        $trecho = fn($t) => e(mb_strimwidth(trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(preg_replace('~</(p|li|div|h[1-6])>|<br\s*/?>~i', ' ', mencoesComoTexto($conn, (string)$t))), ENT_QUOTES, 'UTF-8'))), 0, 140, '…'));
         $previa = fn($rotulo, $texto, $extra = '', $img = '') => '<span class="notif-previa">' . $img . '<span class="notif-previa-corpo"><small class="notif-previa-rotulo">' . $rotulo . '</small>'
             . ($texto !== '' ? '<span class="notif-previa-texto">' . $texto . '</span>' : '') . $extra . '</span></span>';
         $link = $n["link"];
@@ -732,7 +733,7 @@
     }
 
     // data-id/data-em: a página usa o último item mostrado como ponto de partida do "carregar mais" e para marcar como lidas só as exibidas
-    function notificacaoHtml($conn, $n){
+    function notificacaoHtml($conn, $n, $previa = true){
         $acao = notificacaoAcao($n);
         $dados = ' data-id="' . (int)$n["id"] . '" data-em="' . e($n["criado_em"]) . '"';
         $classe = 'notif' . ($n["lida"] ? '' : ' nova');
@@ -748,7 +749,7 @@
         }
         return '<a class="' . $classe . '"' . $dados . ' href="' . e($n["link"]) . '">
                 <img src="' . e($n["foto"]) . '" alt="">
-                <span class="notif-corpo"><span class="notif-texto"><strong>' . e($n["username"]) . '</strong> ' . $acao . '</span>' . notificacaoPrevia($conn, $n) . $tempo . '</span>
+                <span class="notif-corpo"><span class="notif-texto"><strong>' . e($n["username"]) . '</strong> ' . $acao . '</span>' . ($previa ? notificacaoPrevia($conn, $n) : '') . $tempo . '</span>
             </a>';
     }
 
@@ -792,6 +793,12 @@
     // um post do feed no mesmo formato de getFeed (para a página do post)
     function getFeedPost($conn, $id){
         return chatSql($conn, "SELECT 'feed' AS tipo, id, id_usuario AS autor, texto, id_filme, midia, midia_tipo, criado_em AS data FROM feed_posts WHERE id = ?", "i", $id)[0] ?? null;
+    }
+
+    // quantos comentários o post tem: conta os de conta privada também (só o cartão some de quem não pode ver o perfil)
+    function contarFeedComentarios($conn, $idPost, $eu){
+        $bloqueio = idsBloqueioMutuo($conn, $eu) ?: [0];
+        return (int)chatSql($conn, "SELECT COUNT(*) n FROM feed_comentarios WHERE id_post = ? AND id_usuario NOT IN (" . implode(',', array_map('intval', $bloqueio)) . ")", "i", $idPost)[0]["n"];
     }
 
     // comentários do post, sem os de quem tem bloqueio comigo
@@ -871,7 +878,7 @@
                 : '<a href="' . e($item["midia"]) . '" target="_blank" rel="noopener"><img class="feed-midia" src="' . e($item["midia"]) . '" alt="" loading="lazy"></a>';
             $corpo = '<p class="feed-texto recolhivel">' . textoComMencoes($conn, $item["texto"]) . '</p>' . $midia . $filmeHtml;
             $destino = 'postFeed.php?id=' . (int)$item["id"];
-            $nComentarios = count(getFeedComentarios($conn, $item["id"], $eu)); // só os que eu consigo ver
+            $nComentarios = contarFeedComentarios($conn, $item["id"], $eu);
             $rodape = votosFeedHtml($conn, $item["id"], $eu)
                 . '<a class="feed-acao" href="postFeed.php?id=' . (int)$item["id"] . '#comentarios"><i class="bi bi-chat"></i> ' . ($nComentarios ?: 'Comentar') . '</a>';
             $menu = menuHtml($destino, $item["autor"] == $eu
@@ -921,7 +928,8 @@
     function emAlta($conn, $limite = 5){
         foreach ([7, 30] as $dias) {
             $r = chatSql($conn, "SELECT f.id, f.titulo, f.capa, COUNT(*) AS n FROM (
-                    SELECT id_filme FROM analises WHERE criado_em > NOW() - INTERVAL ? DAY
+                    SELECT id_filme FROM analises a WHERE criado_em > NOW() - INTERVAL ? DAY
+                        AND NOT EXISTS (SELECT 1 FROM avaliacoesretidas r WHERE r.idFilme = a.id_filme AND r.idUsuario = a.id_usuario)
                     UNION ALL SELECT id_filme FROM feed_posts WHERE id_filme IS NOT NULL AND criado_em > NOW() - INTERVAL ? DAY
                 ) x JOIN filmes f ON f.id = x.id_filme GROUP BY f.id ORDER BY n DESC LIMIT ?", "iii", $dias, $dias, $limite);
             if ($r) return [$r, $dias];
@@ -2478,11 +2486,30 @@
         return array_map('intval', mysqli_fetch_row(mysqli_stmt_get_result($stmt)));
     }
 
-    function getQntComentarios($conn, $idPost){
-        $stmt = mysqli_prepare($conn, "SELECT count(*) FROM post WHERE elemento_pai_id = ? AND id NOT IN (SELECT idPost FROM postsretidos)");
-        mysqli_stmt_bind_param($stmt, "i", $idPost);
-        mysqli_stmt_execute($stmt);
-        return (int)mysqli_fetch_row(mysqli_stmt_get_result($stmt))[0];
+    // comentários de uma publicação, sem os retidos nem os de quem me bloqueou; conta privada entra na conta
+    function getQntComentarios($conn, $idPost, $idUsuario = 0){
+        return (int)chatSql($conn, "SELECT COUNT(*) n FROM post WHERE elemento_pai_id = ? AND id NOT IN (SELECT idPost FROM postsretidos)
+            AND usuario_id NOT IN (" . implode(',', idsQueMeBloquearam($conn, $idUsuario) ?: [0]) . ")", "i", $idPost)[0]["n"];
+    }
+
+    // publicações da comunidade (sem as retidas nem as de quem me bloqueou); conta privada entra na conta
+    function getQntPostsComunidade($conn, $idComunidade, $idUsuario = 0){
+        return (int)chatSql($conn, "SELECT COUNT(*) n FROM post WHERE comunidade_id = ? AND elemento_pai_id IS NULL AND id NOT IN (SELECT idPost FROM postsretidos)
+            AND usuario_id NOT IN (" . implode(',', idsQueMeBloquearam($conn, $idUsuario) ?: [0]) . ")", "i", $idComunidade)[0]["n"];
+    }
+
+    // nota média, histograma (de meia em meia estrela, 0,5 ... 5) e quantidade de avaliações do filme. Conta TODAS as avaliações não
+    // retidas, inclusive de conta privada; só o cartão (texto e autor) some de quem não pode ver o perfil. Só totais globais do filme
+    function resumoAnalisesFilme($conn, $idFilme, $idLogado){
+        $contagem = array_fill(0, 10, 0); $total = 0; $soma = 0.0;
+        foreach (chatSql($conn, "SELECT ROUND(a.nota * 2) AS e, COUNT(*) AS n FROM analises a WHERE a.id_filme = ?
+                AND NOT EXISTS (SELECT 1 FROM avaliacoesretidas r WHERE r.idFilme = a.id_filme AND r.idUsuario = a.id_usuario)
+                AND NOT EXISTS (SELECT 1 FROM bloqueios b WHERE b.id_bloqueador = a.id_usuario AND b.id_bloqueado = ?) GROUP BY e", "ii", $idFilme, (int)$idLogado) as $r) {
+            $i = (int)$r["e"] - 1;
+            if ($i < 0 || $i > 9) continue;
+            $contagem[$i] = (int)$r["n"]; $total += (int)$r["n"]; $soma += (int)$r["n"] * ($i + 1) / 2;
+        }
+        return ['total' => $total, 'media' => $total ? round($soma / $total, 1) : null, 'contagem' => $contagem];
     }
 
     // pílula de up/downvote, a mesma das análises; votosPost.js cuida do clique
@@ -2498,7 +2525,7 @@
     function exibirPost($conn, $post, $idUsuario, $isAdm = false, $completo = false, $retido = false){
         $autor = getUsuarioById($conn, $post["usuario_id"]);
         [$up, $down, $meu] = getVotosPost($conn, $post["id"], $idUsuario);
-        $qntComentarios = count(array_filter(getComentariosByIdElementoPai($conn, $post["id"]), fn($c) => !isPostRetido($conn, $c["id"]) && podeVerPerfil($conn, $idUsuario, $c["usuario_id"]))); // só os que eu consigo ver
+        $qntComentarios = getQntComentarios($conn, $post["id"], $idUsuario);
         $link = 'post.php?idPost=' . (int)$post["id"];
         $titulo = e($post["titulo"]);
 

@@ -22,6 +22,7 @@
     $bloqueadoPor = idsQueMeBloquearam($conn, $idUsuario); // publicações de quem me bloqueou somem
     $posts = array_values(array_filter(getAllPostsByIdComunidade($conn, $idComunidade), fn($p) => !isPostRetido($conn, $p["id"]) && !in_array((int)$p["usuario_id"], $bloqueadoPor, true) && podeVerPerfil($conn, $idUsuario, $p["usuario_id"])));
     $qntMembros = (int)getQntUsuariosComunidade($conn, $idComunidade)["qntUsers"];
+    $qntPublicacoes = getQntPostsComunidade($conn, $idComunidade, $idUsuario); // inclui as de conta privada
     [$ano, $mes, $dia] = explode('-', substr($comunidade["criado_em"], 0, 10));
 
     if ($podeGerenciar) {
@@ -49,7 +50,7 @@
                     </div>
                     <div class="comu-stats">
                         <div><strong><?= $qntMembros ?></strong><span><?= $qntMembros === 1 ? 'membro' : 'membros' ?></span></div>
-                        <div><strong><?= count($posts) ?></strong><span><?= count($posts) === 1 ? 'publicação' : 'publicações' ?></span></div>
+                        <div><strong><?= $qntPublicacoes ?></strong><span><?= $qntPublicacoes === 1 ? 'publicação' : 'publicações' ?></span></div>
                     </div>
                     <ul class="comu-info">
                         <li><i class="bi bi-person-circle"></i> Criada por <a href="perfil.php?id=<?= (int)($criador["id"] ?? 0) ?>"><?= e($criador["username"] ?? 'usuário removido') ?></a></li>
@@ -60,7 +61,7 @@
             <div class="filme-meio">
                 <header class="filme-titulo">
                     <div class="comu-titulo-linha"><h1><?= e($comunidade["titulo"]) ?></h1><?= menuHtml("comunidade.php?id=$idComunidade") ?></div>
-                    <p class="filme-meta"><i class="bi bi-people"></i> <?= $qntMembros ?> <?= $qntMembros === 1 ? 'membro' : 'membros' ?> · <?= count($posts) ?> <?= count($posts) === 1 ? 'publicação' : 'publicações' ?></p>
+                    <p class="filme-meta"><i class="bi bi-people"></i> <?= $qntMembros ?> <?= $qntMembros === 1 ? 'membro' : 'membros' ?> · <?= $qntPublicacoes ?> <?= $qntPublicacoes === 1 ? 'publicação' : 'publicações' ?></p>
                 </header>
 
                 <div class="filme-sinopse">
@@ -82,6 +83,8 @@
                             <p class="empty-note"><i class="bi bi-lock"></i> Comunidade privada</p>
                         <?php elseif ($posts): ?>
                             <?php foreach ($posts as $post) exibirPost($conn, $post, $idUsuario, $isAdm || $podeGerenciar); ?>
+                        <?php elseif ($qntPublicacoes): ?>
+                            <p class="empty-note">As publicações desta comunidade não estão visíveis para você.</p>
                         <?php else: ?>
                             <p class="empty-note">Nenhuma publicação nesta comunidade ainda.</p>
                         <?php endif; ?>

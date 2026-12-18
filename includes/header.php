@@ -91,7 +91,7 @@
                             <button class="nav-link nav-chat" type="button" id="notifBotao" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Notificações"><i class="bi bi-bell"></i><span class="d-lg-none ms-2">Notificações</span><span class="admin-pendencias" id="notifBadge"<?= $naoLidas ? '' : ' hidden' ?>><?= $naoLidas ?></span></button>
                             <div class="dropdown-menu dropdown-menu-end menu-notif" aria-labelledby="notifBotao">
                                 <h2>Notificações</h2>
-                                <div id="notifConteudo"><?= notificacoesMenuHtml($conn, $idLogadoHeader) ?></div>
+                                <div id="notifConteudo"><?= notificacoesMenuHtml($conn, $idLogadoHeader, false) ?></div>
                             </div>
                             <script>
                             // ao abrir, zera o contador; o destaque das novas some na próxima vez
@@ -121,7 +121,19 @@
                                     if (el) { el.textContent = n; el.hidden = !n; }
                                 });
                             });
-                            document.getElementById('notifBotao').addEventListener('shown.bs.dropdown', () => {
+                            // as prévias carregam ao abrir (o HTML da página vem sem elas); se a rede falhar, fica a lista simples
+                            let cargaNotif = Promise.resolve();
+                            document.getElementById('notifBotao').addEventListener('show.bs.dropdown', () => {
+                                cargaNotif = (async () => {
+                                    try {
+                                        const r = await (await fetch('ws/usuario/wsNotificacoes.php')).json();
+                                        if (r.sucess) document.getElementById('notifConteudo').innerHTML = r.html;
+                                    } catch {}
+                                })();
+                            });
+                            document.getElementById('notifBotao').addEventListener('shown.bs.dropdown', async () => {
+                                // espera o GET: os ids vêm do HTML já atualizado (se ele falhar, vale o que já estava na tela)
+                                await cargaNotif;
                                 // só as que o sino mostra viram lidas; as outras continuam no contador
                                 const dados = new URLSearchParams();
                                 document.querySelectorAll('#notifConteudo .notif.nova').forEach(n => dados.append('ids[]', n.dataset.id));

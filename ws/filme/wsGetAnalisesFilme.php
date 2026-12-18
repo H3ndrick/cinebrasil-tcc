@@ -14,7 +14,8 @@
             $a["selo"] = seloHtml($a["id_usuario"]);
         }
         unset($a);
+        $resumo = resumoAnalisesFilme($conn, $idFilme, $eu);
         disconnect($conn);
 
-        responderJson(['sucess' => true, 'idFilme' => $idFilme, 'analises' => $analises]);
+        responderJson(['sucess' => true, 'idFilme' => $idFilme, 'analises' => $analises, 'resumo' => $resumo]);
     }

@@ -1,6 +1,7 @@
 document.addEventListener('DOMContentLoaded', getAnalisesFilme);
 
 let analisesFilme = [];
+let totalAnalises = 0; // total real (inclui conta privada), para o estado vazio
 let ordemAnalises = 'relevantes';
 const idLogadoAnalises = Number(document.getElementById('idUsuarioLogado').value) || 0;
 
@@ -37,7 +38,10 @@ function htmlVotos(a) {
 function renderizarAnalises() {
     const container = document.getElementById('container-avaliacoes-filme');
     if (!analisesFilme.length) {
-        container.innerHTML = '<p class="empty-note">Ninguém avaliou este filme ainda.</p>';
+        // a nota de conta privada conta no total, só o cartão some: não dá para dizer que ninguém avaliou
+        container.innerHTML = totalAnalises
+            ? '<p class="empty-note">As avaliações deste filme não estão visíveis para você.</p>'
+            : '<p class="empty-note">Ninguém avaliou este filme ainda.</p>';
         return;
     }
 
@@ -69,16 +73,14 @@ function getAnalisesFilme() {
         .then(resposta => resposta.json())
         .then(data => {
             analisesFilme = data.analises.map(a => ({ ...a, up: Number(a.up), down: Number(a.down), meu_voto: Number(a.meu_voto) }));
+            totalAnalises = data.resumo.total;
             renderizarAnalises();
 
             revelarAlvo(); // cards.js: link direto (#avaliacao-filme-autor) rola até a avaliação e destaca
 
-            const total = analisesFilme.length;
-            const contagem = Array(10).fill(0); // 0,5 … 5 estrelas
-            let soma = 0;
-            analisesFilme.forEach(a => { const nota = parseFloat(a.nota); soma += nota; contagem[nota * 2 - 1]++; });
-
-            document.getElementById('mediaAvaliacoes').textContent = total ? (soma / total).toFixed(1) : '–';
+            // o resumo vem do servidor e conta também as avaliações de conta privada, que não aparecem na lista
+            const { total, media, contagem } = data.resumo; // contagem: 0,5 … 5 estrelas
+            document.getElementById('mediaAvaliacoes').textContent = total ? media.toFixed(1) : '–';
             document.getElementById('qntAnalisesTexto').textContent = total === 1 ? '1 análise' : `${total} análises`;
 
             const maior = Math.max(...contagem, 1);

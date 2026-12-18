@@ -42,7 +42,7 @@
 
         <section class="post-comentarios" id="comentarios">
             <div class="analises-topo">
-                <h2 class="secao-rotulo">Comentários <span class="post-qnt"><?= count($comentarios) ?></span></h2>
+                <h2 class="secao-rotulo">Comentários <span class="post-qnt"><?= getQntComentarios($conn, $idPost, $idUsuario) ?></span></h2>
                 <?php if (count($comentarios) > 1): ?>
                     <div class="analises-abas" role="tablist" aria-label="Ordenar" data-alvo="#lista-comentarios">
                         <button type="button" role="tab" data-ordem="relevantes" aria-selected="true">Mais relevantes</button>
@@ -88,6 +88,8 @@
                     </article>
                 <?php endforeach; ?>
                 </div>
+            <?php elseif (getQntComentarios($conn, $idPost, $idUsuario)): ?>
+                <p class="empty-note">Os comentários desta publicação não estão visíveis para você.</p>
             <?php else: ?>
                 <p class="empty-note">Seja o primeiro a comentar.</p>
             <?php endif; ?>
