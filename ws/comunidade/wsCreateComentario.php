@@ -21,7 +21,9 @@
         } else {
             // a comunidade vem do post pai, não do cliente
             $idPost = createPost($conn, $idElementoPai, $postPai["comunidade_id"], $idUser, '', e($comentario), date("Y-m-d H:i:s"));
-            if ($idPost) notificarMencoes($conn, $comentario, $idUser, "post.php?idPost=$idElementoPai#containerPost-$idPost", 'num comentário em ' . getComunidadeById($conn, $postPai["comunidade_id"])["titulo"]);
+            $comunidade = getComunidadeById($conn, $postPai["comunidade_id"])["titulo"];
+            if ($idPost) notificarMencoes($conn, $comentario, $idUser, "post.php?idPost=$idElementoPai#containerPost-$idPost", 'num comentário em ' . $comunidade);
+            if ($idPost && podeVerPost($conn, $postPai, $postPai["usuario_id"])) notificarComentario($conn, $comentario, $postPai["usuario_id"], $idUser, "post.php?idPost=$idElementoPai", 'na sua publicação em ' . $comunidade);
 
             $response = $idPost
                 ? ['sucess' => true, 'mensagem' => 'Comentario criado com sucesso!', 'idComunidade' => $postPai["comunidade_id"], 'idComentario' => $idPost]

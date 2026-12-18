@@ -8,6 +8,7 @@
 
         $result = $lista && podeVerLista($conn, $idUser, $lista) && salvarLista($conn, $lista["id"], $idUser);
         $salvos = $result ? salvamentosLista($conn, $lista["id"]) : null;
+        if($result) notificarEvento($conn, $lista["idCriadorLista"], $idUser, 'salvou', "lista.php?id={$lista["id"]}", $lista["titulo"]);
         disconnect($conn);
 
         responderJson($result

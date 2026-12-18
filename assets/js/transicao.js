@@ -1,10 +1,33 @@
-// Tela de sucesso com o check depois das ações e esqueleto enquanto a próxima página carrega.
+// Pop-up de sucesso ou erro depois das ações e esqueleto enquanto a próxima página carrega.
 (() => {
-    let espera, desistir;
+    let espera, desistir, fechar;
     const limpar = () => {
         clearTimeout(espera);
         clearTimeout(desistir);
-        document.querySelectorAll('.tela-sucesso, .esqueleto').forEach(el => el.remove());
+        clearTimeout(fechar);
+        document.querySelectorAll('.toast-acao, .esqueleto').forEach(el => el.remove());
+    };
+
+    // um pop-up por vez; a saída é uma classe (a animação é só CSS, e some sozinha com prefers-reduced-motion)
+    const toast = (tipo, mensagem, ms) => {
+        document.querySelectorAll('.toast-acao').forEach(el => el.remove());
+        clearTimeout(fechar);
+        // região viva fixa no body: o leitor de tela anuncia o que entra nela
+        let regiao = document.getElementById('toastRegiao');
+        if (!regiao) {
+            regiao = document.createElement('div');
+            regiao.id = 'toastRegiao';
+            regiao.className = 'toast-regiao';
+            regiao.setAttribute('aria-live', 'polite');
+            document.body.append(regiao);
+        }
+        const el = document.createElement('div');
+        el.className = `toast-acao toast-${tipo}`;
+        if (tipo === 'erro') el.setAttribute('role', 'alert');
+        el.innerHTML = `<span class="toast-icone"><i class="bi bi-${tipo === 'erro' ? 'x-lg' : 'check-lg'}"></i></span><p></p>`;
+        el.querySelector('p').textContent = mensagem;
+        regiao.append(el);
+        fechar = setTimeout(() => { el.classList.add('saindo'); setTimeout(() => el.remove(), 300); }, ms);
     };
     // voltar pelo histórico pode trazer a página congelada (bfcache) com a tela por cima
     addEventListener('pageshow', limpar);
@@ -12,16 +35,13 @@
 
     // sucesso('Publicado!') some sozinho; sucesso('Salvo', () => location.assign(...)) fica até a outra página chegar
     window.sucesso = (mensagem, depois) => {
-        limpar();
-        const tela = document.createElement('div');
-        tela.className = 'tela-sucesso';
-        tela.setAttribute('role', 'status');
-        tela.innerHTML = '<span class="excluir-icone" data-tipo="sucesso"><i class="bi bi-check-lg"></i></span><p></p>';
-        tela.querySelector('p').textContent = mensagem;
-        document.body.append(tela);
+        toast('sucesso', mensagem, depois ? 8000 : 3200);
         if (depois) setTimeout(depois, 900);
-        desistir = setTimeout(limpar, depois ? 8000 : 1200);
     };
+
+    // erro de uma ação assíncrona (no lugar do alert)
+    // erro de rede do navegador vem em inglês ("Failed to fetch"): vira texto nosso
+    window.falhou = mensagem => toast('erro', !mensagem || /failed to fetch|networkerror|load failed/i.test(mensagem) ? 'Não foi possível concluir agora. Confira a conexão.' : mensagem, 5500);
 
     // só para outra página do site; a demora de 150ms evita piscar quando ela vem na hora
     window.navegando = destino => {

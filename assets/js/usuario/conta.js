@@ -48,3 +48,29 @@ document.getElementById('formExcluirConta')?.addEventListener('submit', async (e
     }
     window.location.href = 'index.php';
 });
+
+// Notificações: cada interruptor salva na hora; com a chave geral desligada os outros ficam travados.
+// Os envios entram numa fila: o estado do formulário é lido quando a vez chega, então o último clique sempre vence
+const formNotificacoes = document.getElementById('formNotificacoes');
+let filaNotificacoes = Promise.resolve();
+formNotificacoes.addEventListener('change', () => {
+    const ativas = formNotificacoes.elements.ativas.checked;
+    formNotificacoes.querySelectorAll('input:not([name=ativas])').forEach(i => { i.disabled = !ativas; });
+    filaNotificacoes = filaNotificacoes.then(async () => {
+        const dados = new FormData();
+        dados.append('acao', 'notificacoes');
+        formNotificacoes.querySelectorAll('input').forEach(i => dados.append(i.name, i.checked ? '1' : '0'));
+        try {
+            const data = await (await fetch('ws/usuario/wsConta.php', { method: 'POST', body: dados })).json();
+            data.success ? sucesso(data.mensagem) : falhou(data.mensagem);
+        } catch {
+            falhou('Não foi possível salvar agora. Tente de novo.');
+        }
+    });
+});
+
+// a aba de notificações abre direto por editarPerfil.php#notificacoes (e o endereço acompanha a aba)
+const abaNotificacoes = document.getElementById('abaNotificacoesBotao');
+if (location.hash === '#notificacoes') bootstrap.Tab.getOrCreateInstance(abaNotificacoes).show();
+document.querySelectorAll('[data-bs-toggle="tab"]').forEach(b => b.addEventListener('shown.bs.tab', () =>
+    history.replaceState(null, '', b === abaNotificacoes ? '#notificacoes' : location.pathname + location.search)));

@@ -9,7 +9,7 @@ function cadastrarFilme(idFilme) {
         .then(response => response.json())
         .then(data => {
             if (data.idFilme) window.location.href = `filme.php?id=${data.idFilme}`;
-            else alert(data.mensagem || 'Não foi possível abrir este filme.');
+            else falhou(data.mensagem || 'Não foi possível abrir este filme.');
         })
-        .catch(() => alert('Não foi possível abrir este filme.'));
+        .catch(() => falhou('Não foi possível abrir este filme.'));
 }

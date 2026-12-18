@@ -222,7 +222,7 @@
             janela.innerHTML = VAZIO;
             history.replaceState(null, '', 'mensagens.php');
             carregarLista();
-        } catch (err) { alert(err.message); }
+        } catch (err) { falhou(err.message); }
     });
 
     // ---------- nova conversa / novo grupo ----------
@@ -312,7 +312,7 @@
     (async () => {
         if (Number(raiz.dataset.com)) { // veio do botão "Mensagem" de um perfil
             try { const r = await post({ acao: 'iniciar', idUsuario: raiz.dataset.com }); raiz.dataset.abrir = r.id; }
-            catch (err) { alert(err.message); }
+            catch (err) { falhou(err.message); }
         }
         await carregarLista();
         if (Number(raiz.dataset.abrir)) abrir(Number(raiz.dataset.abrir));

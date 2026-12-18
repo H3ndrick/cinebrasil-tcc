@@ -87,21 +87,16 @@
                         </li>
                     <?php endif; ?>
                     <?php if ($idLogadoHeader): ?>
-                        <?php $notificacoes = getNotificacoes($conn, $idLogadoHeader); ?>
                         <li class="nav-item dropdown">
                             <button class="nav-link nav-chat" type="button" id="notifBotao" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Notificações"><i class="bi bi-bell"></i><span class="d-lg-none ms-2">Notificações</span><span class="admin-pendencias" id="notifBadge"<?= $naoLidas ? '' : ' hidden' ?>><?= $naoLidas ?></span></button>
                             <div class="dropdown-menu dropdown-menu-end menu-notif" aria-labelledby="notifBotao">
                                 <h2>Notificações</h2>
-                                <?php if ($notificacoes): ?>
-                                    <div class="menu-notif-lista"><?php foreach ($notificacoes as $n) echo notificacaoHtml($n); ?></div>
-                                <?php else: ?>
-                                    <p class="menu-notif-vazio"><i class="bi bi-bell-slash"></i> Nenhuma notificação ainda.</p>
-                                <?php endif; ?>
+                                <div id="notifConteudo"><?= notificacoesMenuHtml($conn, $idLogadoHeader) ?></div>
                             </div>
                             <script>
                             // ao abrir, zera o contador; o destaque das novas some na próxima vez
-                            // pedidos para seguir: aceitar/recusar sem sair do menu
-                            document.querySelector('.menu-notif').addEventListener('click', async e => {
+                            // pedidos para seguir: aceitar/recusar sem sair do menu (e da página de notificações)
+                            document.addEventListener('click', async e => {
                                 const b = e.target.closest('[data-pedido]');
                                 if (!b) return;
                                 const dados = new FormData();
@@ -109,25 +104,32 @@
                                 dados.append('acao', b.dataset.pedido);
                                 if (b.dataset.comunidade) dados.append('idComunidade', b.dataset.comunidade);
                                 // keepalive: sair da página logo depois de agir não cancela o pedido
-                                const r = await (await fetch(b.dataset.comunidade ? 'ws/comunidade/wsPedidoComunidade.php' : 'ws/usuario/wsPedidoSeguir.php', { method: 'POST', body: dados, keepalive: true })).json();
+                                let r;
+                                try { r = await (await fetch(b.dataset.comunidade ? 'ws/comunidade/wsPedidoComunidade.php' : 'ws/usuario/wsPedidoSeguir.php', { method: 'POST', body: dados, keepalive: true })).json(); }
+                                catch { return falhou('Não foi possível responder ao pedido agora.'); }
                                 const notif = b.closest('.notif');
-                                notif.querySelector('.notif-acoes').outerHTML = `<small>${r.sucess ? (b.dataset.pedido === 'aceitar' ? 'Pedido aceito' : 'Pedido recusado') : 'Pedido não encontrado'}</small>`;
+                                notif.querySelector('.notif-acoes').outerHTML = `<small class="notif-tempo">${r.sucess ? (b.dataset.pedido === 'aceitar' ? 'Pedido aceito' : 'Pedido recusado') : 'Pedido não encontrado'}</small>`;
                             });
-                            // voltar pelo histórico traz a página como estava (bfcache): atualiza os selos de notificações e mensagens
+                            // voltar pelo histórico traz a página como estava (bfcache): atualiza os selos de notificações e mensagens e o conteúdo do sino
                             addEventListener('pageshow', async e => {
                                 if (!e.persisted) return;
                                 const r = await (await fetch('ws/usuario/wsNotificacoes.php')).json();
                                 if (!r.sucess) return;
+                                document.getElementById('notifConteudo').innerHTML = r.html;
                                 [['notifBadge', r.notificacoes], ['chatBadge', r.chat]].forEach(([id, n]) => {
                                     const el = document.getElementById(id);
                                     if (el) { el.textContent = n; el.hidden = !n; }
                                 });
                             });
                             document.getElementById('notifBotao').addEventListener('shown.bs.dropdown', () => {
-                                const badge = document.getElementById('notifBadge');
-                                if (badge.hidden) return;
-                                badge.hidden = true;
-                                fetch('ws/usuario/wsNotificacoes.php', { method: 'POST', keepalive: true });
+                                // só as que o sino mostra viram lidas; as outras continuam no contador
+                                const dados = new URLSearchParams();
+                                document.querySelectorAll('#notifConteudo .notif.nova').forEach(n => dados.append('ids[]', n.dataset.id));
+                                if (!dados.size) return;
+                                fetch('ws/usuario/wsNotificacoes.php', { method: 'POST', body: dados, keepalive: true })
+                                    .then(r => r.json())
+                                    .then(r => { const badge = document.getElementById('notifBadge'); if (r.sucess) { badge.textContent = r.notificacoes; badge.hidden = !r.notificacoes; } })
+                                    .catch(() => {});
                             });
                             </script>
                         </li>

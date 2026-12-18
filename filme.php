@@ -308,7 +308,7 @@
             const dados = new FormData();
             dados.append('_ws', 'wsAdminFilme.php'); dados.append('id', ID); dados.append('acao', 'excluir');
             const r = await enviar(dados);
-            r.sucess ? location.href = 'filmes.php' : alert(r.mensagem);
+            r.sucess ? location.href = 'filmes.php' : falhou(r.mensagem);
         });
     })();
     </script>

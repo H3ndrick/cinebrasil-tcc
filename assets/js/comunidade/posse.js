@@ -4,7 +4,7 @@ function acaoPosse(endpoint, dados) {
     Object.entries(dados).forEach(([k, v]) => formData.append(k, v));
     fetch(`ws/comunidade/${endpoint}`, { method: 'POST', body: formData })
         .then(r => r.json())
-        .then(data => data.sucess ? location.reload() : alert(data.mensagem))
+        .then(data => data.sucess ? location.reload() : falhou(data.mensagem))
         .catch(() => {});
 }
 

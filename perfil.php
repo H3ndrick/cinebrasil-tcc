@@ -51,7 +51,7 @@ if ($meBloqueou && !isAdm($conn, $idLogado)) {
         dados.append('idUsuario', <?= (int)$idUser ?>);
         dados.append('acao', acao);
         const r = await (await fetch('ws/usuario/wsBloquear.php', { method: 'POST', body: dados })).json();
-        r.sucess ? location.reload() : alert(r.mensagem);
+        r.sucess ? location.reload() : falhou(r.mensagem);
     });
     </script>
     <?php $scripts = ['assets/js/denunciar.js'];
@@ -352,7 +352,7 @@ include "includes/head.php";
         dados.append('idUsuario', b.dataset.id);
         dados.append('acao', b.dataset.pedidoSeguir);
         const r = await (await fetch('ws/usuario/wsPedidoSeguir.php', { method: 'POST', body: dados })).json();
-        if (!r.sucess) { alert(r.mensagem); card.querySelectorAll('button').forEach(x => x.disabled = false); return; }
+        if (!r.sucess) { falhou(r.mensagem); card.querySelectorAll('button').forEach(x => x.disabled = false); return; }
         card.remove();
         if (b.dataset.pedidoSeguir === 'aceitar') { const s = document.getElementById('qtdSeguidores'); s.textContent = +s.textContent + 1; }
         const resto = document.querySelectorAll('#meus-pedidos .usuario-card').length;
@@ -464,7 +464,7 @@ include "includes/head.php";
                 }
             }
         } catch {
-            alert('Não foi possível atualizar agora. Tente de novo.');
+            falhou('Não foi possível atualizar agora. Tente de novo.');
         } finally {
             b.disabled = false;
         }
@@ -489,7 +489,7 @@ include "includes/head.php";
                 : await confirmar({ titulo: `Remover ${nome} dos seus seguidores?`, texto: `${nome} não será avisado e pode voltar a seguir você.`, botao: 'Remover', icone: 'bi-person-x', tipo: 'perigo' });
             if (!ok) return;
             const r = await postar('ws/usuario/wsRemoverSeguidor.php', { idUsuario: remover.dataset.removerSeguidor });
-            if (!r.sucess) return alert(r.mensagem);
+            if (!r.sucess) return falhou(r.mensagem);
             if (!card) return location.reload();
             card.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 180 }).onfinish = () => card.remove();
             document.getElementById('qtdSeguidores').textContent = r.seguidores;
@@ -501,7 +501,7 @@ include "includes/head.php";
             const ok = await confirmar({ titulo: `Bloquear ${NOME_PERFIL}?`, texto: `${NOME_PERFIL} não vai mais ver seu perfil, suas avaliações, listas e publicações, e vocês deixam de se seguir. Você pode desbloquear quando quiser.`, botao: 'Bloquear', icone: 'bi-slash-circle', tipo: 'perigo' });
             if (!ok) return;
             const r = await postar('ws/usuario/wsBloquear.php', { idUsuario: bloquear.dataset.bloquear, acao: 'bloquear' });
-            return r.sucess ? location.reload() : alert(r.mensagem);
+            return r.sucess ? location.reload() : falhou(r.mensagem);
         }
 
         const desbloquear = e.target.closest('[data-desbloquear]');
@@ -511,7 +511,7 @@ include "includes/head.php";
             const ok = await confirmar({ titulo: `Desbloquear ${nome}?`, texto: `${nome} volta a ver seu perfil e seu conteúdo. Vocês não voltam a se seguir automaticamente.`, botao: 'Desbloquear', icone: 'bi-unlock', tipo: 'primario' });
             if (!ok) return;
             const r = await postar('ws/usuario/wsBloquear.php', { idUsuario: desbloquear.dataset.desbloquear, acao: 'desbloquear' });
-            if (!r.sucess) return alert(r.mensagem);
+            if (!r.sucess) return falhou(r.mensagem);
             // na aba Bloqueados o card só sai da lista; no perfil da pessoa a página volta ao normal
             if (!card) return location.reload();
             card.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 180 }).onfinish = () => card.remove();

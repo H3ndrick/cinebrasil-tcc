@@ -21,6 +21,12 @@
         responderJson(['success' => false, 'mensagem' => 'Método não permitido.'], 405);
     }
 
+    // chave geral e uma por tipo: o que vier desmarcado fica desligado (não pede senha)
+    if($acao === 'notificacoes'){
+        salvarPreferenciasNotificacao($conn, $id, $_POST);
+        responderJson(['success' => true, 'mensagem' => 'Preferências salvas.']);
+    }
+
     // ações sensíveis pedem a senha atual
     $senhaConfere = password_verify($_POST["senha"] ?? '', $conta["senha"]);
 

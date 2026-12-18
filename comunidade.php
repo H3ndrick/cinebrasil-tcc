@@ -131,7 +131,7 @@
                             dados.append('idComunidade', <?= $idComunidade ?>);
                             dados.append('acao', e.currentTarget.dataset.pedidoComunidade);
                             const r = await (await fetch('ws/comunidade/wsPedidoComunidade.php', { method: 'POST', body: dados })).json();
-                            r.sucess ? location.reload() : alert(r.mensagem);
+                            r.sucess ? location.reload() : falhou(r.mensagem);
                         });
                         </script>
                     <?php else: ?>

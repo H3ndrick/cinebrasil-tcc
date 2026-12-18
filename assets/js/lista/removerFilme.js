@@ -25,6 +25,6 @@ document.addEventListener('click', async (e) => {
         document.getElementById('qntFilmesLista').textContent = `${qnt} ${qnt === 1 ? 'filme' : 'filmes'}`;
     } catch {
         botao.disabled = false;
-        alert('Não foi possível remover o filme agora.');
+        falhou('Não foi possível remover o filme agora.');
     }
 });

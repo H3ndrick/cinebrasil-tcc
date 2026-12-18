@@ -506,3 +506,19 @@ CREATE TABLE IF NOT EXISTS push_inscricoes (
 ALTER TABLE mensagens
     ADD COLUMN IF NOT EXISTS uid CHAR(36) NULL,
     ADD UNIQUE INDEX IF NOT EXISTS uq_mensagem_uid (id_conversa, id_usuario, uid);
+
+-- preferências de notificação: sem linha = tudo ligado (migration 006)
+CREATE TABLE IF NOT EXISTS notificacao_preferencias (
+    id_usuario INT NOT NULL PRIMARY KEY,
+    ativas TINYINT(1) NOT NULL DEFAULT 1,       -- chave geral: desligada, nada é gravado nem enviado por push
+    mensagens TINYINT(1) NOT NULL DEFAULT 1,
+    seguidores TINYINT(1) NOT NULL DEFAULT 1,   -- seguidores, pedidos e convites
+    mencoes TINYINT(1) NOT NULL DEFAULT 1,
+    votos TINYINT(1) NOT NULL DEFAULT 1,
+    comentarios TINYINT(1) NOT NULL DEFAULT 1,
+    listas TINYINT(1) NOT NULL DEFAULT 1,
+    CONSTRAINT FK_NOTIFPREF_USUARIO FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+-- consulta de "essa notificação já existe?" (voto, comentário, lista salva): só cria índice
+ALTER TABLE notificacoes ADD INDEX IF NOT EXISTS idx_notif_dedup (id_usuario, id_autor, tipo, link(100));

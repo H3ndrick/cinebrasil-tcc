@@ -14,7 +14,7 @@ document.getElementById('btnWatchlist')?.addEventListener('click', async e => {
         botao.querySelector('i').className = 'bi ' + (esta ? 'bi-bookmark-check-fill' : 'bi-bookmark-plus');
         botao.querySelector('span').textContent = esta ? 'Na watchlist' : 'Watchlist';
     } catch {
-        alert('Não foi possível atualizar sua watchlist agora.');
+        falhou('Não foi possível atualizar sua watchlist agora.');
     } finally {
         botao.disabled = false;
     }

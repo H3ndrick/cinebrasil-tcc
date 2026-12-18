@@ -16,6 +16,12 @@
             </div>
         </div>
 
+        <ul class="nav conta-abas" role="tablist">
+            <li role="presentation"><button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#abaGeral" role="tab" aria-controls="abaGeral" aria-selected="true">Perfil e conta</button></li>
+            <li role="presentation"><button type="button" class="nav-link" id="abaNotificacoesBotao" data-bs-toggle="tab" data-bs-target="#abaNotificacoes" role="tab" aria-controls="abaNotificacoes" aria-selected="false"><i class="bi bi-bell"></i> Notificações</button></li>
+        </ul>
+        <div class="tab-content">
+        <div class="tab-pane fade show active" id="abaGeral" role="tabpanel">
         <section class="card-soft mb-4">
             <h2 class="section-title">Perfil público</h2>
             <form method="post" enctype="multipart/form-data" id="formEditarPerfil" novalidate>
@@ -122,16 +128,6 @@
                     <button type="submit" class="btn btn-outline-light btn-sm"<?= $usuario["email_verificado_em"] ? '' : ' disabled' ?>>Trocar senha</button>
                 </form>
             </div>
-
-            <?php if ($vapid = chavesVapid()): // assets/js/push.js cuida do botão ?>
-                <div class="setting-row">
-                    <div>
-                        <strong>Notificações neste aparelho</strong>
-                        <p class="text-white-50 mb-0" id="pushEstado" role="status">Receba notificações e mensagens mesmo com o site fechado.</p>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-primary" id="btnPush" data-chave="<?= e($vapid["public"]) ?>" hidden></button>
-                </div>
-            <?php endif; ?>
         </section>
 
         <section class="card-soft mb-4">
@@ -156,6 +152,38 @@
                 </div>
             <?php endif; ?>
         </section>
+        </div>
+        <div class="tab-pane fade" id="abaNotificacoes" role="tabpanel">
+        <section class="card-soft mb-4">
+            <h2 class="section-title">Notificações</h2>
+            <?php $prefs = preferenciasNotificacao($conn, $idUsuarioLogado); ?>
+            <form id="formNotificacoes">
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" name="ativas" id="notifAtivas" value="1"<?= $prefs["ativas"] ? ' checked' : '' ?>>
+                    <label class="form-check-label" for="notifAtivas">Receber notificações</label>
+                    <div class="form-text">Ligadas por padrão. Desligadas, nada chega no sino nem no celular.</div>
+                </div>
+                <?php foreach (NOTIFICACAO_CATEGORIAS as $chave => [$titulo, $descricao]): ?>
+                    <div class="form-check form-switch mb-2 ms-3">
+                        <input class="form-check-input" type="checkbox" role="switch" name="<?= $chave ?>" id="notif-<?= $chave ?>" value="1"<?= $prefs[$chave] ? ' checked' : '' ?><?= $prefs["ativas"] ? '' : ' disabled' ?>>
+                        <label class="form-check-label" for="notif-<?= $chave ?>"><?= e($titulo) ?></label>
+                        <div class="form-text"><?= e($descricao) ?></div>
+                    </div>
+                <?php endforeach; ?>
+                <p class="form-text mt-3 mb-0">Pedidos para seguir, pedidos de entrada e convites de comunidade chegam sempre que as notificações estiverem ligadas, porque esperam uma resposta sua.</p>
+            </form>
+            <?php if ($vapid = chavesVapid()): // assets/js/push.js cuida do botão ?>
+                <div class="setting-row mt-3">
+                    <div>
+                        <strong>Notificações neste aparelho</strong>
+                        <p class="text-white-50 mb-0" id="pushEstado" role="status">Receba notificações e mensagens mesmo com o site fechado.</p>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary" id="btnPush" data-chave="<?= e($vapid["public"]) ?>" hidden></button>
+                </div>
+            <?php endif; ?>
+        </section>
+        </div>
+        </div>
     </main>
 
     <!-- Confirmação com senha (2FA e exclusão de conta) -->

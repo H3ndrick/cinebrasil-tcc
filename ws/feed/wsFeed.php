@@ -27,7 +27,10 @@
             if (!$alvo || !podeVerPerfil($conn, $eu, $alvo["autor"])) $erro('Post não encontrado.', 404);
             $atual = chatSql($conn, "SELECT voto FROM feed_votos WHERE id_post = ? AND id_usuario = ?", "ii", $id, $eu)[0]["voto"] ?? 0;
             if ((int)$atual === $voto) chatSql($conn, "DELETE FROM feed_votos WHERE id_post = ? AND id_usuario = ?", "ii", $id, $eu);
-            else chatSql($conn, "REPLACE INTO feed_votos (id_post, id_usuario, voto) VALUES (?, ?, ?)", "iii", $id, $eu, $voto);
+            else {
+                chatSql($conn, "REPLACE INTO feed_votos (id_post, id_usuario, voto) VALUES (?, ?, ?)", "iii", $id, $eu, $voto);
+                notificarVoto($conn, $alvo["autor"], $eu, $voto, "postFeed.php?id=$id", 'no seu post');
+            }
             responderJson(['sucess' => true, 'html' => votosFeedHtml($conn, $id, $eu)]);
 
         case 'excluir': // só o autor
@@ -44,6 +47,7 @@
             chatSql($conn, "INSERT INTO feed_comentarios (id_post, id_usuario, texto) VALUES (?, ?, ?)", "iis", $post["id"], $eu, $texto);
             $idComentario = mysqli_insert_id($conn);
             notificarMencoes($conn, $texto, $eu, "postFeed.php?id={$post["id"]}#comentario-$idComentario", 'num comentário');
+            notificarComentario($conn, $texto, $post["autor"], $eu, "postFeed.php?id={$post["id"]}", 'no seu post');
             $c = chatSql($conn, "SELECT c.*, u.username, u.foto FROM feed_comentarios c JOIN usuarios u ON u.id = c.id_usuario WHERE c.id = ?", "i", $idComentario)[0];
             responderJson(['sucess' => true, 'html' => feedComentarioHtml($conn, $c, $eu, $post["autor"])]);
 

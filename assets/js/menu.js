@@ -187,7 +187,7 @@
         gerando = true;
         let blob;
         try { blob = await desenharAvaliacao(d); }
-        catch { return alert('Não foi possível gerar a imagem agora.'); }
+        catch { return falhou('Não foi possível gerar a imagem agora.'); }
         finally { gerando = false; }
         const nome = `cinebrasil-${d.imagem.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\W+/g, '-').toLowerCase()}.png`;
         const arquivo = new File([blob], nome, { type: 'image/png' });
@@ -257,7 +257,7 @@
 
         let r;
         try { r = await post(url, campos); }
-        catch (e) { return alert(e.message || 'Não foi possível fazer isso agora.'); }
+        catch (e) { return falhou(e.message || 'Não foi possível fazer isso agora.'); }
 
         // o item era a própria página: sai dela
         if (card?.matches('.post-completo')) return location.assign(`comunidade.php?id=${document.getElementById('idComunidadeInput').value}`);

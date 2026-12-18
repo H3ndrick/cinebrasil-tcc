@@ -22,6 +22,6 @@ document.addEventListener('click', async (e) => {
         if (!resposta.sucess) throw new Error(resposta.mensagem);
         location.reload(); // etiquetas e ações da linha mudam juntas
     } catch (erro) {
-        alert(erro.message || 'Não foi possível atualizar a conta agora.');
+        falhou(erro.message || 'Não foi possível atualizar a conta agora.');
     }
 });

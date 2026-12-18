@@ -548,14 +548,88 @@
     }
 
     // ---------- notificações ----------
+    // preferências (migration 006): quem não tem linha está com tudo ligado
+    const NOTIFICACAO_CATEGORIAS = [
+        'mensagens' => ['Mensagens', 'Novas mensagens nos chats'],
+        'seguidores' => ['Novos seguidores', 'Quando alguém começar a seguir você'],
+        'mencoes' => ['Menções', 'Quando alguém marcar você com @'],
+        'votos' => ['Votos', 'Upvotes e downvotes em posts, publicações e avaliações'],
+        'comentarios' => ['Comentários', 'Comentários nos seus posts e publicações'],
+        'listas' => ['Listas salvas', 'Quando alguém salvar uma lista sua'],
+    ];
+
+    function preferenciasNotificacao($conn, $idUsuario){
+        $padrao = array_fill_keys(array_merge(['ativas'], array_keys(NOTIFICACAO_CATEGORIAS)), 1);
+        $linha = chatSql($conn, "SELECT * FROM notificacao_preferencias WHERE id_usuario = ?", "i", $idUsuario)[0] ?? [];
+        return array_map('intval', array_intersect_key($linha, $padrao) + $padrao);
+    }
+
+    // sem categoria só a chave geral desliga: sugestão (resposta a um pedido da própria pessoa) e o que espera uma
+    // decisão dela (pedido de seguir, pedido de entrada e convite de comunidade, que ela aceita ou recusa)
+    function categoriaNotificacao($tipo){
+        return match ($tipo) {
+            'mencao' => 'mencoes', 'upvote', 'downvote' => 'votos', 'comentario' => 'comentarios', 'salvou' => 'listas',
+            'sugestao', 'pedido', 'pedidocom', 'convite' => null, default => 'seguidores',
+        };
+    }
+
+    function querNotificacao($conn, $idUsuario, $categoria){
+        $p = preferenciasNotificacao($conn, $idUsuario);
+        return $p["ativas"] && ($categoria === null || $p[$categoria]);
+    }
+
+    function salvarPreferenciasNotificacao($conn, $idUsuario, $valores){
+        $colunas = array_merge(['ativas'], array_keys(NOTIFICACAO_CATEGORIAS));
+        $bits = array_map(fn($c) => empty($valores[$c]) ? 0 : 1, $colunas);
+        chatSql($conn, "INSERT INTO notificacao_preferencias (id_usuario, " . implode(', ', $colunas) . ") VALUES (?, " . implode(', ', array_fill(0, count($colunas), '?')) . ")
+            ON DUPLICATE KEY UPDATE " . implode(', ', array_map(fn($c) => "$c = VALUES($c)", $colunas)), str_repeat('i', count($colunas) + 1), $idUsuario, ...$bits);
+    }
+
     // seguir de novo só atualiza a notificação antiga; menção e entrada repetidas não notificam outra vez
     function notificar($conn, $para, $de, $tipo, $link, $contexto = ''){
         if (!$para || (int)$para === (int)$de || bloqueou($conn, $para, $de) || bloqueou($conn, $de, $para)) return;
-        $existe = chatSql($conn, "SELECT id, criado_em < NOW() - INTERVAL 1 HOUR AS antiga FROM notificacoes WHERE id_usuario = ? AND id_autor = ? AND tipo = ? AND link = ?", "iiss", $para, $de, $tipo, $link)[0] ?? null;
-        if ($existe && $tipo === 'seguiu') chatSql($conn, "UPDATE notificacoes SET lida = 0, criado_em = NOW() WHERE id = ?", "i", $existe["id"]);
+        if (!querNotificacao($conn, $para, categoriaNotificacao($tipo))) return; // desligada: nem no sino nem no push
+        $existe = chatSql($conn, "SELECT id, lida, criado_em < NOW() - INTERVAL 1 HOUR AS antiga FROM notificacoes WHERE id_usuario = ? AND id_autor = ? AND tipo = ? AND link = ?", "iiss", $para, $de, $tipo, $link)[0] ?? null;
+        // comentar de novo só avisa outra vez depois que o dono leu o aviso anterior
+        $renova = $existe && ($tipo === 'seguiu' || ($tipo === 'comentario' && $existe["lida"]));
+        if ($renova) chatSql($conn, "UPDATE notificacoes SET lida = 0, criado_em = NOW() WHERE id = ?", "i", $existe["id"]);
         elseif (!$existe) chatSql($conn, "INSERT INTO notificacoes (id_usuario, id_autor, tipo, link, contexto) VALUES (?, ?, ?, ?, ?)", "iisss", $para, $de, $tipo, $link, mb_substr($contexto, 0, 255));
         // seguir e deixar de seguir em sequência não vira uma enxurrada de push
-        if (!$existe || ($tipo === 'seguiu' && $existe["antiga"])) agendarPush($para);
+        if (!$existe || ($tipo === 'seguiu' && $existe["antiga"]) || ($renova && $tipo === 'comentario')) agendarPush($para);
+    }
+
+    // voto, comentário e lista salva: o dono do conteúdo só vê quem fez se puder ver o perfil dela (voto é anônimo na tela).
+    // Sem texto do conteúdo: o contexto é só "no seu post" / "na sua avaliação de <filme>"
+    function notificarEvento($conn, $para, $de, $tipo, $link, $contexto){
+        if ($para && podeVerPerfil($conn, $para, $de)) notificar($conn, $para, $de, $tipo, $link, $contexto);
+    }
+
+    // quem foi mencionado no próprio comentário já recebeu o aviso de menção
+    function notificarComentario($conn, $texto, $para, $de, $link, $contexto){
+        // só se a menção realmente avisa: com "Menções" desligado o comentário não pode sumir
+        if (!str_contains($texto, "@[u:$para]") || !querNotificacao($conn, $para, 'mencoes')) notificarEvento($conn, $para, $de, 'comentario', $link, $contexto);
+    }
+
+    // só o voto que ficou (up ou down) avisa; desfazer não avisa e refazer cai na notificação que já existe
+    function notificarVoto($conn, $para, $de, $voto, $link, $contexto){
+        if ($voto) notificarEvento($conn, $para, $de, $voto > 0 ? 'upvote' : 'downvote', $link, $contexto);
+    }
+
+    // voto do usuário no post de comunidade (publicação ou comentário): 1, -1 ou 0
+    function votoPostComunidade($conn, $idPost, $idUsuario){
+        $v = chatSql($conn, "SELECT up_vote, down_vote FROM votos_posts WHERE id_post = ? AND id_usuario = ?", "ii", $idPost, $idUsuario)[0] ?? null;
+        return $v ? (int)$v["up_vote"] - (int)$v["down_vote"] : 0;
+    }
+
+    // onde o aviso de um post de comunidade leva e como ele se chama; o dono que perdeu o acesso à comunidade não é avisado
+    function notificarVotoPostComunidade($conn, $post, $idUsuario){
+        if (!podeVerPost($conn, $post, $post["usuario_id"])) return;
+        $comunidade = getComunidadeById($conn, $post["comunidade_id"])["titulo"] ?? '';
+        $filho = (bool)$post["elemento_pai_id"];
+        $raiz = $post;
+        while ($raiz["elemento_pai_id"] && ($acima = getPostById($conn, $raiz["elemento_pai_id"]))) $raiz = $acima; // resposta de resposta: a página é a da publicação
+        $link = $filho ? "post.php?idPost={$raiz["id"]}#containerPost-{$post["id"]}" : "post.php?idPost={$post["id"]}";
+        notificarVoto($conn, $post["usuario_id"], $idUsuario, votoPostComunidade($conn, $post["id"], $idUsuario), $link, ($filho ? 'no seu comentário em ' : 'na sua publicação em ') . $comunidade);
     }
 
     function notificarMencoes($conn, $texto, $de, $link, $contexto){
@@ -563,15 +637,35 @@
         foreach (array_unique($m[1]) as $id) notificar($conn, (int)$id, $de, 'mencao', $link, $contexto);
     }
 
-    function getNotificacoes($conn, $eu, $limite = 30){
-        $bloqueio = idsBloqueioMutuo($conn, $eu) ?: [0];
+    // SQL: tira o que veio de quem tem bloqueio comigo (o selo, o sino e o push contam o mesmo)
+    function sqlNotifSemBloqueados($conn, $eu){
+        return "n.id_autor NOT IN (" . implode(',', array_map('intval', idsBloqueioMutuo($conn, $eu) ?: [0])) . ")";
+    }
+
+    // $antes = ['em' => criado_em, 'id' => id] da última já mostrada: a página seguinte continua dali (sem pular nem repetir)
+    function getNotificacoes($conn, $eu, $limite = 30, $antes = null){
+        $tipos = "ii"; $valores = [$eu, $limite]; $depois = '';
+        if ($antes) {
+            $depois = " AND (n.criado_em < ? OR (n.criado_em = ? AND n.id < ?))";
+            $tipos = "issii"; $valores = [$eu, $antes["em"], $antes["em"], (int)$antes["id"], $limite];
+        }
         return chatSql($conn, "SELECT n.*, u.username, u.foto FROM notificacoes n JOIN usuarios u ON u.id = n.id_autor
-            WHERE n.id_usuario = ? AND n.id_autor NOT IN (" . implode(',', array_map('intval', $bloqueio)) . ")
-            ORDER BY n.criado_em DESC, n.id DESC LIMIT ?", "ii", $eu, $limite);
+            WHERE n.id_usuario = ? AND " . sqlNotifSemBloqueados($conn, $eu) . "$depois
+            ORDER BY n.criado_em DESC, n.id DESC LIMIT ?", $tipos, ...$valores);
+    }
+
+    const NOTIFICACOES_MENU = 5, NOTIFICACOES_PAGINA = 20;
+
+    // conteúdo do sino: as 5 mais novas e, havendo mais, o link para a página com todas
+    function notificacoesMenuHtml($conn, $eu){
+        $itens = getNotificacoes($conn, $eu, NOTIFICACOES_MENU + 1);
+        if (!$itens) return '<p class="menu-notif-vazio"><i class="bi bi-bell-slash"></i> Nenhuma notificação ainda.</p>';
+        return '<div class="menu-notif-lista">' . implode('', array_map(fn($n) => notificacaoHtml($conn, $n), array_slice($itens, 0, NOTIFICACOES_MENU))) . '</div>'
+            . (count($itens) > NOTIFICACOES_MENU ? '<a class="menu-notif-mais" href="notificacoes.php">Ver mais</a>' : '');
     }
 
     function notificacoesNaoLidas($conn, $eu){
-        return (int)chatSql($conn, "SELECT COUNT(*) n FROM notificacoes WHERE id_usuario = ? AND lida = 0", "i", $eu)[0]["n"];
+        return (int)chatSql($conn, "SELECT COUNT(*) c FROM notificacoes n WHERE n.id_usuario = ? AND n.lida = 0 AND " . sqlNotifSemBloqueados($conn, $eu), "i", $eu)[0]["c"];
     }
 
     // o que o autor fez (HTML): usado no sino e, sem as tags, no push
@@ -585,24 +679,76 @@
             'pedidocom' => 'pediu para entrar em <strong>' . e($n["contexto"]) . '</strong>',
             'aceitocom' => 'aceitou você em <strong>' . e($n["contexto"]) . '</strong>',
             'sugestao' => 'adicionou sua sugestão <strong>' . e($n["contexto"]) . '</strong> ao catálogo',
+            'upvote' => 'deu upvote ' . e($n["contexto"]),
+            'downvote' => 'deu downvote ' . e($n["contexto"]),
+            'comentario' => 'comentou ' . e($n["contexto"]),
+            'salvou' => 'salvou sua lista <strong>' . e($n["contexto"]) . '</strong>',
             default => 'mencionou você ' . e($n["contexto"]),
         };
     }
 
-    function notificacaoHtml($n){
+    // prévia do que a notificação cita: só conteúdo do PRÓPRIO destinatário (nunca do ator), nunca retido; o post de
+    // um comentário (o "pai") só aparece pelo título e se o destinatário ainda pode ver e não tem bloqueio com o autor.
+    // Só no sino e na página: o push continua sem trecho
+    function notificacaoPrevia($conn, $n){
+        if (!in_array($n["tipo"], ['upvote', 'downvote', 'comentario', 'salvou'], true)) return '';
+        $eu = (int)$n["id_usuario"];
+        $trecho = fn($t) => e(mb_strimwidth(trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(mencoesComoTexto($conn, (string)$t)), ENT_QUOTES, 'UTF-8'))), 0, 140, '…'));
+        $previa = fn($rotulo, $texto, $extra = '', $img = '') => '<span class="notif-previa">' . $img . '<span class="notif-previa-corpo"><small class="notif-previa-rotulo">' . $rotulo . '</small>'
+            . ($texto !== '' ? '<span class="notif-previa-texto">' . $texto . '</span>' : '') . $extra . '</span></span>';
+        $link = $n["link"];
+
+        if (preg_match('/^postFeed\.php\?id=(\d+)$/', $link, $m)) {
+            $p = chatSql($conn, "SELECT texto, midia FROM feed_posts WHERE id = ? AND id_usuario = ?", "ii", $m[1], $eu)[0] ?? null;
+            return $p ? $previa('Seu post', $trecho($p["texto"]) ?: ($p["midia"] ? 'Post com mídia' : '')) : '';
+        }
+
+        if (preg_match('/^post\.php\?idPost=(\d+)(?:#containerPost-(\d+))?$/', $link, $m)) {
+            $raiz = getPostById($conn, $m[1]);
+            if (!$raiz || $raiz["elemento_pai_id"] || isPostRetido($conn, $raiz["id"]) || !podeVerPost($conn, $raiz, $eu)
+                || bloqueou($conn, $eu, $raiz["usuario_id"]) || bloqueou($conn, $raiz["usuario_id"], $eu)) return '';
+            if (empty($m[2])) return (int)$raiz["usuario_id"] === $eu ? $previa('Sua publicação', '<strong>' . e($raiz["titulo"]) . '</strong> ' . $trecho($raiz["comentario"])) : '';
+            $c = getPostById($conn, $m[2]);
+            if (!$c || (int)$c["usuario_id"] !== $eu || (int)$c["comunidade_id"] !== (int)$raiz["comunidade_id"] || isPostRetido($conn, $c["id"])) return '';
+            return $previa('Seu comentário', $trecho($c["comentario"]), '<small class="notif-previa-pai"><i class="bi bi-arrow-return-right"></i> em <strong>' . e($raiz["titulo"]) . '</strong></small>');
+        }
+
+        if (preg_match('/^filme\.php\?id=(\d+)#avaliacao-\d+-(\d+)$/', $link, $m) && (int)$m[2] === $eu) {
+            $filme = getFilmeById($conn, $m[1]); $a = getAnaliseById($conn, $m[1], $eu);
+            if (!$filme || !$a || isAvaliacaoRetida($conn, $m[1], $eu)) return '';
+            return $previa('Sua avaliação', $trecho($a["comentario"]), '<span class="notif-previa-filme">' . e($filme["titulo"]) . ' ' . gerarEstrelas($a["nota"]) . '</span>',
+                '<img class="notif-previa-img" src="' . e($filme["capa"]) . '" alt="">');
+        }
+
+        if (preg_match('/^lista\.php\?id=(\d+)$/', $link, $m)) {
+            $lista = getListaById($conn, $m[1]);
+            if (!$lista || (int)$lista["idCriadorLista"] !== $eu) return '';
+            $filmes = getFilmesInLista($conn, $lista["id"]);
+            $capa = $filmes ? (getFilmeById($conn, $filmes[0]["id_filme"])["capa"] ?? '') : '';
+            return $previa('Sua lista', '<strong>' . e($lista["titulo"]) . '</strong>', '<small class="notif-previa-pai"><i class="bi bi-film"></i> ' . count($filmes) . (count($filmes) === 1 ? ' filme' : ' filmes') . '</small>',
+                $capa ? '<img class="notif-previa-img" src="' . e($capa) . '" alt="">' : '');
+        }
+        return '';
+    }
+
+    // data-id/data-em: a página usa o último item mostrado como ponto de partida do "carregar mais" e para marcar como lidas só as exibidas
+    function notificacaoHtml($conn, $n){
         $acao = notificacaoAcao($n);
+        $dados = ' data-id="' . (int)$n["id"] . '" data-em="' . e($n["criado_em"]) . '"';
+        $classe = 'notif' . ($n["lida"] ? '' : ' nova');
+        $tempo = '<small class="notif-tempo">' . e(tempoRelativo($n["criado_em"])) . '</small>';
         // pedidos (seguir ou entrar na comunidade): aceitar/recusar ali mesmo (botão não pode ficar dentro do link)
         if ($n["tipo"] === 'pedido' || $n["tipo"] === 'pedidocom') {
             $alvo = $n["tipo"] === 'pedidocom' ? ' data-comunidade="' . (int)preg_replace('/\D/', '', $n["link"]) . '"' : '';
-            return '<div class="notif' . ($n["lida"] ? '' : ' nova') . '">
+            return '<div class="' . $classe . '"' . $dados . '>
                 <a href="perfil.php?id=' . (int)$n["id_autor"] . '"><img src="' . e($n["foto"]) . '" alt=""></a>
-                <span><span class="notif-texto"><a href="perfil.php?id=' . (int)$n["id_autor"] . '"><strong>' . e($n["username"]) . seloHtml($n["id_autor"]) . '</strong></a> ' . $acao . '</span><small>' . e(tempoRelativo($n["criado_em"])) . '</small>
-                    <span class="notif-acoes"><button type="button" class="btn btn-primary btn-sm" data-pedido="aceitar" data-id="' . (int)$n["id_autor"] . '"' . $alvo . '>Aceitar</button><button type="button" class="btn btn-sm btn-neutro" data-pedido="recusar" data-id="' . (int)$n["id_autor"] . '"' . $alvo . '>Recusar</button></span></span>
+                <span class="notif-corpo"><span class="notif-texto"><a href="perfil.php?id=' . (int)$n["id_autor"] . '"><strong>' . e($n["username"]) . seloHtml($n["id_autor"]) . '</strong></a> ' . $acao . '</span>' . $tempo . '
+                    <span class="notif-acoes"><button type="button" class="btn btn-primary" data-pedido="aceitar" data-id="' . (int)$n["id_autor"] . '"' . $alvo . '>Aceitar</button><button type="button" class="btn btn-neutro" data-pedido="recusar" data-id="' . (int)$n["id_autor"] . '"' . $alvo . '>Recusar</button></span></span>
             </div>';
         }
-        return '<a class="notif' . ($n["lida"] ? '' : ' nova') . '" href="' . e($n["link"]) . '">
+        return '<a class="' . $classe . '"' . $dados . ' href="' . e($n["link"]) . '">
                 <img src="' . e($n["foto"]) . '" alt="">
-                <span><span class="notif-texto"><strong>' . e($n["username"]) . '</strong> ' . $acao . '</span><small>' . e(tempoRelativo($n["criado_em"])) . '</small></span>
+                <span class="notif-corpo"><span class="notif-texto"><strong>' . e($n["username"]) . '</strong> ' . $acao . '</span>' . notificacaoPrevia($conn, $n) . $tempo . '</span>
             </a>';
     }
 
@@ -889,7 +1035,7 @@
         $outros = array_column(chatSql($conn, "SELECT m.id_usuario FROM conversa_membros m JOIN conversas c ON c.id = m.id_conversa
             WHERE m.id_conversa = ? AND m.id_usuario <> ? AND (m.status = 'aceito' OR (c.grupo = 0 AND (SELECT COUNT(*) FROM mensagens x WHERE x.id_conversa = c.id) = 1))",
             "ii", $idConversa, $idUsuario), 'id_usuario');
-        agendarPush(...array_values(array_diff($outros, idsBloqueioMutuo($conn, $idUsuario))));
+        agendarPush(...array_values(array_filter(array_diff($outros, idsBloqueioMutuo($conn, $idUsuario)), fn($id) => querNotificacao($conn, $id, 'mensagens'))));
         return $id;
     }
 

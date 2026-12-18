@@ -73,7 +73,7 @@
             try {
                 const r = await post(form({ acao: 'votar', id: caixa.dataset.feed, voto: voto.dataset.voto }));
                 caixa.outerHTML = r.html;
-            } catch (err) { alert(err.message); }
+            } catch (err) { falhou(err.message); }
         }
     });
 
@@ -103,7 +103,7 @@
             } finally { carregando = mais.disabled = false; }
         };
         mostrar();
-        mais.addEventListener('click', () => carregar().catch(err => alert(err.message)));
+        mais.addEventListener('click', () => carregar().catch(err => falhou(err.message)));
         if (!celular) {
             let automaticas = 3;
             new IntersectionObserver(async ([entrada], observador) => {

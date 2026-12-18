@@ -73,7 +73,7 @@
                                 dados.append('idLista', <?= $idLista ?>);
                                 dados.append('privada', e.currentTarget.dataset.privada === '1' ? '0' : '1');
                                 const r = await (await fetch('ws/lista/wsPrivacidadeLista.php', { method: 'POST', body: dados })).json();
-                                r.sucess ? location.reload() : alert(r.mensagem);
+                                r.sucess ? location.reload() : falhou(r.mensagem);
                             });
                             </script>
                         <?php else: ?>

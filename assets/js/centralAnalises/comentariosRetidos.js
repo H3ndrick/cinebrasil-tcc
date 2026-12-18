@@ -40,6 +40,6 @@ janelaRetidos.addEventListener('click', async (e) => {
         };
     } catch (erro) {
         botao.closest('.retido-acoes').classList.remove('ocupado');
-        alert(erro.message || 'Não foi possível concluir agora.');
+        falhou(erro.message || 'Não foi possível concluir agora.');
     }
 });

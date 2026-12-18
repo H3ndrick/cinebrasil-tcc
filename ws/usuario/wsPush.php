@@ -40,10 +40,15 @@
             if (!$aparelho) responderJson(['sucess' => true, 'itens' => []]);
             ["ultima_msg" => $ultimaMsg, "ultima_notif" => $ultimaNotif] = $aparelho;
             $itens = [];
+            $preferencias = preferenciasNotificacao($conn, $eu); // mudou depois de o aviso ser criado: vale a escolha de agora
 
-            foreach (getNotificacoes($conn, $eu, 5) as $n) {
-                if ($n["lida"] || $n["criado_em"] <= $aparelho["ultima_notif"]) continue;
+            // as novas e não lidas, de quem não tem bloqueio; o corte de 5 vem depois do filtro de preferência
+            // (as de categoria desligada não escondem as de categoria ligada)
+            foreach (chatSql($conn, "SELECT n.*, u.username, u.foto FROM notificacoes n JOIN usuarios u ON u.id = n.id_autor
+                    WHERE n.id_usuario = ? AND n.lida = 0 AND n.criado_em > ? AND " . sqlNotifSemBloqueados($conn, $eu) . "
+                    ORDER BY n.criado_em DESC, n.id DESC LIMIT 50", "is", $eu, $aparelho["ultima_notif"]) as $n) {
                 $ultimaNotif = max($ultimaNotif, $n["criado_em"]);
+                if (count($itens) >= 5 || !$preferencias["ativas"] || ($categoria = categoriaNotificacao($n["tipo"])) && !$preferencias[$categoria]) continue;
                 $itens[] = ['corpo' => $n["username"] . ' ' . html_entity_decode(strip_tags(notificacaoAcao($n)), ENT_QUOTES),
                     'url' => $n["link"], 'icone' => $n["foto"], 'tag' => "notif-{$n["id"]}"];
             }
@@ -57,6 +62,7 @@
                     JOIN usuarios u ON u.id = x.id_usuario
                     WHERE m.id_usuario = ? ORDER BY x.id DESC LIMIT 5", "ii", $aparelho["ultima_msg"], $eu) as $m) {
                 $ultimaMsg = max($ultimaMsg, $m["id"]);
+                if (!$preferencias["ativas"] || !$preferencias["mensagens"]) continue;
                 // solicitação ainda não aceita não mostra o texto; no grupo, quem escreveu pode não ser quem convidou
                 if ($m["status"] !== 'aceito') $corpo = $m["grupo"] ? "Você foi convidado para o grupo {$m["nome"]}" : "{$m["username"]} quer conversar com você";
                 else $corpo = $m["username"] . ($m["grupo"] ? " em {$m["nome"]}" : '') . ': ' . mb_strimwidth($m["texto"], 0, 120, '…');

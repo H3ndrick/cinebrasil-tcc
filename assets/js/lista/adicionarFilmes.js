@@ -8,6 +8,6 @@ document.addEventListener('filmesEscolhidos', e => {
     botao.disabled = true;
     fetch('ws/lista/wsAdicionarFilmes.php', { method: 'POST', body: formData })
         .then(r => r.json())
-        .then(data => data.sucess ? location.reload() : alert(data.mensagem))
+        .then(data => data.sucess ? location.reload() : falhou(data.mensagem))
         .catch(() => { botao.disabled = false; });
 });

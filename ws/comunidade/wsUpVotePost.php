@@ -13,6 +13,7 @@
         } else{
             $voto = upVote($conn, $post["id"], $idUser);
         }
+        if($voto) notificarVotoPostComunidade($conn, $post, $idUser);
 
         disconnect($conn);
 
