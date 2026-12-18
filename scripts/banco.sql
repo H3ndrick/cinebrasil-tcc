@@ -501,3 +501,8 @@ CREATE TABLE IF NOT EXISTS push_inscricoes (
     INDEX (id_usuario),
     CONSTRAINT FK_PUSH_USUARIO FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
 );
+
+-- identificador da mensagem gerado no aparelho: reenviar não duplica (migration 005)
+ALTER TABLE mensagens
+    ADD COLUMN IF NOT EXISTS uid CHAR(36) NULL,
+    ADD UNIQUE INDEX IF NOT EXISTS uq_mensagem_uid (id_conversa, id_usuario, uid);

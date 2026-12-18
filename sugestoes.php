@@ -85,7 +85,7 @@
 
                             <h2 class="secao-rotulo">Do TMDb</h2>
                             <form class="convidar-busca" id="formBuscaTmdb" role="search">
-                                <i class="bi bi-search"></i><input type="search" id="buscaTmdb" class="form-control" placeholder="Título do filme" autocomplete="off">
+                                <i class="bi bi-search"></i><input type="search" id="buscaTmdb" class="form-control" maxlength="100" placeholder="Título do filme" autocomplete="off">
                             </form>
                             <ul class="tmdb-resultados" id="resultadosTmdb" aria-live="polite"></ul>
 

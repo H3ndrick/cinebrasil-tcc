@@ -7,7 +7,7 @@
     if (!isAdm($conn, $eu)) responderJson(['sucess' => false, 'mensagem' => 'Só administradores.'], 403);
 
     if ($_SERVER["REQUEST_METHOD"] == "GET") {
-        $busca = tmdbGet('search/movie', ['query' => trim($_GET["q"] ?? ''), 'year' => (int)($_GET["ano"] ?? 0) ?: null]);
+        $busca = tmdbGet('search/movie', ['query' => mb_substr(trim($_GET["q"] ?? ''), 0, 100), 'year' => (int)($_GET["ano"] ?? 0) ?: null]);
         $ids = array_column($busca['results'] ?? [], 'id');
         $temos = $ids ? array_column(chatSql($conn, "SELECT id FROM filmes WHERE id IN (" . implode(',', array_map('intval', $ids)) . ")"), 'id') : [];
         responderJson(['filmes' => array_map(fn($f) => [

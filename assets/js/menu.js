@@ -100,13 +100,13 @@
         // mede o bloco (pôster até o @usuario) antes de desenhar, para centralizá-lo entre o topo e o rodapé
         ctx.font = `800 68px ${fonte}`;
         const titulo = linhas(ctx, d.imagem, 920, 2);
-        const yNota = PY + PA + 85 + titulo.length * 78 + 28;
-        const passo = 56, topo = yNota + 130, fim = A - 300; // sobra espaço para o @usuario e o rodapé
+        const yNota = PY + PA + 100 + titulo.length * 86 + 44;
+        const passo = 56, topo = yNota + 165, fim = A - 300; // sobra espaço para o @usuario e o rodapé
         ctx.font = `400 38px ${fonte}`;
         const ls = texto ? linhas(ctx, texto, 840, Math.max(1, Math.floor((fim - topo - 50) / passo))) : [];
         const alt = ls.length * passo + 90;
-        const fundo = texto ? topo - 50 + alt : yNota + 70;
-        const desce = Math.max(0, Math.round(90 + (A - 190 - 90 - (fundo + 107 - PY)) / 2 - PY));
+        const fundo = texto ? topo - 50 + alt : yNota + 90;
+        const desce = Math.max(0, Math.round(90 + (A - 190 - 90 - (fundo + 122 - PY)) / 2 - PY));
         ctx.translate(0, desce);
 
         // pôster
@@ -130,32 +130,26 @@
         }
 
         ctx.font = `800 68px ${fonte}`;
-        let y = PY + PA + 85;
-        for (const linha of titulo) { escrever(linha, y, 68, 800, '#fff'); y += 78; }
+        let y = PY + PA + 100;
+        for (const linha of titulo) { escrever(linha, y, 68, 800, '#fff'); y += 86; }
 
-        // nota: cinco estrelas com preenchimento parcial
+        // nota: só as cinco estrelas (sem o número), com preenchimento parcial, centralizadas
         const nota = Number(d.nota);
-        y += 28;
+        y += 44;
         for (let i = 0; i < 5; i++) {
-            const x = 300 + i * 78;
-            estrela(ctx, x, y, 36);
+            const x = L / 2 + (i - 2) * 104;
+            estrela(ctx, x, y, 44);
             ctx.fillStyle = 'rgba(255, 255, 255, .18)';
             ctx.fill();
             ctx.save();
             ctx.beginPath();
-            ctx.rect(x - 36, y - 38, 72 * Math.max(0, Math.min(1, nota - i)), 76);
+            ctx.rect(x - 44, y - 46, 88 * Math.max(0, Math.min(1, nota - i)), 92);
             ctx.clip();
-            estrela(ctx, x, y, 36);
+            estrela(ctx, x, y, 44);
             ctx.fillStyle = '#7b9bff';
             ctx.fill();
             ctx.restore();
         }
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#fff';
-        ctx.font = `800 52px ${fonte}`;
-        ctx.fillText(nota.toFixed(1).replace('.', ','), 710, y + 2); // à direita das estrelas
-        ctx.textAlign = 'center';
-        y += 70;
 
         if (texto) {
             ctx.fillStyle = 'rgba(255, 255, 255, .07)'; // cartão translúcido atrás da review
@@ -170,7 +164,7 @@
         }
 
         // só o @usuario embaixo da review
-        escrever(`@${d.usuario}`, fundo + 85, 44, 700, '#9db4ff');
+        escrever(`@${d.usuario}`, fundo + 100, 44, 700, '#9db4ff');
         ctx.translate(0, -desce);
 
         // rodapé: logo e nome do site

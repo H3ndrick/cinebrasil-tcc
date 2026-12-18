@@ -47,12 +47,16 @@
 
         case 'enviar':
             $c = $minha($_POST["id"] ?? 0);
-            $texto = trim(mb_substr($_POST["texto"] ?? '', 0, 2000));
+            $texto = trim(str_replace("\r\n", "\n", $_POST["texto"] ?? '')); // o FormData manda a quebra de linha como \r\n: conta 1, como no navegador
+            if (!mb_check_encoding($texto, 'UTF-8')) $erro('Texto inválido.');
             if ($texto === '') $erro('Escreva uma mensagem.');
+            if (mb_strlen($texto) > 500) $erro('A mensagem pode ter no máximo 500 caracteres.');
             if ($c["bloqueada"]) $erro('Não é possível enviar mensagens nesta conversa.', 403);
             if ($c["status"] !== 'aceito') $erro('Aceite a solicitação para responder.', 403);
             $limite('chat_msg', 30, 60);
-            $id = enviarMensagem($conn, $c["id"], $eu, $texto);
+            // uid do aparelho: reenviar depois de uma resposta perdida devolve a mesma mensagem
+            $uid = is_string($_POST["uid"] ?? null) && preg_match('/^[0-9a-f-]{36}$/', $_POST["uid"]) ? $_POST["uid"] : null;
+            $id = enviarMensagem($conn, $c["id"], $eu, $texto, $uid);
             responderJson(['sucess' => true, 'id' => $id]);
 
         case 'iniciar': // conversa privada com alguém (nova vira solicitação para a outra pessoa)
@@ -90,7 +94,7 @@
             responderJson(['sucess' => true]);
 
         case 'usuarios': // busca de pessoas para nova conversa ou grupo
-            $q = trim($_GET["q"] ?? '');
+            $q = mb_substr(trim($_GET["q"] ?? ''), 0, 100);
             if (mb_strlen($q) < 2) responderJson(['sucess' => true, 'usuarios' => []]);
             $achados = buscarNaTabela($conn, "SELECT id, username, foto FROM usuarios WHERE username LIKE ? AND banido_em IS NULL ORDER BY username LIMIT 20", $q);
             responderJson(['sucess' => true, 'usuarios' => array_values(array_filter($achados, fn($u) => $podeContatar((int)$u["id"])))]);

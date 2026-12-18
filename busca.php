@@ -3,7 +3,7 @@ include "includes/functions.php";
 include "includes/head.php";
 include "includes/header.php";
 
-$q = trim($_GET["q"] ?? '');
+$q = mb_substr(trim($_GET["q"] ?? ''), 0, 100);
 $tipos = ['filmes' => ['Filmes', 'camera-reels'], 'usuarios' => ['Usuários', 'person'], 'listas' => ['Listas', 'collection'], 'comunidades' => ['Comunidades', 'people']];
 $tipo = isset($tipos[$_GET["tipo"] ?? '']) ? $_GET["tipo"] : 'filmes';
 

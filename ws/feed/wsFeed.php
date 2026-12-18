@@ -56,7 +56,7 @@
             responderJson(['sucess' => true, 'html' => implode('', array_map(fn($i) => feedItemHtml($conn, $i, $eu), $itens)), 'fim' => count($itens) < FEED_PAGINA]);
 
         case 'mencionar': // o que dá para mencionar com @: pessoas, filmes do site, comunidades e listas
-            $q = trim($_GET["q"] ?? '');
+            $q = mb_substr(trim($_GET["q"] ?? ''), 0, 100);
             if ($q === '') responderJson(['sucess' => true, 'itens' => []]);
             $bloqueio = idsBloqueioMutuo($conn, $eu);
             $itens = [];

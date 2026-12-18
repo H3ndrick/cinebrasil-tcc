@@ -874,13 +874,15 @@
     }
 
     function getMensagens($conn, $idConversa, $depoisDe = 0){
-        return chatSql($conn, "SELECT m.id, m.texto, m.criada_em, m.id_usuario, u.username, u.foto FROM mensagens m LEFT JOIN usuarios u ON u.id = m.id_usuario
+        return chatSql($conn, "SELECT m.id, m.uid, m.texto, m.criada_em, m.id_usuario, u.username, u.foto FROM mensagens m LEFT JOIN usuarios u ON u.id = m.id_usuario
             WHERE m.id_conversa = ? AND m.id > ? ORDER BY m.id DESC LIMIT 200", "ii", $idConversa, $depoisDe);
     }
 
-    function enviarMensagem($conn, $idConversa, $idUsuario, $texto){
-        chatSql($conn, "INSERT INTO mensagens (id_conversa, id_usuario, texto) VALUES (?, ?, ?)", "iis", $idConversa, $idUsuario, $texto);
+    function enviarMensagem($conn, $idConversa, $idUsuario, $texto, $uid = null){
+        // uid repetido (reenvio): o índice único barra a cópia e devolvemos a mensagem que já existe, sem avisar de novo
+        chatSql($conn, "INSERT IGNORE INTO mensagens (id_conversa, id_usuario, texto, uid) VALUES (?, ?, ?, ?)", "iiss", $idConversa, $idUsuario, $texto, $uid);
         $id = mysqli_insert_id($conn);
+        if (!$id) return (int)chatSql($conn, "SELECT id FROM mensagens WHERE id_conversa = ? AND id_usuario = ? AND uid = ?", "iis", $idConversa, $idUsuario, $uid)[0]["id"];
         chatSql($conn, "UPDATE conversas SET atualizada_em = NOW() WHERE id = ?", "i", $idConversa);
         chatSql($conn, "UPDATE conversa_membros SET lida_ate = ? WHERE id_conversa = ? AND id_usuario = ?", "iii", $id, $idConversa, $idUsuario);
         // push para os outros; solicitação ainda não aceita avisa só na primeira mensagem (contra spam)
@@ -1643,7 +1645,7 @@
                 <div class="modal-content seletor">
                     <div class="modal-header seletor-topo">
                         <h5 class="modal-title" id="modalSeletorFilmesTitulo">Adicionar filmes</h5>
-                        <label class="seletor-busca"><i class="bi bi-search"></i><input type="search" id="buscaSeletor" placeholder="Buscar filme" autocomplete="off" aria-label="Buscar filme"></label>
+                        <label class="seletor-busca"><i class="bi bi-search"></i><input type="search" id="buscaSeletor" maxlength="100" placeholder="Buscar filme" autocomplete="off" aria-label="Buscar filme"></label>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
                     </div>
                     <div class="modal-body">

@@ -104,7 +104,7 @@
 
             <div id="painel-convidar" role="tabpanel" aria-labelledby="aba-convidar" hidden>
             <section class="painel gerenciar-bloco">
-                <form class="convidar-busca" role="search"><i class="bi bi-search"></i><input type="search" id="convidarUsuario" class="form-control" placeholder="Buscar pelo nome de usuário" autocomplete="off"></form>
+                <form class="convidar-busca" role="search"><i class="bi bi-search"></i><input type="search" id="convidarUsuario" class="form-control" maxlength="100" placeholder="Buscar pelo nome de usuário" autocomplete="off"></form>
                 <ul class="convidar-lista" id="convidarLista" data-comunidade="<?= $idComunidade ?>" aria-live="polite"></ul>
             </section>
             </div>

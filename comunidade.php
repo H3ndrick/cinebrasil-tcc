@@ -153,7 +153,7 @@
                 </div>
                 <div class="modal-body">
                     <label for="convidarUsuario" class="form-label">Buscar pessoas</label>
-                    <input type="search" class="form-control" id="convidarUsuario" placeholder="Digite o nome de usuário" autocomplete="off">
+                    <input type="search" class="form-control" id="convidarUsuario" maxlength="100" placeholder="Digite o nome de usuário" autocomplete="off">
                     <ul class="convidar-lista" id="convidarLista" data-comunidade="<?= $idComunidade ?>" aria-live="polite"></ul>
                 </div>
             </form>

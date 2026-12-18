@@ -1,5 +1,13 @@
 // baseUrl vem do main.js, carregado antes nesta página
 
+const campoComentario = document.getElementById('comentario');
+const contadorComentario = document.getElementById('comentarioContador');
+campoComentario.addEventListener('input', () => {
+    const resta = 500 - campoComentario.value.length;
+    contadorComentario.textContent = resta;
+    contadorComentario.classList.toggle('perto', resta < 50);
+});
+
 document.getElementById('btnCriarPublicacao').addEventListener('click', (e) => {
     e.preventDefault();
     
@@ -12,6 +20,7 @@ function criarComentario(){
 
     fetch(`${baseUrl}comunidade/wsCreateComentario.php`, {
         'method' : 'POST',
+        'keepalive' : true, // sair da página logo depois de enviar não cancela
         'body' : formData
     }).then(response => {
         if(!response.ok){

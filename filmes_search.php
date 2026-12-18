@@ -3,7 +3,7 @@ include "includes/functions.php";
 
 $apiKey = TMDB_API_KEY;
 $page = max(1, (int)($_GET['page'] ?? 1));
-$query = trim($_GET['query'] ?? '');
+$query = mb_substr(trim($_GET['query'] ?? ''), 0, 100);
 
 if (!$query) {
     responderJson(['error' => 'Query parameter is required'], 400);

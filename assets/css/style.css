@@ -2004,14 +2004,19 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .chat-topo a { color: var(--text); }
 .chat-topo-texto { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .chat-topo-texto small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chat-voltar { display: none; }
+.chat-voltar, .chat-sair { display: none; }
 .chat-mensagens { flex: 1; display: flex; flex-direction: column; gap: .35rem; padding: 1rem; overflow-y: auto; }
 .chat-msg { align-self: flex-start; max-width: min(75%, 520px); padding: .5rem .8rem .35rem; background: var(--surface-2); border-radius: 18px 18px 18px 6px; }
 .chat-msg.minha { align-self: flex-end; color: #fff; background: var(--primary); border-radius: 18px 18px 6px 18px; }
 .chat-msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-msg time { display: block; margin-top: .1rem; font-size: .68rem; text-align: right; opacity: .65; }
 .chat-msg-autor { display: block; font-size: .72rem; font-weight: 600; color: var(--accent); }
-.chat-rodape { padding: .75rem 1rem; border-top: 1px solid var(--border); }
+.chat-rodape { position: relative; padding: .75rem 1rem; border-top: 1px solid var(--border); }
+.chat-contador { display: block; margin: 0 .5rem .25rem 0; font-size: .7rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chat-contador.perto { color: #f0c97a; }
+.chat-msg.pendente { opacity: .6; }
+.chat-msg.falhou { background: rgba(228, 95, 95, .35); }
+.chat-reenviar { display: block; margin-left: auto; padding: 0; font-size: .68rem; color: #fff; text-decoration: underline; background: none; border: 0; }
 .chat-envio { display: flex; align-items: flex-end; gap: .5rem; }
 .chat-envio textarea { flex: 1; max-height: 8rem; padding: .6rem 1rem; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 22px; resize: none; field-sizing: content; }
 .chat-envio textarea:focus { outline: 0; border-color: var(--primary); }
@@ -2031,9 +2036,15 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 #modalNovaConversa:not(.modo-grupo) .so-grupo { display: none; }
 
 @media (max-width: 767px) {
-    .chat { grid-template-columns: 1fr; height: calc(100vh - 11rem); }
     .chat.aberta .chat-lateral, .chat:not(.aberta) .chat-janela { display: none; }
-    .chat-voltar { display: grid; }
+    .chat-voltar, .chat-sair { display: grid; }
+    /* tela cheia que acompanha o teclado: conversas.js põe a altura e o topo da janela visível em --vv-h e --vv-top.
+       Sem o site em volta, a única seta é a do chat (conversa -> lista -> página anterior) */
+    body:has(#chat) { padding-bottom: 0; overflow: hidden; }
+    body:has(#chat) :is(.site-header, .tab-bar, .voltar-linha, .site-footer) { display: none; }
+    .chat { position: fixed; top: var(--vv-top, 0px); left: 0; right: 0; z-index: 1040; grid-template-columns: 1fr; height: var(--vv-h, 100dvh); min-height: 0; border: 0; border-radius: 0; }
+    .chat-mensagens { overscroll-behavior: contain; }
+    .chat-envio textarea { font-size: 16px; } /* abaixo disso o iOS dá zoom ao focar */
 }
 
 /* menu do "⋯" no perfil: topo com a pessoa, itens com ícone em quadradinho */
@@ -2244,7 +2255,7 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .voltar-link:hover { color: var(--accent); }
 .site-header--sobre ~ .voltar-linha { top: 4rem; } /* a nav fica sobre a imagem: desce a altura dela */
 .voltar-linha ~ main:is(.page, .doc-page, .auth-page) { padding-top: 3rem; } /* sobra para a seta */
-.chat-voltar { min-width: 44px; min-height: 44px; }
+.chat-voltar, .chat-sair { min-width: 44px; min-height: 44px; }
 
 /* cards que abrem o item ao clicar numa área livre (cards.js) */
 [data-href] { cursor: pointer; }

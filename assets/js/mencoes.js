@@ -36,8 +36,8 @@
         function escolher(i) {
             const o = opcoes[i];
             if (!o) return;
-            campo.trocar(inicio, `@${o.nome} `);
-            guardar({ tipo: o.tipo, id: o.id });
+            const coube = campo.trocar(inicio, `@${o.nome} `) !== false; // false: passaria do maxlength do campo
+            if (coube) guardar({ tipo: o.tipo, id: o.id });
             fechar();
             campo.focar();
         }
@@ -74,7 +74,11 @@
         const ac = ligar({
             ancora: caixa,
             antes: () => texto.value.slice(0, texto.selectionStart),
-            trocar: (inicio, novo) => { texto.setRangeText(novo, inicio, texto.selectionStart, 'end'); texto.dispatchEvent(new Event('input')); },
+            trocar: (inicio, novo) => {
+                if (texto.maxLength > 0 && texto.value.length - (texto.selectionStart - inicio) + novo.length > texto.maxLength) return false; // setRangeText ignora o maxlength
+                texto.setRangeText(novo, inicio, texto.selectionStart, 'end');
+                texto.dispatchEvent(new Event('input'));
+            },
             focar: () => texto.focus(),
         }, texto.dataset.comunidade, m => { mencoes.push(m); if (campoMencoes) campoMencoes.value = JSON.stringify(mencoes); });
 

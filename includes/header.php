@@ -50,7 +50,7 @@
 
                 <form class="search-form" action="busca.php" method="GET" role="search">
                     <?php if ($paginaAtual === 'busca.php'): ?><input type="hidden" name="tipo" value="<?= e($_GET['tipo'] ?? 'filmes') ?>"><?php endif; ?>
-                    <input type="search" name="q" placeholder="Buscar" aria-label="Buscar filmes, usuários, listas e comunidades" value="<?= e($_GET['q'] ?? '') ?>" required>
+                    <input type="search" name="q" placeholder="Buscar" maxlength="100" aria-label="Buscar filmes, usuários, listas e comunidades" value="<?= e($_GET['q'] ?? '') ?>" required>
                     <button type="submit" aria-label="Pesquisar"><i class="bi bi-search"></i></button>
                 </form>
 
@@ -108,15 +108,26 @@
                                 dados.append('idUsuario', b.dataset.id);
                                 dados.append('acao', b.dataset.pedido);
                                 if (b.dataset.comunidade) dados.append('idComunidade', b.dataset.comunidade);
-                                const r = await (await fetch(b.dataset.comunidade ? 'ws/comunidade/wsPedidoComunidade.php' : 'ws/usuario/wsPedidoSeguir.php', { method: 'POST', body: dados })).json();
+                                // keepalive: sair da página logo depois de agir não cancela o pedido
+                                const r = await (await fetch(b.dataset.comunidade ? 'ws/comunidade/wsPedidoComunidade.php' : 'ws/usuario/wsPedidoSeguir.php', { method: 'POST', body: dados, keepalive: true })).json();
                                 const notif = b.closest('.notif');
                                 notif.querySelector('.notif-acoes').outerHTML = `<small>${r.sucess ? (b.dataset.pedido === 'aceitar' ? 'Pedido aceito' : 'Pedido recusado') : 'Pedido não encontrado'}</small>`;
+                            });
+                            // voltar pelo histórico traz a página como estava (bfcache): atualiza os selos de notificações e mensagens
+                            addEventListener('pageshow', async e => {
+                                if (!e.persisted) return;
+                                const r = await (await fetch('ws/usuario/wsNotificacoes.php')).json();
+                                if (!r.sucess) return;
+                                [['notifBadge', r.notificacoes], ['chatBadge', r.chat]].forEach(([id, n]) => {
+                                    const el = document.getElementById(id);
+                                    if (el) { el.textContent = n; el.hidden = !n; }
+                                });
                             });
                             document.getElementById('notifBotao').addEventListener('shown.bs.dropdown', () => {
                                 const badge = document.getElementById('notifBadge');
                                 if (badge.hidden) return;
                                 badge.hidden = true;
-                                fetch('ws/usuario/wsNotificacoes.php', { method: 'POST' });
+                                fetch('ws/usuario/wsNotificacoes.php', { method: 'POST', keepalive: true });
                             });
                             </script>
                         </li>

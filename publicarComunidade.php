@@ -59,7 +59,7 @@
                     </div>
                     <div id="editor" data-mencoes-quill data-comunidade="<?= (int)$idComunidade ?>"></div>
                 </div>
-                <div class="error" id="erroConteudo"></div>
+                <div class="d-flex align-items-start gap-2"><div class="error" id="erroConteudo"></div><span class="feed-contador" id="contadorPost">500</span></div>
 
                 <div class="criar-acoes">
                     <a href="comunidade.php?id=<?= $idComunidade ?>" class="comu-btn">Cancelar</a>

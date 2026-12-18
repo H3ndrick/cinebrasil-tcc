@@ -57,10 +57,11 @@
             <form method="post" class="comentar-form" id="formComentario">
                 <input type="hidden" name="idElementoPai" value="<?= $idPost ?>">
                 <label for="comentario" class="visually-hidden">Comentário</label>
-                <textarea name="comentario" id="comentario" class="form-control" rows="2" placeholder="Escreva um comentário. Use @ para mencionar membros" data-mencoes data-enviar-enter data-comunidade="<?= (int)$post["comunidade_id"] ?>"></textarea>
+                <textarea name="comentario" id="comentario" class="form-control" rows="2" maxlength="500" placeholder="Escreva um comentário. Use @ para mencionar membros" data-mencoes data-enviar-enter data-comunidade="<?= (int)$post["comunidade_id"] ?>"></textarea>
                 <input type="hidden" name="mencoes" value="[]">
                 <div class="comentar-rodape">
                     <div class="error" id="comentarioError" role="alert"></div>
+                    <span class="feed-contador" id="comentarioContador">500</span>
                     <button class="btn btn-primary" id="btnCriarPublicacao">Comentar</button>
                 </div>
             </form>

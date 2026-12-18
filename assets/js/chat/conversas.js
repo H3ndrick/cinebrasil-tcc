@@ -8,11 +8,13 @@
     const WS = 'ws/chat/wsChat.php';
     let conversas = [], filtro = 'aceito', aberta = null, ultimoId = 0, estado = '';
 
+    const VAZIO = '<div class="chat-vazio"><i class="bi bi-envelope"></i><p>Escolha uma conversa ou comece uma nova.</p></div>';
     const get = async (params) => (await fetch(`${WS}?${new URLSearchParams(params)}`)).json();
     async function post(params) {
         const dados = new FormData();
         Object.entries(params).forEach(([k, v]) => [].concat(v).forEach(x => dados.append(Array.isArray(v) ? k + '[]' : k, x)));
-        const r = await (await fetch(WS, { method: 'POST', body: dados })).json();
+        // keepalive: sair da página logo depois de agir (enviar, aceitar...) não cancela o pedido
+        const r = await (await fetch(WS, { method: 'POST', body: dados, keepalive: true })).json();
         if (!r.sucess) throw new Error(r.mensagem || 'Algo deu errado.');
         return r;
     }
@@ -80,8 +82,9 @@
         }
         if (c.bloqueada) return '<p class="chat-aviso"><i class="bi bi-slash-circle"></i> Não é possível enviar mensagens nesta conversa.</p>';
         return `${c.outro_status === 'pendente' ? `<p class="chat-aviso"><i class="bi bi-hourglass-split"></i> ${esc(c.nome)} ainda não aceitou sua solicitação.</p>` : ''}
+            <small class="chat-contador" hidden></small>
             <form class="chat-envio" id="chatEnvio">
-                <textarea rows="1" maxlength="2000" placeholder="Mensagem" aria-label="Mensagem" required></textarea>
+                <textarea rows="1" maxlength="500" enterkeyhint="send" placeholder="Mensagem" aria-label="Mensagem" required></textarea>
                 <button type="submit" class="btn btn-primary" aria-label="Enviar"><i class="bi bi-send-fill"></i></button>
             </form>`;
     }
@@ -107,7 +110,7 @@
             <div class="chat-mensagens" id="chatMensagens">${r.mensagens.map(m => bolha(m, c.grupo)).join('') || '<p class="chat-lista-vazia">Nenhuma mensagem ainda.</p>'}</div>
             <footer class="chat-rodape">${rodape(c)}</footer>`;
         rolarFim();
-        janela.querySelector('textarea')?.focus();
+        if (matchMedia('(min-width: 768px)').matches) janela.querySelector('textarea')?.focus(); // no celular o teclado só abre quando a pessoa toca no campo
         const item = conversas.find(x => x.id === id);
         if (item) { item.nao_lidas = 0; filtro = item.meu_status; }
         document.querySelectorAll('[data-filtro]').forEach(x => x.setAttribute('aria-selected', x.dataset.filtro === filtro));
@@ -118,7 +121,7 @@
     const rolarFim = () => { const m = document.getElementById('chatMensagens'); if (m) m.scrollTop = m.scrollHeight; };
 
     async function atualizarAberta() {
-        if (!aberta) return;
+        if (!aberta || janela.querySelector('.chat-msg.pendente')) return; // enviando: o envio mostra a mensagem, sem duplicar
         const r = await get({ acao: 'mensagens', id: aberta, depois: ultimoId });
         if (!r.sucess) { aberta = null; janela.innerHTML = '<div class="chat-vazio"><i class="bi bi-envelope"></i><p>Esta conversa não está mais disponível.</p></div>'; return carregarLista(); }
         const c = r.conversa;
@@ -127,28 +130,62 @@
         const caixa = document.getElementById('chatMensagens');
         const noFim = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 80;
         caixa.querySelector('.chat-lista-vazia')?.remove();
+        // o envio chegou ao servidor mas a resposta se perdeu: a cópia real substitui a bolha "tentar de novo"
+        r.mensagens.forEach(m => m.uid && caixa.querySelector(`.falhou[data-uid="${m.uid}"]`)?.remove());
         caixa.insertAdjacentHTML('beforeend', r.mensagens.filter(m => !caixa.querySelector(`[data-id="${m.id}"]`)).map(m => bolha(m, c.grupo)).join(''));
         ultimoId = r.mensagens[r.mensagens.length - 1].id;
         if (noFim) rolarFim();
     }
 
-    janela.addEventListener('submit', async e => {
+    // envio otimista: a bolha aparece na hora (pendente), vira normal quando o servidor confirma e,
+    // se falhar, fica marcada com "tentar de novo". Sair da página não cancela (keepalive em post).
+    async function enviar(el) {
+        el.className = 'chat-msg minha pendente';
+        el.querySelector('time').innerHTML = '<i class="bi bi-clock"></i>';
+        try {
+            const r = await post({ acao: 'enviar', id: el.dataset.conversa, texto: el.dataset.texto, uid: el.dataset.uid });
+            const jaVeio = el.parentElement?.querySelector(`[data-id="${r.id}"]`); // o 3s de atualização pode ter trazido antes
+            if (jaVeio) return el.remove();
+            el.className = 'chat-msg minha';
+            el.dataset.id = r.id;
+            el.querySelector('time').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            carregarLista();
+        } catch (err) {
+            el.className = 'chat-msg minha falhou';
+            el.querySelector('time').innerHTML = `<button type="button" class="chat-reenviar">${err instanceof TypeError ? 'Sem conexão' : esc(err.message)} · tentar de novo</button>`;
+        }
+    }
+    janela.addEventListener('submit', e => {
         if (e.target.id !== 'chatEnvio') return;
         e.preventDefault();
         const campo = e.target.querySelector('textarea');
         const texto = campo.value.trim();
         if (!texto) return;
         campo.value = '';
-        try {
-            await post({ acao: 'enviar', id: aberta, texto });
-            await atualizarAberta();
-            rolarFim();
-            carregarLista();
-        } catch (err) {
-            campo.value = texto;
-            alert(err.message);
-        }
+        contar(campo);
+        const caixa = document.getElementById('chatMensagens');
+        caixa.querySelector('.chat-lista-vazia')?.remove();
+        const el = document.createElement('div');
+        el.dataset.conversa = aberta;
+        el.dataset.texto = texto;
+        el.dataset.uid = crypto.randomUUID?.() ?? ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ Math.random() * 16 >> c / 4).toString(16)); // o reenvio leva o mesmo uid: o servidor não grava duas vezes
+        el.innerHTML = `<p>${esc(texto)}</p><time></time>`;
+        caixa.append(el);
+        rolarFim();
+        campo.focus(); // mantém o teclado aberto no celular
+        enviar(el);
     });
+    // tocar em enviar não tira o foco do campo (senão o teclado fecha a cada mensagem)
+    janela.addEventListener('mousedown', e => { if (e.target.closest('#chatEnvio button')) e.preventDefault(); });
+    const contar = campo => {
+        const c = campo.closest('.chat-rodape').querySelector('.chat-contador'), tam = campo.value.length;
+        const caixa = document.getElementById('chatMensagens'), noFim = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 80;
+        c.hidden = tam < 400;
+        if (noFim) rolarFim(); // a linha do contador encolhe a lista: mantém a última mensagem à vista
+        c.textContent = `${tam}/500`;
+        c.classList.toggle('perto', tam >= 480);
+    };
+    janela.addEventListener('input', e => { if (e.target.matches('#chatEnvio textarea')) contar(e.target); });
     // Enter envia, Shift+Enter quebra a linha
     janela.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#chatEnvio textarea')) {
@@ -163,7 +200,16 @@
         sair: { titulo: 'Sair do grupo?', texto: 'Você deixa de receber as mensagens do grupo.', botao: 'Sair', icone: 'bi-box-arrow-right', tipo: 'perigo' },
     };
     janela.addEventListener('click', async e => {
-        if (e.target.closest('.chat-voltar')) { raiz.classList.remove('aberta'); return; }
+        if (e.target.closest('.chat-voltar')) { // celular: da conversa para a lista
+            aberta = null;
+            raiz.classList.remove('aberta');
+            janela.innerHTML = VAZIO;
+            history.replaceState(null, '', 'mensagens.php');
+            desenharLista();
+            return;
+        }
+        const reenviar = e.target.closest('.chat-reenviar');
+        if (reenviar) return enviar(reenviar.closest('.chat-msg'));
         const b = e.target.closest('[data-acao]');
         if (!b) return;
         const acao = b.dataset.acao;
@@ -173,7 +219,7 @@
             if (acao === 'aceitar') { await carregarLista(); return abrir(aberta); }
             aberta = null;
             raiz.classList.remove('aberta');
-            janela.innerHTML = '<div class="chat-vazio"><i class="bi bi-envelope"></i><p>Escolha uma conversa ou comece uma nova.</p></div>';
+            janela.innerHTML = VAZIO;
             history.replaceState(null, '', 'mensagens.php');
             carregarLista();
         } catch (err) { alert(err.message); }
@@ -236,6 +282,31 @@
             abrir(r.id);
         } catch (err) { erroNova.textContent = err.message; }
     });
+
+    // ---------- celular ----------
+    // seta da lista: sai da tela de chats (volta para a página anterior do site, ou para o início)
+    document.querySelector('.chat-sair').addEventListener('click', e => {
+        const antes = document.referrer ? new URL(document.referrer) : null;
+        if (e.ctrlKey || e.metaKey || !antes || antes.origin !== location.origin || history.length < 2
+            || /\/(login|login2fa|cadastro|mensagens)\.php$/.test(antes.pathname)) return;
+        e.preventDefault();
+        history.back();
+    });
+    // o teclado só encolhe a janela visual: a tela do chat acompanha (altura e topo no CSS), então o campo
+    // fica logo acima do teclado e a lista de mensagens rola sozinha, sem a página pular
+    const vv = window.visualViewport;
+    if (vv) {
+        const acompanhar = () => {
+            const caixa = document.getElementById('chatMensagens');
+            const noFim = caixa && caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 80;
+            raiz.style.setProperty('--vv-h', vv.height + 'px');
+            raiz.style.setProperty('--vv-top', vv.offsetTop + 'px');
+            if (noFim) rolarFim();
+        };
+        vv.addEventListener('resize', acompanhar);
+        vv.addEventListener('scroll', acompanhar);
+        acompanhar();
+    }
 
     // ---------- início ----------
     (async () => {

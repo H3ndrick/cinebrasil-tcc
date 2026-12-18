@@ -19,7 +19,7 @@ document.querySelectorAll('.membros[data-filtro]').forEach(lista => {
     if (lista.hasAttribute('data-busca')) {
         busca = document.createElement('label');
         busca.className = 'membros-busca';
-        busca.innerHTML = '<i class="bi bi-search"></i><input type="search" placeholder="Buscar por nome de usuário" aria-label="Buscar por nome de usuário" autocomplete="off">';
+        busca.innerHTML = '<i class="bi bi-search"></i><input type="search" maxlength="100" placeholder="Buscar por nome de usuário" aria-label="Buscar por nome de usuário" autocomplete="off">';
         barra.before(busca);
         busca = busca.querySelector('input');
         busca.addEventListener('input', () => atualizar());
