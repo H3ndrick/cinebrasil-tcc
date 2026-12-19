@@ -219,7 +219,7 @@
                         <span class="lista-stats">
                             ' . (!empty($lista["privada"]) ? '<span title="Privada"><i class="bi bi-lock-fill"></i></span>' : '') . '
                             <span title="' . $qnt . ($qnt === 1 ? ' filme' : ' filmes') . '"><i class="bi bi-film"></i> ' . $qnt . '</span>
-                            <span><i class="bi bi-bookmark-fill"></i> ' . $salvos . ($salvos === 1 ? ' Salvo' : ' Salvos') . '</span>
+                            <span title="' . $salvos . ($salvos === 1 ? ' salvo' : ' salvos') . '"><i class="bi bi-bookmark-fill"></i> ' . $salvos . '</span>
                         </span>
                     </div>
                 </div>
@@ -968,11 +968,10 @@
         $a = chatSql($conn, "SELECT COUNT(*) AS n, AVG(nota) AS media FROM analises a WHERE id_usuario = ? AND $visivel", "i", $eu)[0];
         $p = chatSql($conn, "SELECT COUNT(DISTINCT p.id) AS posts, COALESCE(SUM(v.voto), 0) AS saldo FROM feed_posts p LEFT JOIN feed_votos v ON v.id_post = p.id WHERE p.id_usuario = ?", "i", $eu)[0];
         $gosto = perfilGosto($conn, $eu)['gosta'][0] ?? null;
-        $melhor = chatSql($conn, "SELECT f.id, f.titulo, a.nota FROM analises a JOIN filmes f ON f.id = a.id_filme WHERE a.id_usuario = ? AND $visivel ORDER BY a.nota DESC, a.criado_em DESC LIMIT 1", "i", $eu)[0] ?? null;
         // quantas avaliações em cada nota, de meia em meia estrela: chave = nota x 2 (1 = 0,5 ... 10 = 5)
         $dist = array_fill(1, 10, 0);
         foreach (chatSql($conn, "SELECT ROUND(nota * 2) AS e, COUNT(*) AS n FROM analises a WHERE id_usuario = ? AND $visivel GROUP BY e", "i", $eu) as $r) if (isset($dist[(int)$r["e"]])) $dist[(int)$r["e"]] = (int)$r["n"];
-        return ['avaliacoes' => (int)$a["n"], 'media' => $a["media"] ? round($a["media"], 1) : null, 'genero' => GENEROS[$gosto] ?? null, 'posts' => (int)$p["posts"], 'saldo' => (int)$p["saldo"], 'melhor' => $melhor, 'dist' => $dist];
+        return ['avaliacoes' => (int)$a["n"], 'media' => $a["media"] ? round($a["media"], 1) : null, 'genero' => GENEROS[$gosto] ?? null, 'posts' => (int)$p["posts"], 'saldo' => (int)$p["saldo"], 'dist' => $dist];
     }
 
     // ---------- calendário de atividade do perfil ----------

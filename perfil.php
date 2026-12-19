@@ -198,9 +198,7 @@ include "includes/head.php";
                 <?php endif; ?>
                 <ul>
                     <?php if ($num['genero']): ?><li><i class="bi bi-film"></i><span>Gênero favorito</span><b><?= e($num['genero']) ?></b></li><?php endif; ?>
-                    <?php if ($num['melhor']): ?><li><i class="bi bi-trophy"></i><span>Mais bem avaliado</span><b><a href="filme.php?id=<?= (int)$num['melhor']['id'] ?>" title="<?= e($num['melhor']['titulo']) ?>"><?= e($num['melhor']['titulo']) ?></a></b></li><?php endif; ?>
                     <li><i class="bi bi-chat-square-text"></i><span>Publicações</span><b><?= $num['posts'] ?></b></li>
-                    <li><i class="bi bi-arrow-down-up"></i><span>Saldo de votos</span><b><?= $num['saldo'] > 0 ? '+' : '' ?><?= $num['saldo'] ?></b></li>
                 </ul>
                 <?php $atividade = atividadePorDia($conn, $idUser);
                 echo calendarioAtividadeHtml($atividade, inicioConta($conn, $idUser, $atividade)); ?>
