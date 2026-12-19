@@ -7,6 +7,9 @@
 
 require_once __DIR__ . '/conta.php';
 
+// o botão do Google exige que a origem vá no Referer; nas demais páginas continua same-origin
+if (!headers_sent() && trim(config('GOOGLE_CLIENT_ID')) !== '') header('Referrer-Policy: strict-origin-when-cross-origin');
+
 const GOOGLE_CERTS_URL = 'https://www.googleapis.com/oauth2/v1/certs';
 const GOOGLE_PENDENTE_SEG = 600; // tempo para a pessoa escolher o @usuário e aceitar os termos
 

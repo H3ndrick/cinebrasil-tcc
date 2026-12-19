@@ -135,7 +135,7 @@ cinebrasil-tcc/
    - `SMTP_*`: credenciais do Brevo para o envio de e-mails;
    - `TMDB_API_KEY`: chave da API do TMDb;
    - `GOOGLE_CLIENT_ID` (opcional): ID do cliente OAuth do Google para "Continuar com o Google" no login e no cadastro; vazio = o botão não aparece.
-     Teste sempre com o Client ID real antes de publicar: nos testes locais só a validação do servidor foi exercitada (certificado injetado). Passo esperado ao configurar o Client ID: o site envia `Referrer-Policy: same-origin` em todas as páginas (`includes/functions.php`), então nenhum Referer chega a `accounts.google.com`; envie `strict-origin-when-cross-origin` em `login.php` e `cadastro.php` e confirme que o botão carrega nas origens autorizadas. Não use `no-referrer`, e se um dia usar `Cross-Origin-Opener-Policy`, mantenha `same-origin-allow-popups`.
+     Teste sempre com o Client ID real antes de publicar: nos testes locais só a validação do servidor foi exercitada (certificado injetado). No Google Cloud Console, cadastre em "Origens JavaScript autorizadas" `http://localhost` e o endereço de produção (sem caminho); URI de redirecionamento não é usado. Com o Client ID configurado, as páginas do Google enviam `Referrer-Policy: strict-origin-when-cross-origin` (`includes/google.php`). Não use `no-referrer`, e se um dia usar `Cross-Origin-Opener-Policy`, mantenha `same-origin-allow-popups`.
 
    O arquivo `config/env.php` não vai para o Git. Sem SMTP configurado, os e-mails são gravados em `storage/mail.log`, o que basta para testar localmente.
 
