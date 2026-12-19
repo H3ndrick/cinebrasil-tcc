@@ -35,6 +35,8 @@
         } elseif (count(tentativasRecentes('2fa', 900)) >= 10 || $pendente['erros'] >= TWOFA_MAX_ERROS) {
             $erro = 'Código bloqueado depois de muitos erros. Peça um novo.';
         } elseif (consumirCodigoLogin($conn, $pendente['id'], $codigo)) {
+            // Google ainda não vinculado: só agora, com o código confirmado, o vínculo é gravado
+            if (!empty($pendente['google'])) vincularGoogle($conn, getContaById($conn, $pendente['id']), $pendente['google']);
             unset($_SESSION['2fa_pendente']);
             limparTentativas('2fa');
             limparTentativas('login');

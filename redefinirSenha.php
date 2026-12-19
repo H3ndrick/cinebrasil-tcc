@@ -19,6 +19,8 @@
             mysqli_stmt_bind_param($stmt, "si", $hash, $idUsuario);
             mysqli_stmt_execute($stmt);
 
+            // quem redefine a senha provou ter o e-mail: desfaz qualquer vínculo Google (pode ser de outra pessoa) e confirma o e-mail
+            chatSql($conn, "UPDATE usuarios SET google_sub = NULL, email_verificado_em = COALESCE(email_verificado_em, NOW()) WHERE id = ?", "i", $idUsuario);
             apagarTokensLink($conn, 'password_resets', $idUsuario); // link de uso único
             encerrarSessoes($conn, $idUsuario);
             avisarSenhaAlterada(getContaById($conn, $idUsuario));

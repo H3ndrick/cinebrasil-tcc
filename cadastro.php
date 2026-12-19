@@ -1,5 +1,5 @@
 <?php
-    include "includes/functions.php";
+    include "includes/google.php";
 
     $conn = connect();
     if (idUsuarioLogado($conn)) {
@@ -9,7 +9,7 @@
 
     include "includes/head.php";
     include "includes/header.php";
-    $scripts = ['assets/js/usuario/createUsuario.js', 'assets/js/login/authCampos.js'];
+    $scripts = ['assets/js/usuario/createUsuario.js', 'assets/js/login/authCampos.js', 'assets/js/login/google.js'];
 ?>
     <main class="container auth-page auth-split">
         <?= painelAuthHtml($conn, 'CineBrasil') ?>
@@ -90,6 +90,7 @@
                 <div class="error mb-2" id="erroCadastro" role="alert"></div>
                 <button class="btn btn-primary btn-auth w-100" id="btnCadastrar">Criar conta <i class="bi bi-arrow-right"></i></button>
             </form>
+<?= googleBotaoHtml() ?>
 
             <p class="auth-foot">Já possui conta? <a href="login.php">Entrar</a></p>
         </div>

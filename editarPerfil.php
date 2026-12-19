@@ -195,6 +195,7 @@
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
                 </div>
                 <div class="modal-body">
+                    <p class="form-text">Entrou com o Google? Defina uma senha em "Trocar senha" antes.</p>
                     <label for="senhaConfirmacao" class="form-label">Senha atual</label>
                     <input type="password" class="form-control" id="senhaConfirmacao" autocomplete="current-password" required>
                     <div class="error" id="senhaErro"></div>
@@ -216,6 +217,7 @@
                 </div>
                 <div class="modal-body">
                     <p>Esta ação apaga todos os seus dados e não pode ser desfeita.</p>
+                    <p class="form-text">Entrou com o Google? Defina uma senha em "Trocar senha" antes.</p>
                     <label for="senhaExcluir" class="form-label">Digite sua senha para confirmar</label>
                     <input type="password" class="form-control" id="senhaExcluir" autocomplete="current-password" required>
                     <div class="error" id="excluirErro"></div>

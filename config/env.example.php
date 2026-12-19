@@ -22,6 +22,10 @@ return [
     'APP_URL' => 'http://localhost/cinebrasil-tcc',
     'TMDB_API_KEY' => '',
 
+    // Login com Google: ID do cliente OAuth (Google Cloud Console > APIs e serviços > Credenciais > ID do cliente OAuth, tipo "Aplicativo da Web").
+    // Em "Origens JavaScript autorizadas" coloque http://localhost e o endereço público do site. Vazio = o botão do Google não aparece.
+    'GOOGLE_CLIENT_ID' => '',
+
     // Web Push. Em desenvolvimento deixe vazio e rode: php scripts/gerar_vapid.php (grava storage/vapid.php)
     // VAPID_PUBLIC: chave pública em base64url; VAPID_PRIVATE: chave privada EC P-256 em PEM (várias linhas).
     // Trocar as chaves invalida as inscrições: cada aparelho precisa ativar de novo.

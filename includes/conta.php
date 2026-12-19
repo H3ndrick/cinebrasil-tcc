@@ -48,6 +48,38 @@ function iniciarSessaoUsuario($conn, $idUsuario){
     return $token;
 }
 
+// Grava o vínculo com o Google. Só roda depois de tudo que protege a conta (bloqueio, 2FA, senha)
+function vincularGoogle($conn, $conta, $google){
+    if (!empty($google['invalidarSenha']) && !$conta["email_confirmado"]) {
+        // e-mail nunca confirmado: quem criou a conta pode não ser o dono do endereço, então a senha antiga deixa de valer
+        chatSql($conn, "UPDATE usuarios SET senha = ?, email_verificado_em = NOW() WHERE id = ?", "si", password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), $conta["id"]);
+        encerrarSessoes($conn, $conta["id"]);
+        avisarSenhaAlterada($conta);
+    }
+    chatSql($conn, "UPDATE IGNORE usuarios SET google_sub = ? WHERE id = ? AND google_sub IS NULL", "si", $google['sub'], $conta["id"]);
+}
+
+// Último passo de todo login (senha ou Google): bloqueio da conta, 2FA e abertura da sessão. Devolve a resposta JSON
+// $google = ['sub' => ..., 'invalidarSenha' => bool] quando o login vem de um Google ainda não vinculado: o vínculo só é gravado
+// depois do 2FA (conta com 2FA nunca é vinculada antes do código)
+function concluirLogin($conn, $conta, $volta, $google = null){
+    // identidade provada, mas conta banida/suspensa: avisa o motivo e não abre sessão
+    if($bloqueio = bloqueioConta($conta)){
+        return ['success' => false, 'bloqueada' => true, 'mensagem' => $bloqueio];
+    }
+    if($conta["twofa_email"]){
+        // 2ª etapa: o usuário pendente fica só na sessão deste navegador
+        session_regenerate_id(true);
+        $_SESSION['2fa_pendente'] = ['id' => $conta["id"], 'email' => $conta["email"], 'em' => time(), 'erros' => 0, 'volta' => $volta, 'google' => $google];
+        enviarCodigoLogin($conn, $conta);
+        return ['success' => true, 'doisFatores' => true, 'mensagem' => 'Enviamos um código para o seu e-mail.'];
+    }
+    if($google) vincularGoogle($conn, $conta, $google);
+    limparTentativas('login');
+    iniciarSessaoUsuario($conn, $conta["id"]);
+    return ['success' => true, 'mensagem' => 'Login efetuado com sucesso', 'redirect' => $volta];
+}
+
 // Encerra todas as sessões do usuário (troca de senha, exclusão)
 function encerrarSessoes($conn, $idUsuario){
     $stmt = mysqli_prepare($conn, "DELETE FROM usuario_token WHERE id_usuario = ?");
@@ -144,7 +176,7 @@ function enviarCodigoLogin($conn, $usuario){
     mysqli_stmt_execute($stmt);
 
     return sendMail($usuario["email"], "$codigo é seu código do Cine Brasil",
-        "Olá, {$usuario["username"]}.\n\nAlguém (provavelmente você) digitou a senha certa da sua conta em " . date('d/m/Y \à\s H:i') . ".\n\n"
+        "Olá, {$usuario["username"]}.\n\nAlguém (provavelmente você) está entrando na sua conta em " . date('d/m/Y \à\s H:i') . ".\n\n"
         . "Seu código para entrar: $codigo\n\nVale por " . LOGIN_CODIGO_MIN . " minutos e só uma vez.\n\n"
         . "Se NÃO foi você, não passe o código para ninguém e troque sua senha.\n");
 }
@@ -184,7 +216,7 @@ function limparTentativas($balde){
 // ── LGPD: portabilidade e eliminação ──
 function exportarDadosUsuario($conn, $idUsuario){
     $consultas = [
-        'conta' => "SELECT id, username, email, foto, bio, role, email_verificado_em, twofa_email, termos_aceitos_em, termos_versao FROM usuarios WHERE id = ?",
+        'conta' => "SELECT id, username, email, foto, bio, role, email_verificado_em, twofa_email, google_sub, termos_aceitos_em, termos_versao FROM usuarios WHERE id = ?",
         'analises' => "SELECT id_filme, comentario, nota FROM analises WHERE id_usuario = ?",
         'listas' => "SELECT id, titulo, descricao FROM listas WHERE idCriadorLista = ?",
         'listas_salvas' => "SELECT id_lista FROM listas_salvas WHERE id_usuario = ?",

@@ -20,8 +20,10 @@ CREATE TABLE IF NOT EXISTS usuarios(
     banner VARCHAR(30) NULL,
     suspenso_ate DATETIME NULL, -- suspensão de 3 dias aplicada por um admin
     banido_em DATETIME NULL,    -- banimento: perde o acesso, os registros continuam no site
+    google_sub VARCHAR(64) NULL, -- id estável da conta Google vinculada (login com Google)
     UNIQUE KEY uk_usuarios_email (email),
-    UNIQUE KEY uk_usuarios_username (username)
+    UNIQUE KEY uk_usuarios_username (username),
+    UNIQUE KEY uk_usuarios_google_sub (google_sub)
 );
 
 -- Tokens guardados só como SHA-256: quem ler o banco não consegue usar os links

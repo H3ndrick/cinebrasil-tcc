@@ -11,7 +11,12 @@ $resultados = ['filmes' => null];
 if ($q !== '') {
     $meBloquearam = $idLogadoHeader ? idsQueMeBloquearam($conn, $idLogadoHeader) : [];
     $semQuemMeBloqueou = fn($lista, $campo) => array_values(array_filter($lista, fn($x) => !in_array((int)$x[$campo], $meBloquearam, true)));
-    $resultados['usuarios'] = $semQuemMeBloqueou(buscarNaTabela($conn, "SELECT * FROM usuarios WHERE username LIKE ? AND banido_em IS NULL ORDER BY username LIMIT 60", $q), 'id');
+    // só administradores também encontram pelo e-mail (o endereço não aparece no resultado)
+    $like = '%' . addcslashes($q, '%_\\') . '%';
+    $achouUsuarios = $isAdmHeader
+        ? chatSql($conn, "SELECT * FROM usuarios WHERE (username LIKE ? OR email LIKE ?) AND banido_em IS NULL ORDER BY username LIMIT 60", "ss", $like, $like)
+        : buscarNaTabela($conn, "SELECT * FROM usuarios WHERE username LIKE ? AND banido_em IS NULL ORDER BY username LIMIT 60", $q);
+    $resultados['usuarios'] = $semQuemMeBloqueou($achouUsuarios, 'id');
     $resultados['listas'] = $semQuemMeBloqueou(buscarNaTabela($conn, "SELECT id, titulo, descricao, idCriadorLista, watchlist_de FROM listas l WHERE titulo LIKE ? AND watchlist_de IS NULL AND (privada = 0 OR idCriadorLista = " . (int)$idLogadoHeader . ") AND " . sqlPerfilVisivel('l.idCriadorLista', $idLogadoHeader) . " LIMIT 60", $q), 'idCriadorLista');
     $resultados['comunidades'] = buscarNaTabela($conn, "SELECT id, titulo, descricao, criador_id, capa, banner, privada FROM comunidades WHERE titulo LIKE ? LIMIT 60", $q);
 }

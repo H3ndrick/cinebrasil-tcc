@@ -1349,28 +1349,37 @@
     }
 
     //login
-    function validaLogin($conn, $email, $password){
-        $user = false;
-
-        $command = "SELECT  id, username, email, senha, foto, role FROM usuarios WHERE email = ?";
-
-        
-        $stmt = mysqli_prepare($conn, $command);
-        mysqli_stmt_bind_param($stmt, "s", $email);
-        mysqli_stmt_execute($stmt);
-
-        $result = mysqli_stmt_get_result($stmt);
-
-        if($result && $result->num_rows != 0){
-            $user = mysqli_fetch_assoc($result);
-
-            if(!password_verify($password, $user["senha"])){
-                $user = false;
-            } else{
-                unset($user["senha"]);
+    // Hash descartável com o custo atual do PASSWORD_DEFAULT, guardado em arquivo para ser gerado uma só vez (e não a cada login falho)
+    function hashFalsoLogin(){
+        static $hash;
+        if(!$hash){
+            $arquivo = __DIR__ . '/../storage/hash_falso.txt';
+            $hash = trim((string)@file_get_contents($arquivo));
+            if(!$hash || password_needs_rehash($hash, PASSWORD_DEFAULT)){
+                $hash = password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
+                @file_put_contents($arquivo, $hash, LOCK_EX);
             }
         }
+        return $hash;
+    }
 
+    // $identificador: e-mail, "@usuario" ou "usuario" (o username nunca tem "@", então não há ambiguidade)
+    function validaLogin($conn, $identificador, $password){
+        $identificador = trim($identificador);
+        $porEmail = !str_starts_with($identificador, '@') && str_contains($identificador, '@');
+        $campo = $porEmail ? 'email' : 'username';
+        $valor = $porEmail ? $identificador : ltrim($identificador, '@');
+
+        $stmt = mysqli_prepare($conn, "SELECT id, username, email, senha, foto, role FROM usuarios WHERE $campo = ?");
+        mysqli_stmt_bind_param($stmt, "s", $valor);
+        mysqli_stmt_execute($stmt);
+        $user = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt)) ?: false;
+
+        // conta inexistente também gasta uma verificação de hash: o tempo não revela se o login existe
+        $hash = $user ? $user["senha"] : hashFalsoLogin();
+        if(!password_verify($password, $hash) || !$user) return false;
+
+        unset($user["senha"]);
         return $user;
     }
 

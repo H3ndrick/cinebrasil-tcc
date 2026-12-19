@@ -1,27 +1,11 @@
 const baseUrl = 'ws/';
 
-function validaEmail(email) {
+// aceita e-mail ou @usuário: o servidor decide qual é
+function validaEmail(login) {
     let erroEmail = document.getElementById("emailError");
 
-    if (email.trim() === "") {
-        erroEmail.textContent = "O e-mail não pode ser vazio.";
-        return false;
-    }
-
-    if (!email.includes('@')) {
-        erroEmail.textContent = "Digite um formato válido para o e-mail.";
-        return false;
-    }
-
-    let chkEmail = email.split('@');
-    if (chkEmail[0].length === 0 || chkEmail[1].length === 0) {
-        erroEmail.textContent = "Digite um e-mail válido antes e após o @.";
-        return false;
-    }
-
-    let chkDomainEmail = chkEmail[1].split('.');
-    if (chkDomainEmail.length < 2) {
-        erroEmail.textContent = "Digite um domínio válido.";
+    if (login.trim() === "") {
+        erroEmail.textContent = "Digite seu e-mail ou @usuário.";
         return false;
     }
 

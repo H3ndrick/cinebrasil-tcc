@@ -427,6 +427,9 @@ a { text-decoration: none; transition: color var(--ease); }
 .auth-title + .auth-sub { margin-top: -1.25rem; }
 .auth-sub { color: var(--muted); margin-bottom: 1.5rem; }
 .auth-foot { text-align: center; color: var(--muted); margin: 1.25rem 0 0; font-size: .95rem; }
+.auth-ou { display: flex; align-items: center; gap: .75rem; margin: 1.25rem 0; color: var(--muted); font-size: .85rem; }
+.auth-ou::before, .auth-ou::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.google-entrar { display: flex; justify-content: center; min-height: 44px; }
 
 /* login e cadastro: painel com mosaico de pôsteres à esquerda + formulário (o painel some no celular) */
 .auth-split { gap: 2rem; align-items: stretch; }

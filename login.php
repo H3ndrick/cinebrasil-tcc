@@ -1,5 +1,5 @@
 <?php
-    include "includes/functions.php";
+    include "includes/google.php";
 
     $conn = connect();
     $volta = destinoAposLogin($_GET['volta'] ?? null);
@@ -10,7 +10,7 @@
 
     include "includes/head.php";
     include "includes/header.php";
-    $scripts = ['assets/js/login/login.js', 'assets/js/login/authCampos.js'];
+    $scripts = ['assets/js/login/login.js', 'assets/js/login/authCampos.js', 'assets/js/login/google.js'];
 ?>
     <main class="container auth-page auth-split">
         <?= painelAuthHtml($conn, 'CineBrasil') ?>
@@ -21,10 +21,10 @@
             <form method="post" id="loginForm" novalidate>
                 <input type="hidden" name="volta" value="<?= e($volta) ?>">
                 <div class="mb-3">
-                    <label for="email" class="form-label">E-mail</label>
+                    <label for="email" class="form-label">E-mail ou @usuário</label>
                     <div class="campo-icone">
-                        <i class="bi bi-envelope"></i>
-                        <input type="email" name="email" id="email" class="form-control" autocomplete="email" placeholder="voce@email.com" autofocus>
+                        <i class="bi bi-person"></i>
+                        <input type="text" name="email" id="email" class="form-control" autocomplete="username" placeholder="voce@email.com ou @usuario" autofocus>
                     </div>
                     <div class="error" id="emailError"></div>
                 </div>
@@ -45,6 +45,7 @@
                 <p id="mensagemErro" class="error" role="alert"></p>
                 <button class="btn btn-primary btn-auth w-100" id="btnLogin">Entrar <i class="bi bi-arrow-right"></i></button>
             </form>
+<?= googleBotaoHtml($volta) ?>
 
             <p class="auth-foot">Não tem uma conta? <a href="cadastro.php">Crie a sua</a></p>
         </div>
