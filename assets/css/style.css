@@ -2565,3 +2565,37 @@ input.form-control[type="file"]::file-selector-button { margin-right: .8rem; bor
     .toast-acao, .toast-icone, .toast-acao.saindo, .esqueleto i, .menu-perfil.show { animation: none; }
     .toast-acao.saindo { opacity: 0; }
 }
+
+/* ---------- confirmado do 2FA, pop-ups e cards de confirmação ---------- */
+.auth-card.codigo-ok { display: grid; place-content: center; text-align: center; }
+.codigo-ok svg { width: 96px; height: 96px; margin: 0 auto 1.75rem; overflow: visible; fill: none; stroke: #6fd69c; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; border-radius: 50%; animation: selo-onda .9s .75s ease-out; }
+.codigo-ok circle, .codigo-ok path { stroke-dasharray: 1; }
+.codigo-ok circle { fill: rgba(111, 214, 156, .1); transform: rotate(-90deg); transform-origin: center; animation: traco .55s ease both; }
+.codigo-ok path { animation: traco .35s .45s ease both; }
+.codigo-ok .auth-title, .codigo-ok .auth-sub { animation: aparecer .4s .65s ease both; }
+.codigo-ok .auth-sub { margin: 0; animation-delay: .75s; }
+@keyframes traco { from { stroke-dashoffset: 1; opacity: 0; } 5% { opacity: 1; } }
+@keyframes selo-onda { from { box-shadow: 0 0 0 0 rgba(111, 214, 156, .45); } to { box-shadow: 0 0 0 26px rgba(111, 214, 156, 0); } }
+
+.toast-acao { position: relative; overflow: hidden; min-width: min(300px, 92vw); padding: .85rem 1.2rem .95rem .85rem; border-radius: 16px; }
+.toast-acao::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; transform-origin: left; animation: toast-tempo var(--tempo, 3s) linear forwards; }
+.toast-sucesso::after { background: #6fd69c; }
+.toast-erro::after { background: var(--danger); }
+.toast-icone { width: 2.25rem; height: 2.25rem; font-size: 1.15rem; box-shadow: 0 0 0 0 currentColor; animation: toast-icone .5s .1s cubic-bezier(.2, 1.6, .4, 1) both, toast-onda .8s .35s ease-out; }
+@keyframes toast-tempo { to { transform: scaleX(0); } }
+@keyframes toast-onda { from { box-shadow: 0 0 0 0 currentColor; } to { box-shadow: 0 0 0 10px transparent; } }
+
+.modal-backdrop.show { opacity: .6; backdrop-filter: blur(4px); }
+.modal.fade .modal-dialog { transform: translateY(14px) scale(.95); transition: transform .28s cubic-bezier(.2, 1.2, .3, 1); }
+.modal.show .modal-dialog { transform: none; }
+.modal-confirmar .modal-content, .usuario-card-confirmar { border-radius: 22px; }
+.modal-confirmar .excluir-rodape .btn { height: 2.75rem; border-radius: 999px; }
+.excluir-icone { width: 60px; height: 60px; font-size: 1.5rem; box-shadow: 0 0 0 7px rgba(255, 255, 255, .04); }
+.modal.show .excluir-icone, .usuario-card-confirmar .excluir-icone { animation: toast-icone .5s .08s cubic-bezier(.2, 1.6, .4, 1) both; }
+.usuario-card-confirmar .excluir-icone { width: 48px; height: 48px; font-size: 1.2rem; }
+
+@media (prefers-reduced-motion: reduce) {
+    .codigo-ok svg, .codigo-ok circle, .codigo-ok path, .codigo-ok .auth-title, .codigo-ok .auth-sub,
+    .toast-icone, .toast-acao::after, .modal.show .excluir-icone, .usuario-card-confirmar .excluir-icone { animation: none; }
+    .modal.fade .modal-dialog { transform: none; transition: none; }
+}

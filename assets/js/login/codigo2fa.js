@@ -42,9 +42,18 @@
             if (!r.success) return falhar(r.mensagem);
             erro.hidden = true;
             campo.classList.add('certo');
-            botao.classList.replace('btn-primary', 'btn-success');
-            botao.innerHTML = '<i class="bi bi-check-circle-fill"></i> Código confirmado';
-            setTimeout(() => location.replace(r.redirect), 700);
+            // deixa o campo pulsar em verde e troca o card pelo selo de confirmado
+            setTimeout(() => {
+                const card = form.closest('.auth-card');
+                card.style.minHeight = `${card.offsetHeight}px`; // o card não encolhe na troca
+                card.classList.add('codigo-ok');
+                card.innerHTML = `<div role="status">
+                    <svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" pathLength="1"/><path d="M15 27l7.5 7.5L38 19" pathLength="1"/></svg>
+                    <h1 class="auth-title">Código confirmado</h1>
+                    <p class="auth-sub">Entrando na sua conta…</p>
+                </div>`;
+            }, 350);
+            setTimeout(() => location.replace(r.redirect), 1900);
         } catch {
             falhar('Não foi possível confirmar agora. Tente de novo.');
         }

@@ -26,6 +26,7 @@
         if (tipo === 'erro') el.setAttribute('role', 'alert');
         el.innerHTML = `<span class="toast-icone"><i class="bi bi-${tipo === 'erro' ? 'x-lg' : 'check-lg'}"></i></span><p></p>`;
         el.querySelector('p').textContent = mensagem;
+        el.style.setProperty('--tempo', `${ms}ms`); // barra que mostra quanto falta para sumir
         regiao.append(el);
         fechar = setTimeout(() => { el.classList.add('saindo'); setTimeout(() => el.remove(), 300); }, ms);
     };
