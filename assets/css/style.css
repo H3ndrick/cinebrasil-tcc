@@ -39,6 +39,8 @@
 html { scroll-behavior: smooth; }
 /* rede de segurança: nada alarga a página para os lados no celular (clip não quebra o position: sticky) */
 html, body { max-width: 100%; overflow-x: clip; }
+/* barras de rolagem finas e discretas em todo o site; quem esconde a sua (carrossel, abas) continua escondendo */
+* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .18) transparent; }
 
 body {
     min-height: 100vh;

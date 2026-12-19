@@ -186,6 +186,13 @@
         history.back();
     });
 
+    // voltar pelo histórico traz a página como estava (bfcache): o menu não pode voltar aberto
+    addEventListener('pageshow', e => {
+        if (!e.persisted) return;
+        document.querySelectorAll('.site-header :is(.navbar-collapse, .dropdown-menu, [data-bs-toggle="dropdown"]).show').forEach(el => el.classList.remove('show'));
+        document.querySelectorAll('.site-header [aria-expanded="true"]').forEach(el => el.setAttribute('aria-expanded', 'false'));
+    });
+
     // a nav escurece aos poucos conforme a rolagem (0 no topo, 1 após 300px)
     (() => {
         const header = document.getElementById('siteHeader');
