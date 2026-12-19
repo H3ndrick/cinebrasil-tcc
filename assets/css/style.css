@@ -1959,10 +1959,7 @@ a { text-decoration: none; transition: color var(--ease); }
 .carrossel-seta.anterior { left: -1.3rem; background: linear-gradient(90deg, rgba(10, 11, 16, .9), transparent); }
 .carrossel-seta.proxima { right: -1.3rem; background: linear-gradient(-90deg, rgba(10, 11, 16, .9), transparent); }
 .carrossel:hover .carrossel-seta, .carrossel-seta:focus-visible { opacity: 1; }
-.sem-setas .carrossel-seta { display: none; }
 @media (hover: none) { .carrossel-seta { display: none; } }
-.fileira-vazia { grid-column: 1 / -1; align-self: center; display: inline-flex; align-items: center; gap: .5rem; padding: 1rem 1.25rem; color: var(--text); background: rgba(123, 155, 255, .1); border: 1px dashed rgba(123, 155, 255, .4); border-radius: var(--radius-sm); }
-.fileira-vazia:hover { color: var(--text); background: rgba(123, 155, 255, .18); }
 
 /* gostos: chips de gênero (cadastro e editar perfil) */
 .gostos { display: flex; flex-wrap: wrap; gap: .45rem; }

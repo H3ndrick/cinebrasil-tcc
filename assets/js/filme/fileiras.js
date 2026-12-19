@@ -12,11 +12,7 @@ document.querySelectorAll('.fileira').forEach(fileira => {
         try {
             const dados = await (await fetch(`filmes_pagination.php?page=${pagina}${fonte ? '&' + fonte : ''}`)).json();
             total = Math.min(dados.total_pages || 1, 500); // o TMDb não serve além da página 500
-            if (dados.sem_gosto) {
-                trilho.innerHTML = '<a class="fileira-vazia" href="editarPerfil.php#gostos"><i class="bi bi-stars"></i> Escolha seus gêneros favoritos ou avalie filmes para receber recomendações</a>';
-                fileira.classList.add('sem-setas');
-                return;
-            }
+            if (dados.sem_gosto) return fileira.remove(); // sem gênero nem avaliação positiva: não há "Para você"
             const filmes = (dados.results || []).filter(f => f.poster_path || f.poster_url);
             if (!filmes.length && pagina === 1) return fileira.remove();
             trilho.insertAdjacentHTML('beforeend', filmes.map(f => `
