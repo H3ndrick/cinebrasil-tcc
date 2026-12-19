@@ -274,13 +274,9 @@ a { text-decoration: none; transition: color var(--ease); }
 .nav-icons .nav-link { font-size: 1.2rem; display: flex; align-items: center; }
 .nav-foto { flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%; object-fit: cover; }
 .nav-conta { position: relative; border: 0; background: none; }
-.nav-conta .nav-foto { transition: transform .35s cubic-bezier(.2, 1.6, .4, 1), box-shadow var(--ease); }
-.nav-conta:hover .nav-foto, .nav-conta:focus-visible .nav-foto, .nav-conta.show .nav-foto { transform: scale(1.14); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
-/* anel que se expande e some uma vez ao passar o mouse */
-.nav-conta::after { content: ''; position: absolute; top: 50%; left: 50%; width: 1.75rem; height: 1.75rem; margin: -.875rem; border: 2px solid var(--accent); border-radius: 50%; opacity: 0; pointer-events: none; }
-.nav-conta:hover::after { animation: conta-anel .6s ease-out; }
-@keyframes conta-anel { from { opacity: .8; transform: scale(1.1); } to { opacity: 0; transform: scale(1.9); } }
-@media (prefers-reduced-motion: reduce) { .nav-conta .nav-foto { transition: none; } .nav-conta:hover::after { animation: none; } }
+.nav-conta .nav-foto { box-shadow: 0 0 0 2px transparent, 0 0 0 0 transparent; transition: box-shadow .45s ease; }
+.nav-conta:hover .nav-foto, .nav-conta:focus-visible .nav-foto, .nav-conta.show .nav-foto { box-shadow: 0 0 0 2px rgba(123, 155, 255, .85), 0 0 12px 3px rgba(123, 155, 255, .45); }
+@media (prefers-reduced-motion: reduce) { .nav-conta .nav-foto { transition: none; } }
 .nav-sair { color: #f08a8a !important; }
 .tab-bar .nav-foto { width: 1.4rem; height: 1.4rem; }
 .tab-bar a.active .nav-foto { box-shadow: 0 0 0 2px var(--accent); }
