@@ -272,6 +272,11 @@ a { text-decoration: none; transition: color var(--ease); }
 
 .nav-icons { flex-direction: row; align-items: center; gap: .25rem; }
 .nav-icons .nav-link { font-size: 1.2rem; display: flex; align-items: center; }
+.nav-foto { flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%; object-fit: cover; }
+.nav-conta { border: 0; background: none; }
+.nav-conta:hover .nav-foto, .nav-conta.show .nav-foto { box-shadow: 0 0 0 2px var(--accent); }
+.tab-bar .nav-foto { width: 1.4rem; height: 1.4rem; }
+.tab-bar a.active .nav-foto { box-shadow: 0 0 0 2px var(--accent); }
 
 /* barra inferior (só no celular) */
 .tab-bar { display: none; }

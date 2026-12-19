@@ -3,6 +3,8 @@
     $conn = connect();
     $idLogadoHeader = idUsuarioLogado($conn);
     $isAdmHeader = isAdm($conn, $idLogadoHeader);
+    $euHeader = $idLogadoHeader ? getUsuarioById($conn, $idLogadoHeader) : null;
+    $fotoHeader = $euHeader ? '<img class="nav-foto" src="' . e($euHeader['foto']) . '" alt="">' : '';
     $pendenciasAdm = $isAdmHeader ? contagensAdmin($conn) : null;
     $pendenciasChat = $idLogadoHeader ? chatPendencias($conn, $idLogadoHeader) : 0;
     $naoLidas = $idLogadoHeader ? notificacoesNaoLidas($conn, $idLogadoHeader) : 0;
@@ -146,7 +148,18 @@
                             </script>
                         </li>
                         <li class="nav-item"><a class="nav-link nav-chat<?= $paginaAtual === 'mensagens.php' ? ' active' : '' ?>" href="mensagens.php" title="Mensagens"><i class="bi bi-envelope"></i><span class="d-lg-none ms-2">Mensagens</span><span class="admin-pendencias" id="chatBadge"<?= $pendenciasChat ? '' : ' hidden' ?>><?= $pendenciasChat ?></span></a></li>
-                        <li class="nav-item"><a class="nav-link<?= $secaoAtual === 'perfil.php' ? ' active' : '' ?>" href="perfil.php" title="Meu perfil"><i class="bi bi-person-circle"></i><span class="d-lg-none ms-2">Meu perfil</span></a></li>
+                        <!-- celular: links diretos na lista do menu; computador: menu suspenso na foto -->
+                        <li class="nav-item d-lg-none"><a class="nav-link<?= $secaoAtual === 'perfil.php' && $paginaAtual !== 'editarPerfil.php' ? ' active' : '' ?>" href="perfil.php"><?= $fotoHeader ?><span class="ms-2">Meu perfil</span></a></li>
+                        <li class="nav-item d-lg-none"><a class="nav-link<?= $paginaAtual === 'editarPerfil.php' ? ' active' : '' ?>" href="editarPerfil.php"><i class="bi bi-gear"></i><span class="ms-2">Configurações</span></a></li>
+                        <li class="nav-item dropdown d-none d-lg-block">
+                            <button class="nav-link nav-conta" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Sua conta" aria-label="Sua conta"><?= $fotoHeader ?></button>
+                            <ul class="dropdown-menu dropdown-menu-end menu-perfil">
+                                <li><a class="menu-perfil-item" href="perfil.php"><?= $fotoHeader ?><strong class="text-truncate"><?= e($euHeader['username']) ?></strong></a></li>
+                                <li class="menu-perfil-sep"></li>
+                                <li><a class="menu-perfil-item" href="editarPerfil.php"><span class="menu-perfil-icone"><i class="bi bi-gear"></i></span> Configurações</a></li>
+                                <li><a class="menu-perfil-item perigo" href="proc/procLogout.php"><span class="menu-perfil-icone"><i class="bi bi-box-arrow-right"></i></span> Sair</a></li>
+                            </ul>
+                        </li>
                     <?php elseif (!in_array($paginaAtual, ['login.php', 'cadastro.php'])): ?>
                         <li class="nav-item"><a class="btn btn-primary btn-sm px-3" href="login.php">Entrar</a></li>
                     <?php endif; ?>
@@ -168,7 +181,7 @@
     <?php endforeach; ?>
     <?php $ativo = $secaoAtual === 'perfil.php'; ?>
     <a href="<?= $idLogadoHeader ? 'perfil.php' : 'login.php' ?>" class="<?= $ativo ? 'active' : '' ?>">
-        <i class="bi bi-person<?= $ativo ? '-fill' : '' ?>"></i><span><?= $idLogadoHeader ? 'Perfil' : 'Entrar' ?></span>
+        <?= $fotoHeader ?: '<i class="bi bi-person' . ($ativo ? '-fill' : '') . '"></i>' ?><span><?= $idLogadoHeader ? 'Perfil' : 'Entrar' ?></span>
     </a>
 </nav>
 
