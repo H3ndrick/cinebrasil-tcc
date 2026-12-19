@@ -430,6 +430,10 @@ a { text-decoration: none; transition: color var(--ease); }
 .auth-ou { display: flex; align-items: center; gap: .75rem; margin: 1.25rem 0; color: var(--muted); font-size: .85rem; }
 .auth-ou::before, .auth-ou::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
 .google-entrar { display: flex; justify-content: center; min-height: 44px; }
+/* o botão é um iframe do Google: o efeito vai na caixa em volta dele */
+.google-entrar > div { height: 44px; border-radius: 999px; box-shadow: 0 0 0 3px rgba(99,102,241,.28), 0 8px 22px rgba(79,82,250,.25); transition: transform .2s ease, box-shadow .2s ease; }
+.google-entrar > div:hover, .google-entrar > div:focus-within { transform: translateY(-2px); box-shadow: 0 0 0 3px rgba(99,102,241,.55), 0 12px 28px rgba(79,82,250,.45); }
+@media (prefers-reduced-motion: reduce) { .google-entrar > div { transition: none; } .google-entrar > div:hover, .google-entrar > div:focus-within { transform: none; } }
 #loginForm .mb-3, #loginForm .mb-2 { margin-bottom: 1.35rem !important; } /* o "esqueci a senha" fica na linha do rótulo, junto da senha */
 
 /* login e cadastro: painel com mosaico de pôsteres à esquerda + formulário (o painel some no celular) */
