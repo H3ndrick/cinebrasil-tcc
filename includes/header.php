@@ -151,6 +151,7 @@
                         <!-- celular: links diretos na lista do menu; computador: menu suspenso na foto -->
                         <li class="nav-item d-lg-none"><a class="nav-link<?= $secaoAtual === 'perfil.php' && $paginaAtual !== 'editarPerfil.php' ? ' active' : '' ?>" href="perfil.php"><?= $fotoHeader ?><span class="ms-2">Meu perfil</span></a></li>
                         <li class="nav-item d-lg-none"><a class="nav-link<?= $paginaAtual === 'editarPerfil.php' ? ' active' : '' ?>" href="editarPerfil.php"><i class="bi bi-gear"></i><span class="ms-2">Configurações</span></a></li>
+                        <li class="nav-item d-lg-none"><a class="nav-link nav-sair" href="proc/procLogout.php"><i class="bi bi-box-arrow-right"></i><span class="ms-2">Sair</span></a></li>
                         <li class="nav-item dropdown d-none d-lg-block">
                             <button class="nav-link nav-conta" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Sua conta" aria-label="Sua conta"><?= $fotoHeader ?></button>
                             <ul class="dropdown-menu dropdown-menu-end menu-perfil">

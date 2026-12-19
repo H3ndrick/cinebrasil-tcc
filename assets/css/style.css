@@ -273,8 +273,15 @@ a { text-decoration: none; transition: color var(--ease); }
 .nav-icons { flex-direction: row; align-items: center; gap: .25rem; }
 .nav-icons .nav-link { font-size: 1.2rem; display: flex; align-items: center; }
 .nav-foto { flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%; object-fit: cover; }
-.nav-conta { border: 0; background: none; }
-.nav-conta:hover .nav-foto, .nav-conta.show .nav-foto { box-shadow: 0 0 0 2px var(--accent); }
+.nav-conta { position: relative; border: 0; background: none; }
+.nav-conta .nav-foto { transition: transform .35s cubic-bezier(.2, 1.6, .4, 1), box-shadow var(--ease); }
+.nav-conta:hover .nav-foto, .nav-conta:focus-visible .nav-foto, .nav-conta.show .nav-foto { transform: scale(1.14); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+/* anel que se expande e some uma vez ao passar o mouse */
+.nav-conta::after { content: ''; position: absolute; top: 50%; left: 50%; width: 1.75rem; height: 1.75rem; margin: -.875rem; border: 2px solid var(--accent); border-radius: 50%; opacity: 0; pointer-events: none; }
+.nav-conta:hover::after { animation: conta-anel .6s ease-out; }
+@keyframes conta-anel { from { opacity: .8; transform: scale(1.1); } to { opacity: 0; transform: scale(1.9); } }
+@media (prefers-reduced-motion: reduce) { .nav-conta .nav-foto { transition: none; } .nav-conta:hover::after { animation: none; } }
+.nav-sair { color: #f08a8a !important; }
 .tab-bar .nav-foto { width: 1.4rem; height: 1.4rem; }
 .tab-bar a.active .nav-foto { box-shadow: 0 0 0 2px var(--accent); }
 
@@ -2299,6 +2306,9 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .conta-abas .nav-link { padding: .5rem 1.1rem; font-size: .9rem; font-weight: 600; color: var(--muted); border-radius: 999px; white-space: nowrap; }
 .conta-abas .nav-link:hover { color: var(--text); }
 .conta-abas .nav-link.active { color: #fff; background: var(--surface-3); }
+/* quatro abas: no celular rolam de lado, sem barra */
+.conta-abas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+@media (max-width: 575.98px) { .conta-abas { width: 100%; } .conta-abas > li { flex: auto; } .conta-abas .nav-link { width: 100%; padding-inline: .4rem; font-size: .78rem; } .conta-abas .nav-link i { display: none; } }
 .menu-notif-mais { display: block; margin-top: .35rem; padding: .55rem; font-size: .85rem; font-weight: 600; text-align: center; color: var(--accent); border-radius: 10px; transition: background var(--ease); }
 .menu-notif-mais:hover { color: var(--accent); background: rgba(255, 255, 255, .05); }
 .menu-notif-vazio { margin: 0; padding: 1.5rem .5rem; text-align: center; font-size: .88rem; color: var(--muted); }

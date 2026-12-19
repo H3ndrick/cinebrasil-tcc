@@ -118,14 +118,11 @@ include "includes/head.php";
                         <button type="button" class="btn btn-pilula btn-neutro btn-mais" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Opções da conta"><i class="bi bi-three-dots"></i></button>
                         <?php $qtdBloqueados = count(getBloqueados($conn, $idLogado)); ?>
                         <ul class="dropdown-menu dropdown-menu-end menu-perfil">
-                            <li><a class="menu-perfil-item" href="editarPerfil.php"><span class="menu-perfil-icone"><i class="bi bi-pencil"></i></span> Editar perfil</a></li>
                             <?= itemMenuHtml('link-45deg', 'Compartilhar perfil', ['compartilhar' => "perfil.php?id=$idUser"]) ?>
                             <?php if ($user["privado"] || !empty($qtdPedidosSeguir)): // conta pública não recebe pedidos ?>
                                 <li><button type="button" class="menu-perfil-item" data-bs-toggle="modal" data-bs-target="#modalPedidos"><span class="menu-perfil-icone"><i class="bi bi-person-plus"></i></span> Pedidos para seguir<?php if (!empty($qtdPedidosSeguir)): ?><span class="menu-perfil-qnt"><?= $qtdPedidosSeguir ?></span><?php endif; ?></button></li>
                             <?php endif; ?>
                             <li><button type="button" class="menu-perfil-item" data-bs-toggle="modal" data-bs-target="#modalBloqueados"><span class="menu-perfil-icone"><i class="bi bi-slash-circle"></i></span> Bloqueados<?php if ($qtdBloqueados): ?><span class="menu-perfil-qnt"><?= $qtdBloqueados ?></span><?php endif; ?></button></li>
-                            <li class="menu-perfil-sep"></li>
-                            <li><a class="menu-perfil-item perigo" href="proc/procLogout.php"><span class="menu-perfil-icone"><i class="bi bi-box-arrow-right"></i></span> Sair</a></li>
                         </ul>
                     </div>
                 <?php endif; ?>

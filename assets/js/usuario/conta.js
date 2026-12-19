@@ -69,8 +69,10 @@ formNotificacoes.addEventListener('change', () => {
     });
 });
 
-// a aba de notificações abre direto por editarPerfil.php#notificacoes (e o endereço acompanha a aba)
-const abaNotificacoes = document.getElementById('abaNotificacoesBotao');
-if (location.hash === '#notificacoes') bootstrap.Tab.getOrCreateInstance(abaNotificacoes).show();
-document.querySelectorAll('[data-bs-toggle="tab"]').forEach(b => b.addEventListener('shown.bs.tab', () =>
-    history.replaceState(null, '', b === abaNotificacoes ? '#notificacoes' : location.pathname + location.search)));
+// cada aba tem endereço próprio (editarPerfil.php#conta, #notificacoes, #privacidade); a de perfil é a padrão
+const botaoAba = document.querySelector(`[data-bs-target="#aba${location.hash.slice(1, 2).toUpperCase()}${location.hash.slice(2).replace(/\W/g, '')}"]`);
+if (botaoAba) bootstrap.Tab.getOrCreateInstance(botaoAba).show();
+document.querySelectorAll('[data-bs-toggle="tab"]').forEach(b => b.addEventListener('shown.bs.tab', () => {
+    const aba = b.dataset.bsTarget.slice(4).toLowerCase();
+    history.replaceState(null, '', aba === 'perfil' ? location.pathname + location.search : `#${aba}`);
+}));

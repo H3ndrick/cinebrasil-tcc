@@ -12,16 +12,18 @@
     <main class="container page-narrow">
         <div class="page-head">
             <div>
-                <h1 class="page-eyebrow"><i class="bi bi-person-gear"></i> Editar perfil</h1>
+                <h1 class="page-eyebrow"><i class="bi bi-gear"></i> Configurações</h1>
             </div>
         </div>
 
         <ul class="nav conta-abas" role="tablist">
-            <li role="presentation"><button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#abaGeral" role="tab" aria-controls="abaGeral" aria-selected="true">Perfil e conta</button></li>
-            <li role="presentation"><button type="button" class="nav-link" id="abaNotificacoesBotao" data-bs-toggle="tab" data-bs-target="#abaNotificacoes" role="tab" aria-controls="abaNotificacoes" aria-selected="false"><i class="bi bi-bell"></i> Notificações</button></li>
+            <li role="presentation"><button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#abaPerfil" role="tab" aria-controls="abaPerfil" aria-selected="true"><i class="bi bi-person"></i> Perfil</button></li>
+            <li role="presentation"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#abaConta" role="tab" aria-controls="abaConta" aria-selected="false"><i class="bi bi-shield-lock"></i> Conta</button></li>
+            <li role="presentation"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#abaNotificacoes" role="tab" aria-controls="abaNotificacoes" aria-selected="false"><i class="bi bi-bell"></i> Notificações</button></li>
+            <li role="presentation"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#abaPrivacidade" role="tab" aria-controls="abaPrivacidade" aria-selected="false"><i class="bi bi-file-earmark-lock"></i> Privacidade</button></li>
         </ul>
         <div class="tab-content">
-        <div class="tab-pane fade show active" id="abaGeral" role="tabpanel">
+        <div class="tab-pane fade show active" id="abaPerfil" role="tabpanel">
         <section class="card-soft mb-4">
             <h2 class="section-title">Perfil público</h2>
             <form method="post" enctype="multipart/form-data" id="formEditarPerfil" novalidate>
@@ -88,6 +90,8 @@
             </form>
         </section>
 
+        </div>
+        <div class="tab-pane fade" id="abaConta" role="tabpanel">
         <section class="card-soft mb-4">
             <h2 class="section-title">Conta e segurança</h2>
             <div id="mensagemConta" class="alert d-none" role="status"></div>
@@ -130,6 +134,8 @@
             </div>
         </section>
 
+        </div>
+        <div class="tab-pane fade" id="abaPrivacidade" role="tabpanel">
         <section class="card-soft mb-4">
             <h2 class="section-title">Privacidade (LGPD)</h2>
             <p class="text-white-50">Termos aceitos <?= $usuario["termos_aceitos_em"] ? 'em ' . e(date('d/m/Y \à\s H:i', strtotime($usuario["termos_aceitos_em"]))) . ' (versão ' . e($usuario["termos_versao"]) . ')' : 'antes do registro de aceite' ?>. <a href="termos.php">Ler os termos</a></p>
