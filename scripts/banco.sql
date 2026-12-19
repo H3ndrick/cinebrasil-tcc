@@ -524,3 +524,9 @@ CREATE TABLE IF NOT EXISTS notificacao_preferencias (
 
 -- consulta de "essa notificação já existe?" (voto, comentário, lista salva): só cria índice
 ALTER TABLE notificacoes ADD INDEX IF NOT EXISTS idx_notif_dedup (id_usuario, id_autor, tipo, link(100));
+
+-- data de criação de contas e listas: linhas antigas ficam NULL, novas recebem a data (migration 008)
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS criado_em DATETIME NULL;
+ALTER TABLE usuarios MODIFY criado_em DATETIME NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE listas ADD COLUMN IF NOT EXISTS criado_em DATETIME NULL;
+ALTER TABLE listas MODIFY criado_em DATETIME NULL DEFAULT CURRENT_TIMESTAMP;

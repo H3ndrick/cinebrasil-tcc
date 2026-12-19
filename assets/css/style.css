@@ -430,6 +430,7 @@ a { text-decoration: none; transition: color var(--ease); }
 .auth-ou { display: flex; align-items: center; gap: .75rem; margin: 1.25rem 0; color: var(--muted); font-size: .85rem; }
 .auth-ou::before, .auth-ou::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
 .google-entrar { display: flex; justify-content: center; min-height: 44px; }
+#loginForm .mb-3, #loginForm .mb-2 { margin-bottom: 1.35rem !important; } /* o "esqueci a senha" fica na linha do rótulo, junto da senha */
 
 /* login e cadastro: painel com mosaico de pôsteres à esquerda + formulário (o painel some no celular) */
 .auth-split { gap: 2rem; align-items: stretch; }
@@ -2205,6 +2206,25 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .perfil-stats li b { text-align: right; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .perfil-stats li b a { color: var(--text); }
 .perfil-stats li b a:hover { color: var(--accent); }
+/* calendário de atividade, abaixo das estatísticas: um mês, semanas em colunas */
+.perfil-atividade { grid-column: 1 / -1; margin-top: .8rem; padding-top: .5rem; text-align: center; border-top: 1px solid var(--border); }
+.atividade-nav { display: flex; align-items: center; justify-content: center; gap: .5rem; margin-bottom: .5rem; }
+.atividade-nav button { width: 44px; height: 44px; color: var(--text); background: none; border: 0; border-radius: 999px; }
+.atividade-nav button:disabled { opacity: .25; }
+.atividade-nav p { min-width: 3.5rem; margin: 0; line-height: 1.15; }
+.atividade-nav strong { display: block; }
+.atividade-nav small { color: var(--muted); opacity: .6; }
+.atividade-dias { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 18px); grid-auto-columns: 18px; gap: 4px; justify-content: center; }
+.atividade-dias i { border-radius: 4px; }
+.atividade-dias .n0 { background: var(--surface-3); }
+.atividade-dias .n1 { background: rgba(123, 155, 255, .3); }
+.atividade-dias .n2 { background: rgba(123, 155, 255, .52); }
+.atividade-dias .n3 { background: rgba(123, 155, 255, .76); }
+.atividade-dias .n4 { background: var(--accent); }
+.atividade-dias .fora { background: rgba(0, 0, 0, .3); } /* antes de a conta existir (ou ainda por vir) */
+/* perfil: a watchlist continua fixa logo depois de "Criar lista", seja qual for a ordem */
+#listasProprias > .lista-criar { order: -2; }
+#listasProprias > :has(.bi-bookmark-star-fill) { order: -1; }
 @media (max-width: 991.98px) {
     /* celular: tudo numa faixa só, distribuição ao lado dos números */
     .perfil-stats { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; align-items: end; max-width: 760px; width: 100%; margin-inline: auto; }

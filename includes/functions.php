@@ -185,6 +185,14 @@
             . '<span class="overlay">' . e($filme['titulo']) . '</span></a>';
     }
 
+    // filtro de ordem do perfil (ordenar.js reordena o que estiver em $alvo); abre em "Recentes"
+    function abasOrdemHtml($alvo, $rotulo, $classe = ''){
+        return '<div class="analises-abas mb-3 ' . $classe . '" role="tablist" aria-label="Ordenar" data-alvo="' . $alvo . '">
+                <button type="button" role="tab" data-ordem="recentes" aria-selected="true">Recentes</button>
+                <button type="button" role="tab" data-ordem="relevantes" aria-selected="false">' . $rotulo . '</button>
+            </div>';
+    }
+
     // card de lista: o card inteiro leva à lista; capas dos 4 primeiros filmes empilhadas (abrem em leque no hover)
     function cardListaHtml($conn, $lista){
         $filmes = getFilmesInLista($conn, $lista["id"]);
@@ -470,7 +478,8 @@
     }
 
     function getFeedDoUsuario($conn, $idUsuario){
-        return chatSql($conn, "SELECT 'feed' AS tipo, id, id_usuario AS autor, texto, id_filme, midia, midia_tipo, criado_em AS data FROM feed_posts WHERE id_usuario = ? ORDER BY criado_em DESC LIMIT 50", "i", $idUsuario);
+        // shortcut: sem limite, para "Mais relevantes" valer sobre todas as postagens; com centenas por perfil, ordenar e paginar no servidor
+        return chatSql($conn, "SELECT 'feed' AS tipo, id, id_usuario AS autor, texto, id_filme, midia, midia_tipo, criado_em AS data FROM feed_posts WHERE id_usuario = ? ORDER BY criado_em DESC", "i", $idUsuario);
     }
 
     // menções ficam salvas como @[u:5] (usuário), @[f:12] (filme), @[c:3] (comunidade) e @[l:7] (lista)
@@ -964,6 +973,62 @@
         $dist = array_fill(1, 10, 0);
         foreach (chatSql($conn, "SELECT ROUND(nota * 2) AS e, COUNT(*) AS n FROM analises a WHERE id_usuario = ? AND $visivel GROUP BY e", "i", $eu) as $r) if (isset($dist[(int)$r["e"]])) $dist[(int)$r["e"]] = (int)$r["n"];
         return ['avaliacoes' => (int)$a["n"], 'media' => $a["media"] ? round($a["media"], 1) : null, 'genero' => GENEROS[$gosto] ?? null, 'posts' => (int)$p["posts"], 'saldo' => (int)$p["saldo"], 'melhor' => $melhor, 'dist' => $dist];
+    }
+
+    // ---------- calendário de atividade do perfil ----------
+    // ações por dia ('Y-m-d' => quantas): posts e comentários do feed, publicações e comentários de comunidade,
+    // avaliações e listas criadas (a watchlist nasce sozinha, não conta). Retido pela moderação não conta
+    function atividadePorDia($conn, $idUsuario){
+        $linhas = chatSql($conn, "SELECT dia, COUNT(*) AS n FROM (
+                SELECT DATE(criado_em) AS dia FROM feed_posts WHERE id_usuario = ?
+                UNION ALL SELECT DATE(criado_em) FROM feed_comentarios WHERE id_usuario = ?
+                UNION ALL SELECT DATE(data_hora) FROM post WHERE usuario_id = ? AND id NOT IN (SELECT idPost FROM postsretidos)
+                UNION ALL SELECT DATE(a.criado_em) FROM analises a WHERE a.id_usuario = ?
+                    AND NOT EXISTS (SELECT 1 FROM avaliacoesretidas r WHERE r.idFilme = a.id_filme AND r.idUsuario = a.id_usuario)
+                UNION ALL SELECT DATE(criado_em) FROM listas WHERE idCriadorLista = ? AND watchlist_de IS NULL AND criado_em IS NOT NULL
+            ) x GROUP BY dia", "iiiii", $idUsuario, $idUsuario, $idUsuario, $idUsuario, $idUsuario);
+        return array_column($linhas, 'n', 'dia');
+    }
+
+    // dia em que a conta nasceu; conta anterior à migration 008 não tem a data: vale o rastro mais antigo que houver
+    function inicioConta($conn, $idUsuario, $atividade){
+        $u = chatSql($conn, "SELECT criado_em, email_verificado_em, termos_aceitos_em FROM usuarios WHERE id = ?", "i", $idUsuario)[0];
+        $datas = $u["criado_em"] ? [$u["criado_em"]] : array_filter([$u["email_verificado_em"], $u["termos_aceitos_em"]]);
+        if ($atividade) $datas[] = min(array_keys($atividade));
+        return substr($datas ? min($datas) : date('Y-m-d'), 0, 10);
+    }
+
+    // um mês por vez, estilo GitHub (semanas em colunas, domingo em cima). Todos os meses vêm prontos,
+    // do mês de criação da conta até o atual; calendario.js só troca o que aparece
+    function calendarioAtividadeHtml($atividade, $inicio, $hoje = null){
+        $hoje = $hoje ?: date('Y-m-d');
+        $inicio = min($inicio, $hoje); // banco em outro fuso pode datar a conta "amanhã"
+        $meses = [];
+        for ($mes = new DateTime(substr($inicio, 0, 7) . '-01'); $mes->format('Y-m') <= substr($hoje, 0, 7); $mes->modify('+1 month')) $meses[] = clone $mes;
+        $html = '';
+        foreach ($meses as $i => $mes) {
+            $celulas = str_repeat('<i class="vazio"></i>', (int)$mes->format('w'));
+            $acoes = 0;
+            for ($d = 1; $d <= (int)$mes->format('t'); $d++) {
+                $dia = $mes->format('Y-m-') . sprintf('%02d', $d);
+                if ($dia < $inicio || $dia > $hoje) { $celulas .= '<i class="fora"></i>'; continue; }
+                $n = (int)($atividade[$dia] ?? 0);
+                $acoes += $n;
+                $celulas .= '<i class="n' . ($n >= 6 ? 4 : ($n >= 4 ? 3 : min($n, 2))) . '"></i>'; // níveis: 1, 2-3, 4-5, 6+
+            }
+            $nome = numeroPraMes($mes->format('n'));
+            $html .= '<div class="atividade-mes" data-mes="' . mb_substr($nome, 0, 3) . '" data-ano="' . $mes->format('Y') . '"' . ($i < count($meses) - 1 ? ' hidden' : '') . '>'
+                . '<div class="atividade-dias" role="img" aria-label="Atividade em ' . $nome . ' de ' . $mes->format('Y') . ': ' . $acoes . ($acoes === 1 ? ' ação' : ' ações') . '">' . $celulas . '</div></div>';
+        }
+        $atual = end($meses);
+        return '<div class="perfil-atividade" id="atividade">
+                <div class="atividade-nav">
+                    <button type="button" aria-label="Mês anterior"' . (count($meses) > 1 ? '' : ' disabled') . '><i class="bi bi-chevron-left"></i></button>
+                    <p aria-live="polite"><strong>' . mb_substr(numeroPraMes($atual->format('n')), 0, 3) . '</strong><small>' . $atual->format('Y') . '</small></p>
+                    <button type="button" aria-label="Próximo mês" disabled><i class="bi bi-chevron-right"></i></button>
+                </div>
+                ' . $html . '
+            </div>';
     }
 
     // ---------- Chat ----------
@@ -1634,7 +1699,7 @@
     }
 
     function getAnalisesByIdUsuario($conn, $idUsuario){
-        $command = "SELECT id_filme, id_usuario, comentario, nota, curtidas FROM analises WHERE id_usuario = ?";
+        $command = "SELECT id_filme, id_usuario, comentario, nota, curtidas, criado_em FROM analises WHERE id_usuario = ? ORDER BY criado_em DESC";
 
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_bind_param($stmt, "i", $idUsuario);

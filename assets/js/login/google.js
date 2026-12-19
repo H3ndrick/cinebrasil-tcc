@@ -42,7 +42,7 @@
             nonce: alvo.dataset.nonce,
             callback: r => { erro.textContent = ''; enviar({ credential: r.credential, volta }).then(tratar).catch(() => { erro.textContent = 'Não foi possível entrar com o Google.'; }); },
         });
-        google.accounts.id.renderButton(alvo, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', locale: 'pt-BR' });
+        google.accounts.id.renderButton(alvo, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: 'pt-BR', width: Math.min(alvo.clientWidth, 400) });
     }
 
     // a biblioteca do Google carrega async: pode chegar antes ou depois deste script

@@ -177,6 +177,7 @@ include "includes/head.php";
         <div class="perfil-trilho">
 
         <section class="page-section" id="postagens">
+            <?php if (count($postagens) > 1) echo abasOrdemHtml('#feedLista', 'Mais relevantes'); ?>
             <div class="feed-lista feed-perfil" id="feedLista"><?php foreach ($postagens as $item) echo feedItemHtml($conn, $item, $idLogado); ?></div>
             <p class="empty-note"><?= e($user["username"]) ?> ainda não postou nada no feed.</p>
         </section>
@@ -201,16 +202,19 @@ include "includes/head.php";
                     <li><i class="bi bi-chat-square-text"></i><span>Publicações</span><b><?= $num['posts'] ?></b></li>
                     <li><i class="bi bi-arrow-down-up"></i><span>Saldo de votos</span><b><?= $num['saldo'] > 0 ? '+' : '' ?><?= $num['saldo'] ?></b></li>
                 </ul>
+                <?php $atividade = atividadePorDia($conn, $idUser);
+                echo calendarioAtividadeHtml($atividade, inicioConta($conn, $idUser, $atividade)); ?>
             </aside>
-            <div class="review-list">
+            <div class="review-list" id="listaAvaliacoes">
                     <?php
                     $analises = getAnalisesByIdUsuario($conn, $idUser);
+                    if (count($analises) > 1) echo abasOrdemHtml('#listaAvaliacoes', 'Melhores avaliados', 'align-self-start');
                     $admLogado = isAdm($conn, $idLogado);
                     if (sizeof($analises) > 0) {
                         foreach ($analises as $i => $analise) {
                             $filme = getFilmeById($conn, $analise["id_filme"]);
                             echo '
-                                        <article class="review-card" style="background-image: url(\''.e($filme["foto"]).'\')" data-href="filme.php?id='.(int)$filme["id"].'#avaliacao-'.(int)$filme["id"].'-'.$idUser.'">
+                                        <article class="review-card" style="background-image: url(\''.e($filme["foto"]).'\')" data-href="filme.php?id='.(int)$filme["id"].'#avaliacao-'.(int)$filme["id"].'-'.$idUser.'" data-data="'.e($analise["criado_em"]).'" data-relevancia="'.(float)$analise["nota"].'">
                                             <a href="filme.php?id='.e($filme["id"]).'" class="review-poster"><img src="'.e($filme["capa"]).'" alt="Pôster de '.e($filme["titulo"]).'"></a>
                                             <div class="review-body">
                                                 <h3><a href="filme.php?id='.e($filme["id"]).'">'.e($filme["titulo"]).'</a></h3>
@@ -262,9 +266,12 @@ include "includes/head.php";
 
         <section class="page-section" id="minhas-listas">
             <h2 class="secao-rotulo listas-titulo"><?= $idUser == $idLogado ? 'Minhas listas' : 'Listas de ' . e($user["username"]) ?></h2>
-            <?php $listas = array_filter(getListasByIdUsuario($conn, $idUser), fn($l) => podeVerLista($conn, $idLogado, $l)); ?>
+            <?php $listas = array_filter(getListasByIdUsuario($conn, $idUser), fn($l) => podeVerLista($conn, $idLogado, $l));
+            $listasSalvas = array_filter(array_map(fn($l) => getListaById($conn, $l["id_lista"]), getListasSalvas($conn, $idUser)), fn($l) => $l && podeVerLista($conn, $idLogado, $l));
+            // um filtro só, para as duas grades
+            if (count($listas) > 1 || count($listasSalvas) > 1) echo abasOrdemHtml('#minhas-listas .listas-grid', 'Mais relevantes'); ?>
             <?php if ($listas || $idUser == $idLogado): ?>
-                <div class="listas-grid">
+                <div class="listas-grid" id="listasProprias">
                     <?php if ($idUser == $idLogado) echo cardCriarListaHtml(); ?>
                     <?php foreach ($listas as $lista) echo cardListaHtml($conn, $lista); ?>
                 </div>
@@ -273,7 +280,6 @@ include "includes/head.php";
             <?php endif; ?>
 
             <h2 class="secao-rotulo listas-titulo listas-salvas-titulo">Listas salvas</h2>
-            <?php $listasSalvas = array_filter(array_map(fn($l) => getListaById($conn, $l["id_lista"]), getListasSalvas($conn, $idUser)), fn($l) => $l && podeVerLista($conn, $idLogado, $l)); ?>
             <?php if ($listasSalvas): ?>
                 <div class="listas-grid">
                     <?php foreach ($listasSalvas as $lista) echo cardListaHtml($conn, $lista); ?>
@@ -393,6 +399,8 @@ include "includes/head.php";
 <script src="assets/js/cards.js?v=<?= @filemtime(__DIR__ . '/assets/js/cards.js') ?>"></script>
 <script src="assets/js/denunciar.js?v=<?= @filemtime(__DIR__ . '/assets/js/denunciar.js') ?>"></script>
 <script src="assets/js/feed/feed.js?v=<?= @filemtime(__DIR__ . '/assets/js/feed/feed.js') ?>"></script>
+<script src="assets/js/comunidade/ordenar.js?v=<?= @filemtime(__DIR__ . '/assets/js/comunidade/ordenar.js') ?>"></script>
+<script src="assets/js/usuario/calendario.js?v=<?= @filemtime(__DIR__ . '/assets/js/usuario/calendario.js') ?>"></script>
 
 <script>
     // seguir/deixar de seguir: vale para o botão do topo e para os cards dos modais
