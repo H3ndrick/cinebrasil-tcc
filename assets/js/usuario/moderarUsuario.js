@@ -20,7 +20,8 @@ document.addEventListener('click', async (e) => {
     try {
         const resposta = await (await fetch('ws/usuario/wsModerarUsuario.php', { method: 'POST', body: dados })).json();
         if (!resposta.sucess) throw new Error(resposta.mensagem);
-        location.reload(); // etiquetas e ações da linha mudam juntas
+        await atualizarPartes(`#tr-usuario-${id}`); // etiquetas e ações da linha mudam juntas
+        sucesso({ suspender: 'Conta suspensa por 3 dias', banir: 'Conta banida', reativar: 'Conta reativada' }[acao]);
     } catch (erro) {
         falhou(erro.message || 'Não foi possível atualizar a conta agora.');
     }

@@ -49,6 +49,8 @@
     --radius-pill: 999px;
     --shadow: 0 18px 40px -12px rgba(0, 0, 0, .7); /* só no que flutua: menus, modais, avisos */
     --ease: .2s ease;
+    --suave: cubic-bezier(.2, .8, .2, 1); /* entra rápido e assenta */
+    --mola: cubic-bezier(.3, 1.35, .5, 1); /* passa um pouco do ponto: pop-ups e ícones */
 
     /* Bootstrap segue os mesmos tokens */
     --bs-body-bg: var(--bg);
@@ -113,10 +115,9 @@ a { text-decoration: none; transition: color var(--ease); }
 .btn {
     --bs-btn-font-weight: 600;
     --bs-btn-padding-x: 1rem;
-    transition: background-color var(--ease), border-color var(--ease), color var(--ease), transform var(--ease);
+    transition: background-color var(--ease), border-color var(--ease), color var(--ease), scale .15s ease;
 }
-
-.btn:active { transform: translateY(1px); }
+.btn:active:not(:disabled) { scale: .97; }
 
 .btn-primary {
     --bs-btn-bg: var(--primary);
@@ -203,8 +204,8 @@ a { text-decoration: none; transition: color var(--ease); }
     box-shadow: var(--shadow);
 }
 /* translate/scale soltos: o transform é do Popper, que posiciona o menu */
-.dropdown-menu.show { animation: menuEntra .16s ease-out; }
-@keyframes menuEntra { from { opacity: 0; translate: 0 -6px; scale: .98; } }
+.dropdown-menu.show { transform-origin: top; animation: menuEntra .22s var(--suave); } /* a saída está no transicao.js */
+@keyframes menuEntra { from { opacity: 0; translate: 0 -8px; scale: .96; } }
 
 .alert { border-radius: var(--radius-sm); border: 0; }
 .alert-success { background: rgba(52, 168, 107, .15); color: var(--success); }
@@ -724,7 +725,7 @@ a { text-decoration: none; transition: color var(--ease); }
 }
 
 /* o perfil.php troca a imagem pelo banner escolhido (inline: url() em variável CSS resolveria a partir de assets/css) */
-.banner-perfil { background-image: linear-gradient(to bottom, transparent, var(--bg)), url('../img/banners/azul.jpg'); }
+.banner-perfil { background-image: linear-gradient(to bottom, transparent, var(--bg)), url('../img/banners/azul.jpg'); mask: linear-gradient(#000 calc(100% - 4px), transparent calc(100% - 2px)); } /* sem a máscara, a fração de pixel da altura deixa uma linha da imagem embaixo */
 
 /* escolha de banner no editar perfil: miniaturas com rádio escondido */
 .banner-opcoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .75rem; }
@@ -1184,13 +1185,6 @@ a { text-decoration: none; transition: color var(--ease); }
     border-radius: var(--radius);
     isolation: isolate;
 }
-.review-card::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(90deg, rgba(19, 20, 27, .96) 15%, rgba(19, 20, 27, .72));
-}
 
 .review-poster img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--radius-sm); box-shadow: 0 10px 24px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .08); }
 .review-body { min-width: 0; align-self: center; }
@@ -1276,9 +1270,8 @@ a { text-decoration: none; transition: color var(--ease); }
 }
 .comu-card:hover { color: #fff; border-color: rgba(255, 255, 255, .14); }
 
-.comu-banner { position: absolute; inset: 0; z-index: -1; background: var(--surface-3) center / cover no-repeat; opacity: .45; transition: opacity .4s ease, transform .8s cubic-bezier(.2, .7, .2, 1); }
-.comu-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(18, 18, 23, .92) 25%, rgba(18, 18, 23, .55) 65%, rgba(52, 85, 252, .25)); }
-.comu-card:hover .comu-banner { opacity: .32; transform: scale(1.015); }
+.comu-banner { position: absolute; inset: 0; z-index: -1; background: var(--surface-3) center / cover no-repeat; filter: blur(5px); transform: scale(1.04); transition: transform .8s var(--suave); }
+.comu-card:hover .comu-banner { transform: scale(1.08); }
 
 .comu-body { display: flex; align-items: center; gap: 1.5rem; min-height: 200px; padding: 1.5rem; }
 
@@ -1593,8 +1586,8 @@ a { text-decoration: none; transition: color var(--ease); }
 /* card de lista: um link só. Capas empilhadas que abrem num leque curto no hover */
 .lista-card { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; gap: 1rem; padding: 1rem; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); transition: background-color var(--ease), border-color var(--ease); }
 .lista-card:hover { color: var(--text); background: var(--surface); border-color: rgba(255, 255, 255, .14); }
-.lista-card::before { content: ""; position: absolute; inset: -40px; z-index: -1; background: var(--capa, none) center / cover no-repeat; filter: blur(42px) saturate(1.3); opacity: .22; transition: opacity var(--ease); }
-.lista-card:hover::before { opacity: .14; }
+.lista-card::before { content: ""; position: absolute; inset: -20px; z-index: -1; background: var(--capa, none) center / cover no-repeat; filter: blur(9px); transition: scale .6s var(--suave); } /* o vidro por cima está em "Vidro", no fim */
+.lista-card:hover::before { scale: 1.06; }
 .lista-pilha { position: relative; width: 100%; aspect-ratio: 16 / 9; }
 .lista-poster { position: absolute; top: 0; left: calc(var(--i) * 15%); z-index: calc(4 - var(--i)); width: 46%; height: 100%; object-fit: cover; background: var(--surface-3); border-radius: var(--radius-sm); box-shadow: 4px 0 14px rgba(0, 0, 0, .5); transition: left .35s ease, transform .35s ease; }
 .lista-poster.vazio { background: linear-gradient(160deg, var(--surface-3), var(--surface)); box-shadow: inset 0 0 0 1px var(--border), 4px 0 14px rgba(0, 0, 0, .35); }
@@ -1989,7 +1982,7 @@ a { text-decoration: none; transition: color var(--ease); }
 .pessoa-card small { color: var(--muted); }
 .pessoa-sem-foto { display: grid; place-items: center; font-size: 2rem; color: var(--muted); background: var(--surface-3); }
 .pessoa-topo { position: relative; display: flex; align-items: flex-start; gap: 1.75rem; margin: 1.25rem 0 2rem; padding: 1.75rem; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); animation: aparecer .5s ease both; }
-.pessoa-topo::before { content: ""; position: absolute; inset: -40px; z-index: 0; background: var(--foto) center 20% / cover; filter: blur(46px) saturate(1.3); opacity: .28; }
+.pessoa-topo::before { content: ""; position: absolute; inset: -20px; z-index: 0; background: var(--foto) center 20% / cover; filter: blur(9px); }
 .pessoa-topo > * { position: relative; z-index: 1; }
 .pessoa-topo > img, .pessoa-topo > .pessoa-sem-foto { flex: none; width: 168px; height: 168px; border-radius: 50%; object-fit: cover; background: var(--surface-3); box-shadow: 0 0 0 3px rgba(255, 255, 255, .12), 0 18px 40px -12px rgba(0, 0, 0, .7); }
 .pessoa-funcao { display: inline-block; margin-bottom: .4rem; padding: .15rem .65rem; font-size: var(--fs-xs); font-weight: 600; color: #fff; background: rgba(52, 85, 252, .35); border: 1px solid var(--primary); border-radius: var(--radius-pill); }
@@ -2585,28 +2578,59 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .imagem-avaliacao { display: block; max-width: 100%; max-height: 68vh; margin-inline: auto; border-radius: var(--radius-sm); }
 
 /* ---------- pop-up de sucesso/erro e esqueleto ---------- */
-.toast-regiao { position: fixed; top: calc(1rem + env(safe-area-inset-top)); left: 50%; z-index: 2000; display: flex; justify-content: center; width: max-content; max-width: 92vw; transform: translateX(-50%); pointer-events: none; }
-.toast-acao { display: flex; align-items: center; gap: .75rem; max-width: 100%; padding: .6rem 1.1rem .6rem .6rem; color: var(--text); background: rgba(34, 36, 48, .92); backdrop-filter: blur(14px); border: 1px solid var(--border); border-radius: var(--radius-pill); box-shadow: var(--shadow); animation: toast-entra .38s cubic-bezier(.2, 1.1, .3, 1) both; }
+.toast-regiao { position: fixed; top: calc(1rem + env(safe-area-inset-top)); left: 50%; z-index: 2000; display: flex; justify-content: center; width: max-content; max-width: 92vw; transform: translateX(-50%); }
+.toast-acao { position: relative; display: flex; align-items: center; gap: .85rem; overflow: hidden; min-width: min(300px, 92vw); max-width: 100%; padding: .85rem 1.25rem .95rem .85rem; color: var(--text); background: rgba(34, 36, 48, .94); backdrop-filter: blur(14px); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); cursor: pointer; animation: toast-entra .42s var(--mola) both; }
 .toast-acao p { margin: 0; font-size: var(--fs-md); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.toast-icone { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; font-size: var(--fs-base); border-radius: 50%; animation: toast-icone .5s .1s cubic-bezier(.2, 1.6, .4, 1) both; }
-.toast-sucesso .toast-icone { color: var(--success); background: rgba(111, 214, 156, .16); }
-.toast-erro .toast-icone { color: var(--danger); background: rgba(228, 95, 95, .16); }
-.toast-acao.saindo { animation: toast-sai .28s ease forwards; }
-@keyframes toast-entra { from { opacity: 0; transform: translateY(-1.2rem) scale(.94); } }
-@keyframes toast-sai { to { opacity: 0; transform: translateY(-.8rem) scale(.96); } }
-@keyframes toast-icone { from { opacity: 0; transform: scale(.3) rotate(-30deg); } }
-.esqueleto { position: fixed; inset: 0; z-index: 1020; overflow: hidden; padding-top: 1.5rem; background: var(--bg); }
-.esqueleto .container { max-width: 720px; }
-/* um só brilho de esqueleto para o site todo: a tela de navegação (i) e os blocos de carregamento (.esq-bloco) */
-.esqueleto i, .esq-bloco { background: linear-gradient(100deg, var(--surface-2) 40%, var(--surface-3) 50%, var(--surface-2) 60%) 0 0 / 300% 100%; animation: esq-brilho 1.2s linear infinite; }
-.esqueleto i { display: block; height: .8rem; border-radius: var(--radius-pill); }
+.toast-acao::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; transform-origin: left; animation: toast-tempo var(--tempo, 3s) linear forwards; }
+.toast-sucesso::after { background: var(--success); }
+.toast-erro::after { background: var(--danger-fundo); }
+.toast-icone { flex: none; width: 2.25rem; height: 2.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: icone-entra .45s .06s var(--mola) both; }
+.toast-icone circle { fill: currentColor; fill-opacity: .16; stroke: none; }
+.toast-icone path { stroke-dasharray: 1; animation: traco .32s .24s ease-out both; }
+.toast-sucesso .toast-icone { color: var(--success); }
+.toast-erro .toast-icone { color: var(--danger-texto); }
+.toast-acao.saindo { animation: toast-sai .22s ease-in forwards; }
+@keyframes toast-entra { from { opacity: 0; transform: translateY(-1.5rem) scale(.9); } }
+@keyframes toast-sai { to { opacity: 0; transform: translateY(-1rem) scale(.95); } }
+@keyframes icone-entra { from { opacity: 0; transform: scale(.4); } }
+@keyframes toast-tempo { to { transform: scaleX(0); } }
+/* contorno da próxima página (esqueletos.js), embaixo do cabeçalho e da barra do celular, que continuam no lugar */
+.esqueleto { position: fixed; inset: 0; z-index: 1020; overflow: hidden; background: var(--bg); animation: aparecer-seco .16s ease-out; }
+.esqueleto > .page { padding-top: calc(var(--topo, 4rem) + 2.5rem); }
+body:has(> .esqueleto) .chat { z-index: 0; }
+@keyframes aparecer-seco { from { opacity: 0; } }
+/* um só brilho para o site todo: páginas, trechos e imagens que estão chegando */
+.esq-bloco, :has(> img.baixando) { background: linear-gradient(100deg, var(--surface-2) 40%, var(--surface-3) 50%, var(--surface-2) 60%) 0 0 / 300% 100%; animation: esq-brilho 1.4s linear infinite; }
+i.esq-bloco { display: block; border-radius: var(--radius); }
+img { transition: opacity .35s ease; }
+img.baixando { opacity: 0; }
 .esq-linha { display: block; height: .8rem; margin-bottom: .6rem; border-radius: var(--radius-pill); }
-.esqueleto .esq-titulo { width: 45%; height: 1.6rem; margin-bottom: 1.5rem; }
+i.esq-linha { border-radius: var(--radius-pill); }
+i.esq-poster { aspect-ratio: 2 / 3; border-radius: var(--radius-sm); }
+i.esq-pilula { width: 9rem; height: 2.4rem; border-radius: var(--radius-pill); }
+i.esq-campo { height: 2.75rem; margin-bottom: 1.4rem; border-radius: var(--radius-sm); }
+.esq-painel { height: 12rem; margin-bottom: 1rem; }
+i.esq-lista { height: 18rem; }
+i.esq-comunidade { height: 11rem; }
+i.esq-foto { flex: none; width: 42px; height: 42px; border-radius: 50%; }
+i.esq-avatar { flex: none; width: 128px; height: 128px; border-radius: 50%; }
+i.esq-banner { border-radius: 0; opacity: .5; }
 .esq-card { display: flex; gap: .85rem; margin-bottom: .9rem; padding: 1.2rem; border: 1px solid var(--border); border-radius: var(--radius); }
-.esqueleto .esq-foto { flex: none; width: 42px; height: 42px; }
-.esq-card span { flex: 1; display: flex; flex-direction: column; gap: .7rem; }
-.esq-card span i:first-child { width: 35%; }
-.esq-card span i:last-child { width: 70%; }
+.esq-card > span { flex: 1; padding-top: .3rem; }
+.esq-membro { padding: .8rem 1.2rem; }
+.esq-pessoa { align-items: center; margin-bottom: 2rem; }
+.esq-abas { display: flex; gap: 1.5rem; margin: 1rem 0 1.5rem; }
+.esq-fileira { margin: 2rem 0; }
+.esq-fileira > div { display: flex; gap: .75rem; margin-top: 1rem; overflow: hidden; }
+.esq-fileira .esq-poster { flex: 0 0 clamp(130px, 13vw, 175px); }
+.esq-form { margin-top: 1.5rem; padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.esq-perfil { flex: 1; }
+@media (min-width: 992px) { .esq-feed { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1.5rem; } }
+.esq-chat { display: grid; gap: 1rem; }
+@media (min-width: 768px) { .esq-chat { grid-template-columns: 320px 1fr; } .esq-chat .esq-painel { height: auto; } }
+.esq-bolhas { display: flex; flex-direction: column; gap: .7rem; padding: 1.25rem; }
+.esq-bolhas i { width: 55%; height: 2.6rem; }
+.esq-bolhas i:nth-child(even) { width: 40%; align-self: flex-end; }
 @keyframes esq-brilho { from { background-position: 100% 0; } to { background-position: 0 0; } }
 /* ---------- confirmado do 2FA, pop-ups e cards de confirmação ---------- */
 .auth-card.codigo-ok { display: grid; place-content: center; text-align: center; }
@@ -2619,20 +2643,30 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 @keyframes traco { from { stroke-dashoffset: 1; opacity: 0; } 5% { opacity: 1; } }
 @keyframes selo-onda { from { box-shadow: 0 0 0 0 rgba(111, 214, 156, .45); } to { box-shadow: 0 0 0 26px rgba(111, 214, 156, 0); } }
 
-.toast-acao { position: relative; overflow: hidden; min-width: min(300px, 92vw); padding: .85rem 1.2rem .95rem .85rem; border-radius: var(--radius); }
-.toast-acao::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; transform-origin: left; animation: toast-tempo var(--tempo, 3s) linear forwards; }
-.toast-sucesso::after { background: var(--success); }
-.toast-erro::after { background: var(--danger-fundo); }
-.toast-icone { width: 2.25rem; height: 2.25rem; font-size: var(--fs-lg); box-shadow: 0 0 0 0 currentColor; animation: toast-icone .5s .1s cubic-bezier(.2, 1.6, .4, 1) both, toast-onda .8s .35s ease-out; }
-@keyframes toast-tempo { to { transform: scaleX(0); } }
-@keyframes toast-onda { from { box-shadow: 0 0 0 0 currentColor; } to { box-shadow: 0 0 0 10px transparent; } }
-
+/* ---------- pop-ups: sobem com uma mola curta e saem mais rápido do que entram ---------- */
+.modal-backdrop { transition: opacity .25s ease; }
 .modal-backdrop.show { opacity: .6; backdrop-filter: blur(4px); }
-.modal.fade .modal-dialog { transform: translateY(14px) scale(.95); transition: transform .28s cubic-bezier(.2, 1.2, .3, 1); }
-.modal.show .modal-dialog { transform: none; }
-.modal-confirmar .modal-content, .usuario-card-confirmar { border-radius: var(--radius-lg); }
+.modal.fade { transition: opacity .16s ease-in; }
+.modal.fade.show { transition: opacity .2s ease-out; }
+.modal.fade .modal-dialog { transform: translateY(24px) scale(.94); transition: transform .18s ease-in; }
+.modal.show .modal-dialog { transform: none; transition: transform .38s var(--mola); }
+.modal-content { box-shadow: var(--shadow); }
+/* celular: o pop-up vira uma folha que sobe da borda de baixo, ao alcance do polegar */
+@media (max-width: 575.98px) {
+    .modal-dialog { display: flex; align-items: flex-end; min-height: 100%; max-width: none; margin: 0; }
+    .modal-dialog-centered { align-items: flex-end; min-height: 100%; }
+    .modal-dialog-scrollable { height: 100%; }
+    .modal.fade .modal-dialog { transform: translateY(100%); }
+    .modal.show .modal-dialog { transform: none; transition: transform .36s var(--suave); }
+    .modal-dialog .modal-content { max-height: 92dvh; padding-top: .9rem; padding-bottom: env(safe-area-inset-bottom); overflow-y: auto; border-width: 1px 0 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+    .modal-dialog .modal-content::before { content: ""; position: absolute; top: .5rem; left: 50%; width: 2.5rem; height: 4px; translate: -50% 0; background: var(--surface-4); border-radius: var(--radius-pill); }
+}
+@media (min-width: 576px) { .modal-confirmar .modal-content { border-radius: var(--radius-lg); } }
+.usuario-card-confirmar { border-radius: var(--radius-lg); }
+.modal-confirmar .excluir-rodape { flex-wrap: nowrap; border-top: 0; }
+.modal-confirmar .excluir-rodape .btn { flex: 1; }
 .modal-confirmar .excluir-rodape .btn { height: 2.75rem; border-radius: var(--radius-pill); }
-.modal.show .excluir-icone, .usuario-card-confirmar .excluir-icone { animation: toast-icone .5s .08s cubic-bezier(.2, 1.6, .4, 1) both; }
+.modal.show .excluir-icone, .usuario-card-confirmar .excluir-icone { animation: icone-entra .45s .1s var(--mola) both; }
 .usuario-card-confirmar .excluir-icone { width: 48px; height: 48px; font-size: var(--fs-lg); }
 
 /* direção e elenco escolhidos entre as pessoas do TMDb (creditos.js) */
@@ -2642,15 +2676,76 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .credito-chip button { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; color: var(--muted); background: none; border: 0; border-radius: 50%; }
 .credito-chip button:hover { color: #fff; background: rgba(255, 255, 255, .12); }
 
+/* ---------- Vidro ---------- */
+
+/* cards com imagem ao fundo: placa de vidro grosso sobre a imagem. O miolo é fosco (onde fica o texto) e a máscara
+   deixa a beirada mais nítida e viva, como a luz que dobra na borda; o contorno brilha mais em cima à esquerda */
+.lista-card[style]::after, .pessoa-topo[style]::after, .comu-card:not(.comu-criar)::after, .review-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(120% 90% at 0 0, rgba(255, 255, 255, .13), transparent 55%),
+        rgba(22, 23, 32, .58);
+    -webkit-backdrop-filter: blur(26px) saturate(170%) brightness(.62);
+    backdrop-filter: blur(26px) saturate(170%) brightness(.62);
+    --beirada: 14px;
+    mask:
+        linear-gradient(90deg, rgba(0, 0, 0, .35), #000 var(--beirada), #000 calc(100% - var(--beirada)), rgba(0, 0, 0, .35)),
+        linear-gradient(rgba(0, 0, 0, .35), #000 var(--beirada), #000 calc(100% - var(--beirada)), rgba(0, 0, 0, .35));
+    mask-composite: intersect;
+}
+.pessoa-topo[style]::after { z-index: 0; }
+/* a imagem fica dentro da borda; na borda aparece o fio de luz */
+.lista-card[style], .pessoa-topo[style], .comu-card:not(.comu-criar) {
+    border-color: transparent;
+    background:
+        linear-gradient(var(--surface-2), var(--surface-2)) padding-box,
+        linear-gradient(135deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .1) 32%, rgba(255, 255, 255, .06) 62%, rgba(255, 255, 255, .34)) border-box;
+    box-shadow: 0 10px 28px -14px rgba(0, 0, 0, .6);
+}
+.review-card { border-color: rgba(255, 255, 255, .32) rgba(255, 255, 255, .1) rgba(255, 255, 255, .16) rgba(255, 255, 255, .22); }
+/* o que fica sobre o vidro também é vidro, mais claro */
+:is(.lista-card[style], .comu-card:not(.comu-criar), .pessoa-topo[style]) :is(.lista-stats, .comu-meta, .pessoa-fatos li) { background: rgba(255, 255, 255, .13); border-color: rgba(255, 255, 255, .16); }
+:is(.lista-card[style] :is(.lista-desc, .lista-meta), .pessoa-topo[style] p) { color: var(--text-2); }
+.lista-card[style] .lista-meta { border-top-color: rgba(255, 255, 255, .14); }
+@media (prefers-reduced-transparency: reduce) {
+    .lista-card[style]::after, .pessoa-topo[style]::after, .comu-card:not(.comu-criar)::after, .review-card::before { background: rgba(22, 23, 32, .95); mask: none; }
+}
+
 /* ---------- Movimento ---------- */
 
-/* troca de página em fade curto; o pôster clicado vira o pôster da página do filme (transicao.js).
+/* troca de página: a antiga sai rápido, a nova entra; o pôster clicado vira o pôster da página do filme (transicao.js).
    Navegador sem suporte troca de página como sempre */
 @media (prefers-reduced-motion: no-preference) {
     @view-transition { navigation: auto; }
     .filme-poster img { view-transition-name: poster; }
+
+    /* abertura: os cartões das grades sobem em sequência curta, uma vez só (html.pronto encerra) */
+    html:not(.pronto) :is(.poster-grid, .listas-grid, .comu-grid, .feed-lista, .usuarios-grid, .post-feed, .membros, .notif-pagina) > * { animation: sobe .4s var(--suave) backwards; }
+    html:not(.pronto) :is(.poster-grid, .listas-grid, .comu-grid, .feed-lista, .usuarios-grid, .post-feed, .membros, .notif-pagina) > :nth-child(2) { animation-delay: .04s; }
+    html:not(.pronto) :is(.poster-grid, .listas-grid, .comu-grid, .feed-lista, .usuarios-grid, .post-feed, .membros, .notif-pagina) > :nth-child(3) { animation-delay: .08s; }
+    html:not(.pronto) :is(.poster-grid, .listas-grid, .comu-grid, .feed-lista, .usuarios-grid, .post-feed, .membros, .notif-pagina) > :nth-child(4) { animation-delay: .12s; }
+    html:not(.pronto) :is(.poster-grid, .listas-grid, .comu-grid, .feed-lista, .usuarios-grid, .post-feed, .membros, .notif-pagina) > :nth-child(n + 5) { animation-delay: .16s; }
 }
-::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .22s; }
+@keyframes sobe { from { opacity: 0; translate: 0 14px; } }
+::view-transition-old(root) { animation-duration: .14s; }
+::view-transition-new(root) { animation-duration: .24s; }
+::view-transition-group(*) { animation-duration: .34s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+
+/* botão ocupado: um giro no lugar do texto */
+.btn[aria-busy="true"] { position: relative; color: transparent !important; }
+.btn[aria-busy="true"]::after { content: ""; position: absolute; inset: 0; width: 1.1rem; height: 1.1rem; margin: auto; border: 2px solid #fff; border-right-color: transparent; border-radius: 50%; animation: gira .7s linear infinite; }
+@keyframes gira { to { rotate: 1turn; } }
+
+/* abas: a pílula escolhida desliza até a outra (sem suporte, troca de cor como antes) */
+@supports (anchor-scope: all) {
+    .analises-abas { position: relative; isolation: isolate; anchor-scope: --aba; }
+    .analises-abas button[aria-selected="true"] { anchor-name: --aba; background: none; }
+    .analises-abas::before { content: ""; position: absolute; z-index: -1; position-anchor: --aba; top: anchor(top); right: anchor(right); bottom: anchor(bottom); left: anchor(left); background: var(--surface-3); border-radius: var(--radius-pill); transition: left .3s var(--suave), right .3s var(--suave), top .3s var(--suave), bottom .3s var(--suave); }
+}
 
 /* quem pede menos movimento não vê animação nenhuma; os estados finais continuam iguais */
 @media (prefers-reduced-motion: reduce) {

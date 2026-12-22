@@ -22,6 +22,7 @@ botaoMais.addEventListener('click', async () => {
         if (!r.sucess) throw new Error();
         const antes = lista.children.length;
         lista.insertAdjacentHTML('beforeend', r.html);
+        surgir([...lista.children].slice(antes));
         marcarLidas([...lista.children].slice(antes));
         botaoMais.hidden = r.fim;
     } catch {

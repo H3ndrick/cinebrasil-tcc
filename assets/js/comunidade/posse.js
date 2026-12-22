@@ -1,11 +1,15 @@
-// donos: adicionar outro dono ou renunciar (só quando há mais de um). A lista muda de ordem, então recarrega.
+// donos: adicionar outro dono ou renunciar (só quando há mais de um)
 function acaoPosse(endpoint, dados) {
     const formData = new FormData();
     Object.entries(dados).forEach(([k, v]) => formData.append(k, v));
     fetch(`ws/comunidade/${endpoint}`, { method: 'POST', body: formData })
         .then(r => r.json())
-        .then(data => data.sucess ? location.reload() : falhou(data.mensagem))
-        .catch(() => {});
+        .then(data => {
+            if (!data.sucess) return falhou(data.mensagem);
+            // renunciar tira os botões de dono da página inteira; promover só muda a lista de membros
+            endpoint === 'wsRenunciarPosse.php' ? recarregar() : atualizarPartes('#tbody-usuarios-comunidade');
+        })
+        .catch(e => falhou(e.message));
 }
 
 async function tornarDono(idComunidade, idUsuario) {

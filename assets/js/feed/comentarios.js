@@ -23,7 +23,8 @@
             if (!r.sucess) throw new Error(r.mensagem);
             lista.classList.add('aberta'); // o novo vai para o fim: não pode ficar recolhido
             lista.insertAdjacentHTML('beforeend', r.html);
-            lista.lastElementChild.scrollIntoView({ block: 'nearest' });
+            surgir([lista.lastElementChild]);
+            lista.lastElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
             form.reset();
             atualizarTotal(1);
         } catch (err) { erro.textContent = err.message || 'Não foi possível comentar agora.'; }

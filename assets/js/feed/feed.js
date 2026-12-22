@@ -54,7 +54,7 @@
             if (arquivo.files[0]) dados.append('midia', arquivo.files[0]);
             try {
                 const r = await post(dados);
-                lista.insertAdjacentHTML('afterbegin', r.html);
+                await animar(() => lista.insertAdjacentHTML('afterbegin', r.html), lista.children); // os outros descem para dar lugar
                 visiveis++; // o novo não empurra outro para fora
                 document.getElementById('feedVazio')?.remove();
                 novo.reset(); contar();
@@ -69,11 +69,9 @@
     lista?.addEventListener('click', async e => {
         const voto = e.target.closest('.votos[data-feed] .voto');
         if (voto) {
-            const caixa = voto.closest('.votos');
-            try {
-                const r = await post(form({ acao: 'votar', id: caixa.dataset.feed, voto: voto.dataset.voto }));
-                caixa.outerHTML = r.html;
-            } catch (err) { falhou(err.message); }
+            const desfazer = votarNaHora(voto);
+            try { await post(form({ acao: 'votar', id: voto.closest('.votos').dataset.feed, voto: voto.dataset.voto })); }
+            catch (err) { desfazer(); falhou(err.message); }
         }
     });
 
@@ -89,6 +87,7 @@
         };
         const carregar = async () => {
             carregando = mais.disabled = true;
+            const vistos = new Set(lista.querySelectorAll('.feed-item:not(.hidden)'));
             try {
                 if (!lista.querySelector('.feed-item.hidden')) { // não há escondidos: busca no servidor
                     const antes = [...lista.querySelectorAll('.feed-item')].pop()?.dataset.data || '';
@@ -99,6 +98,7 @@
                 }
                 visiveis += PASSO_CELULAR;
                 mostrar();
+                surgir([...lista.querySelectorAll('.feed-item:not(.hidden)')].filter(i => !vistos.has(i)));
             } finally { carregando = mais.disabled = false; }
         };
         mostrar();

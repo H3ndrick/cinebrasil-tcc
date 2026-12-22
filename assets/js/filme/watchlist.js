@@ -1,6 +1,7 @@
 // Adiciona ou remove o filme da watchlist sem recarregar a página
-document.getElementById('btnWatchlist')?.addEventListener('click', async e => {
-    const botao = e.currentTarget;
+document.addEventListener('click', async e => { // delegado: os botões são trocados depois de avaliar
+    const botao = e.target.closest('#btnWatchlist');
+    if (!botao) return;
     botao.disabled = true;
     try {
         const dados = new FormData();

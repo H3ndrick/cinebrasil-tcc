@@ -23,6 +23,29 @@
         window.revelarAlvo?.();
     });
 
+    // up/downvote na hora, antes da resposta; devolve como desfazer se o servidor recusar
+    window.votarNaHora = botao => {
+        const caixa = botao.closest('.votos');
+        const [up, down] = caixa.querySelectorAll('.voto');
+        const voto = Number(botao.dataset.voto);
+        const anterior = { meu: Number(caixa.dataset.meu), up: Number(up.querySelector('span').textContent), down: Number(down.querySelector('span').textContent) };
+        const pintar = ({ meu, up: u, down: d }) => {
+            caixa.dataset.meu = meu;
+            up.querySelector('span').textContent = u;
+            down.querySelector('span').textContent = d;
+            up.classList.toggle('ativo', meu === 1); up.setAttribute('aria-pressed', meu === 1);
+            down.classList.toggle('ativo', meu === -1); down.setAttribute('aria-pressed', meu === -1);
+        };
+        const novo = { ...anterior };
+        if (novo.meu === 1) novo.up--;
+        if (novo.meu === -1) novo.down--;
+        novo.meu = novo.meu === voto ? 0 : voto;
+        if (novo.meu === 1) novo.up++;
+        if (novo.meu === -1) novo.down++;
+        pintar(novo);
+        return () => pintar(anterior);
+    };
+
     const botao = (classe, texto) => Object.assign(document.createElement('button'), { type: 'button', className: classe, textContent: texto });
 
     // texto acima de 6 linhas (.recolhivel no CSS) ganha "Mostrar mais"

@@ -92,7 +92,7 @@
                         <button type="button" role="tab" data-ordem="recentes" aria-selected="false">Recentes</button>
                     </div>
                 </div>
-                <div id="container-avaliacoes-filme" class="limitada" data-rotulo="Mostrar mais análises"></div>
+                <div id="container-avaliacoes-filme" class="limitada" data-rotulo="Mostrar mais análises"><?= str_repeat('<div class="esq-card" aria-hidden="true"><i class="esq-bloco esq-foto"></i><span><i class="esq-bloco esq-linha"></i><i class="esq-bloco esq-linha"></i></span></div>', 2) ?></div>
             </section>
             </div>
 
@@ -318,7 +318,7 @@
             dados.append('_ws', 'wsAdminFilme.php'); dados.append('id', ID); dados.append('acao', 'editar');
             const r = await enviar(dados);
             if (!r.sucess) { botao.disabled = false; return document.getElementById('edErro').textContent = r.mensagem; }
-            location.reload();
+            recarregar();
         });
         if (location.hash === '#editar' && document.getElementById('modalEditarFilme')) bootstrap.Modal.getOrCreateInstance('#modalEditarFilme').show();
         document.getElementById('btnExcluirFilme')?.addEventListener('click', async () => {

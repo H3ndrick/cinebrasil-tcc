@@ -52,7 +52,7 @@ if ($meBloqueou && !isAdm($conn, $idLogado)) {
         dados.append('idUsuario', <?= (int)$idUser ?>);
         dados.append('acao', acao);
         const r = await (await fetch('ws/usuario/wsBloquear.php', { method: 'POST', body: dados })).json();
-        r.sucess ? location.reload() : falhou(r.mensagem);
+        r.sucess ? recarregar() : falhou(r.mensagem);
     });
     </script>
     <?php $scripts = ['assets/js/denunciar.js'];
@@ -485,7 +485,7 @@ include "includes/head.php";
             }
             // a mesma pessoa pode aparecer no topo e nas duas listas
             document.querySelectorAll(`[data-seguir="${id}"]`).forEach(x => estadoSeguir(x, seguir ? '1' : '0'));
-            if (id === ID_PERFIL && !seguir && <?= $user["privado"] && !$proprio ? 'true' : 'false' ?>) return location.reload(); // deixou de seguir conta privada: fecha o perfil
+            if (id === ID_PERFIL && !seguir && <?= $user["privado"] && !$proprio ? 'true' : 'false' ?>) return recarregar(); // deixou de seguir conta privada: fecha o perfil
             if (id === ID_PERFIL) {
                 document.getElementById('qtdSeguidores').textContent = r.followers;
                 const grid = document.getElementById('gridSeguidores');
@@ -499,7 +499,7 @@ include "includes/head.php";
                 const gridSeguindo = document.getElementById('gridSeguindo');
                 const naLista = gridSeguindo.querySelector(`[data-usuario="${id}"]`);
                 if (!seguir && naLista) {
-                    naLista.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 180 }).onfinish = () => naLista.remove();
+                    removerSuave(naLista);
                 } else if (seguir && !naLista) {
                     gridSeguindo.prepend(b.closest('.usuario-card').cloneNode(true));
                 }
@@ -531,8 +531,8 @@ include "includes/head.php";
             if (!ok) return;
             const r = await postar('ws/usuario/wsRemoverSeguidor.php', { idUsuario: remover.dataset.removerSeguidor });
             if (!r.sucess) return falhou(r.mensagem);
-            if (!card) return location.reload();
-            card.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 180 }).onfinish = () => card.remove();
+            if (!card) return recarregar();
+            removerSuave(card);
             document.getElementById('qtdSeguidores').textContent = r.seguidores;
             return;
         }
@@ -542,7 +542,7 @@ include "includes/head.php";
             const ok = await confirmar({ titulo: `Bloquear ${NOME_PERFIL}?`, texto: `${NOME_PERFIL} não vai mais ver seu perfil, suas avaliações, listas e publicações, e vocês deixam de se seguir. Você pode desbloquear quando quiser.`, botao: 'Bloquear', icone: 'bi-slash-circle', tipo: 'perigo' });
             if (!ok) return;
             const r = await postar('ws/usuario/wsBloquear.php', { idUsuario: bloquear.dataset.bloquear, acao: 'bloquear' });
-            return r.sucess ? location.reload() : falhou(r.mensagem);
+            return r.sucess ? recarregar() : falhou(r.mensagem);
         }
 
         const desbloquear = e.target.closest('[data-desbloquear]');
@@ -554,8 +554,8 @@ include "includes/head.php";
             const r = await postar('ws/usuario/wsBloquear.php', { idUsuario: desbloquear.dataset.desbloquear, acao: 'desbloquear' });
             if (!r.sucess) return falhou(r.mensagem);
             // na aba Bloqueados o card só sai da lista; no perfil da pessoa a página volta ao normal
-            if (!card) return location.reload();
-            card.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 180 }).onfinish = () => card.remove();
+            if (!card) return recarregar();
+            removerSuave(card);
         }
     });
 

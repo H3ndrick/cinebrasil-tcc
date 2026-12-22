@@ -17,11 +17,13 @@ document.querySelectorAll('.fileira').forEach(fileira => {
             if (dados.sem_gosto) return fileira.remove(); // sem gênero nem avaliação positiva: não há "Para você"
             const filmes = (dados.results || []).filter(f => f.poster_path || f.poster_url);
             if (!filmes.length && pagina === 1) return fileira.remove();
+            const antes = trilho.children.length;
             trilho.insertAdjacentHTML('beforeend', filmes.map(f => `
                 <button type="button" class="poster-container" data-tmdb="${f.id}" aria-label="${esc(f.title)}">
                     <img src="${esc(f.poster_url || 'https://image.tmdb.org/t/p/w342' + f.poster_path)}" alt="" loading="lazy">
                     <span class="overlay"><strong>${esc(f.title)}</strong><small>${esc((f.release_date || '').slice(0, 4))}</small></span>
                 </button>`).join(''));
+            if (pagina === 1 && !antes) surgir(trilho.children);
         } catch {
             if (pagina === 1) trilho.innerHTML = '<p class="empty-note">Não foi possível carregar agora.</p>';
             else trilho.querySelectorAll('.esq-bloco').forEach(e => e.remove());

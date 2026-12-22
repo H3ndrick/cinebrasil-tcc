@@ -129,15 +129,6 @@
                         <?php else: ?>
                             <button type="button" class="btn btn-primary comu-publicar" data-pedido-comunidade="pedir"><i class="bi bi-lock-fill"></i> Pedir para entrar</button>
                         <?php endif; ?>
-                        <script>
-                        document.querySelector('[data-pedido-comunidade]').addEventListener('click', async e => {
-                            const dados = new FormData();
-                            dados.append('idComunidade', <?= $idComunidade ?>);
-                            dados.append('acao', e.currentTarget.dataset.pedidoComunidade);
-                            const r = await (await fetch('ws/comunidade/wsPedidoComunidade.php', { method: 'POST', body: dados })).json();
-                            r.sucess ? location.reload() : falhou(r.mensagem);
-                        });
-                        </script>
                     <?php else: ?>
                         <button type="button" class="btn btn-primary comu-publicar" id="btnEntrarComunidade"><i class="bi bi-person-plus"></i> <?= $convidado ? 'Aceitar convite' : 'Entrar na comunidade' ?></button>
                     <?php endif; ?>

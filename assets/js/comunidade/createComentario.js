@@ -8,37 +8,28 @@ campoComentario.addEventListener('input', () => {
     contadorComentario.classList.toggle('perto', resta < 50);
 });
 
-document.getElementById('btnCriarPublicacao').addEventListener('click', (e) => {
+document.getElementById('btnCriarPublicacao').addEventListener('click', async e => {
     e.preventDefault();
-    
-    criarComentario();
+    const botao = e.currentTarget, form = document.getElementById('formComentario'), erro = document.getElementById('comentarioError');
+    botao.disabled = true;
+    botao.setAttribute('aria-busy', 'true');
+    erro.textContent = '';
+    try {
+        // keepalive: sair da página logo depois de enviar não cancela
+        const data = await (await fetch('ws/comunidade/wsCreateComentario.php', { method: 'POST', keepalive: true, body: new FormData(form) })).json();
+        if (data.sucess === false) { erro.textContent = data.mensagem; return; }
+        form.reset();
+        campoComentario.dispatchEvent(new Event('input')); // zera o contador
+        history.replaceState(history.state, '', location.pathname + location.search + '#containerPost-' + data.idComentario);
+        if (await atualizarPartes('#comentarios .analises-topo', '#comentariosConteudo')) {
+            const novo = document.getElementById('containerPost-' + data.idComentario);
+            revelarAlvo(); // cards.js: aparece mesmo com a lista recolhida
+            novo?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+    } catch {
+        falhou('Não foi possível comentar agora.');
+    } finally {
+        botao.disabled = false;
+        botao.removeAttribute('aria-busy');
+    }
 });
-
-function criarComentario(){
-    let form = document.getElementById('formComentario');
-    let formData = new FormData(form);
-
-    fetch(`${baseUrl}comunidade/wsCreateComentario.php`, {
-        'method' : 'POST',
-        'keepalive' : true, // sair da página logo depois de enviar não cancela
-        'body' : formData
-    }).then(response => {
-        if(!response.ok){
-            throw new Error('Não foi possível criar a publicação.');
-        }
-        return response.json();
-    })
-    .then(data => {
-        //window.location.reload();
-        if(data.sucess == false){
-            document.getElementById('comentarioError').textContent = data.mensagem;
-        } else{
-            history.replaceState(null, '', location.pathname + location.search + '#containerPost-' + data.idComentario);
-            history.scrollRestoration = 'manual'; // senão o navegador volta à rolagem antiga e o comentário novo fica fora da tela
-            window.location.reload();
-        }
-        return;
-    }).catch(error => {
-        return;
-    });
-}

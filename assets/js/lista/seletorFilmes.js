@@ -38,4 +38,5 @@
     });
 
     contar();
+    document.addEventListener('partesTrocadas', contar); // os adicionados saem da conta
 })();

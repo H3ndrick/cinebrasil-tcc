@@ -1,14 +1,71 @@
-// Pop-up de sucesso ou erro depois das ações e esqueleto enquanto a próxima página carrega.
+// Movimento do site: pop-ups, esqueleto entre páginas, troca de trechos sem recarregar e animação do que muda na tela.
+// Tudo aqui funciona sem View Transitions: a mudança acontece do mesmo jeito, só sem animação.
 (() => {
-    let espera, desistir, fechar;
-    const limpar = () => {
-        clearTimeout(espera);
-        clearTimeout(desistir);
-        clearTimeout(fechar);
-        document.querySelectorAll('.toast-acao, .esqueleto').forEach(el => el.remove());
+    const parado = matchMedia('(prefers-reduced-motion: reduce)');
+
+    // ---------- animar uma mudança na página ----------
+    // animar(() => el.remove(), lista.children): o que está em "itens" desliza até o lugar novo em vez de pular
+    let nomeados = [], vez = 0;
+    const semNome = () => { nomeados.forEach(el => { el.style.viewTransitionName = ''; }); nomeados = []; };
+    window.animar = async (mudar, itens = []) => {
+        if (!document.startViewTransition || parado.matches || document.hidden) return mudar();
+        semNome(); // uma animação nova encerra a anterior
+        const minha = ++vez;
+        nomeados = [...itens].filter(el => { // só o que está inteiro na tela, longe do cabeçalho e da barra de baixo
+            const r = el.getBoundingClientRect();
+            return r.height && r.top > 64 && r.bottom < innerHeight - 64;
+        }).slice(0, 24);
+        nomeados.forEach((el, i) => { el.style.viewTransitionName = `item-${i}`; });
+        const t = document.startViewTransition(mudar);
+        t.ready.catch(() => {}); // interrompida por outra: a mudança já valeu
+        t.finished.catch(() => {}).then(() => { if (minha === vez) semNome(); });
+        await t.updateCallbackDone;
+    };
+    window.removerSuave = el => animar(() => el.remove(), [...el.parentElement.children]);
+    // itens que chegaram do servidor entram em sequência curta
+    window.surgir = itens => {
+        if (parado.matches) return;
+        [...itens].forEach((el, i) => el.animate([{ opacity: 0, translate: '0 12px' }, { opacity: 1, translate: '0 0' }],
+            { duration: 320, delay: Math.min(i, 8) * 35, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' }));
     };
 
-    // um pop-up por vez; a saída é uma classe (a animação é só CSS, e some sozinha com prefers-reduced-motion)
+    // ---------- atualizar sem recarregar ----------
+    // busca esta mesma página e troca só o miolo dos trechos pedidos. O elemento de fora fica, com os eventos dele;
+    // quem liga eventos dentro do trecho escuta "partesTrocadas". Se algo não bater, recarrega.
+    window.atualizarPartes = async (...seletores) => {
+        let doc, pares;
+        try {
+            const r = await fetch(location.href);
+            if (!r.ok || r.redirected) throw new Error();
+            doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+            pares = seletores.map(s => [document.querySelector(s), doc.querySelector(s)]);
+            if (pares.some(([a, n]) => !a || !n)) throw new Error();
+        } catch { recarregar(); return null; }
+        await animar(() => {
+            pares.forEach(([atual, novo]) => {
+                atual.replaceChildren(...novo.childNodes);
+                if (novo.hasAttribute('style')) atual.setAttribute('style', novo.getAttribute('style'));
+            });
+            document.dispatchEvent(new Event('partesTrocadas'));
+        });
+        return doc;
+    };
+    // quando a página toda muda: troca com transição e volta à mesma rolagem (o reload() do navegador pisca)
+    window.recarregar = () => {
+        if (location.hash) return location.reload(); // com # o navegador só rolaria até a âncora
+        try { sessionStorage.setItem('rolagem', JSON.stringify([location.href, scrollY])); } catch { /* sem armazenamento: abre no topo */ }
+        location.replace(location.href);
+    };
+    try {
+        const [url, y] = JSON.parse(sessionStorage.getItem('rolagem') || '[]');
+        sessionStorage.removeItem('rolagem');
+        if (url === location.href) scrollTo({ top: y, behavior: 'instant' });
+    } catch { /* idem */ }
+
+    // ---------- pop-up de sucesso e erro ----------
+    let fechar;
+    const DESENHO = { sucesso: 'M7 12.5l3.5 3.5L17 9', erro: 'M8 8l8 8M16 8l-8 8' };
+    // um por vez; a saída é uma classe (a animação é só CSS, e some sozinha com prefers-reduced-motion)
     const toast = (tipo, mensagem, ms) => {
         document.querySelectorAll('.toast-acao').forEach(el => el.remove());
         clearTimeout(fechar);
@@ -24,50 +81,69 @@
         const el = document.createElement('div');
         el.className = `toast-acao toast-${tipo}`;
         if (tipo === 'erro') el.setAttribute('role', 'alert');
-        el.innerHTML = `<span class="toast-icone"><i class="bi bi-${tipo === 'erro' ? 'x-lg' : 'check-lg'}"></i></span><p></p>`;
+        el.innerHTML = `<svg class="toast-icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path pathLength="1" d="${DESENHO[tipo]}"/></svg><p></p>`;
         el.querySelector('p').textContent = mensagem;
         el.style.setProperty('--tempo', `${ms}ms`); // barra que mostra quanto falta para sumir
         regiao.append(el);
-        fechar = setTimeout(() => { el.classList.add('saindo'); setTimeout(() => el.remove(), 300); }, ms);
+        const sair = () => { el.classList.add('saindo'); setTimeout(() => el.remove(), 260); };
+        el.addEventListener('click', sair);
+        fechar = setTimeout(sair, ms);
     };
-    // voltar pelo histórico pode trazer a página congelada (bfcache) com a tela por cima
-    addEventListener('pageshow', limpar);
-    addEventListener('pagehide', limpar);
-
     // sucesso('Publicado!') some sozinho; sucesso('Salvo', () => location.assign(...)) fica até a outra página chegar
     window.sucesso = (mensagem, depois) => {
         toast('sucesso', mensagem, depois ? 8000 : 3200);
         if (depois) setTimeout(depois, 900);
     };
-
     // erro de uma ação assíncrona (no lugar do alert)
     // erro de rede do navegador vem em inglês ("Failed to fetch"): vira texto nosso
-    window.falhou = mensagem => toast('erro', !mensagem || /failed to fetch|networkerror|load failed/i.test(mensagem) ? 'Não foi possível concluir agora. Confira a conexão.' : mensagem, 5500);
+    window.falhou = mensagem => {
+        tirarEsqueleto();
+        toast('erro', !mensagem || /failed to fetch|networkerror|load failed/i.test(mensagem) ? 'Não foi possível concluir agora. Confira a conexão.' : mensagem, 5500);
+    };
 
-    // só para outra página do site; a demora de 150ms evita piscar quando ela vem na hora
+    // ---------- esqueleto entre páginas ----------
+    let espera, desistir;
+    const tirarEsqueleto = () => {
+        clearTimeout(espera);
+        clearTimeout(desistir);
+        document.querySelectorAll('.esqueleto').forEach(el => el.remove());
+    };
+    // só para outra página do site; a demora de 120ms evita piscar quando ela vem na hora
     window.navegando = destino => {
-        const url = new URL(destino, location.href);
+        const url = new URL(destino, document.baseURI);
         if (url.origin !== location.origin || (url.hash && url.pathname === location.pathname && url.search === location.search)) return;
-        limpar();
+        tirarEsqueleto();
         espera = setTimeout(() => {
             const tela = document.createElement('div');
             tela.className = 'esqueleto';
             tela.setAttribute('aria-hidden', 'true');
-            tela.style.top = Math.max(0, document.getElementById('siteHeader')?.getBoundingClientRect().bottom || 0) + 'px';
-            tela.innerHTML = '<div class="container"><i class="esq-titulo"></i>'
-                + '<div class="esq-card"><i class="esq-foto"></i><span><i></i><i></i><i></i></span></div>'.repeat(4) + '</div>';
+            const cabecalho = document.getElementById('siteHeader');
+            tela.style.setProperty('--topo', (cabecalho?.offsetHeight || 0) + 'px');
+            tela.innerHTML = esqueletoDe(url);
             document.body.append(tela);
-        }, 150);
-        desistir = setTimeout(limpar, 8000); // download ou navegação cancelada: não prende a tela
+        }, 120);
+        desistir = setTimeout(tirarEsqueleto, 12000); // download ou navegação cancelada: não prende a tela
     };
+    // voltar pelo histórico pode trazer a página congelada (bfcache) com a tela por cima
+    const limpar = () => { tirarEsqueleto(); document.querySelectorAll('.toast-acao').forEach(el => el.remove()); };
+    addEventListener('pageshow', limpar);
+    addEventListener('pagehide', limpar);
 
     // em window: roda depois dos tratadores da página, então defaultPrevented já está decidido
     addEventListener('click', e => {
         const a = e.target.closest?.('a[href]');
         if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey
             || (a.target && a.target !== '_self') || a.hasAttribute('download') || a.getAttribute('href').startsWith('#')) return;
+        // o menu responde no toque, sem esperar a outra página
+        const menu = a.closest('.tab-bar, .navbar-nav');
+        if (menu && a.matches('.tab-bar a, .nav-link')) {
+            menu.querySelectorAll('.active').forEach(x => x.classList.remove('active'));
+            a.classList.add('active');
+        }
         navegando(a.href);
     });
+    addEventListener('submit', e => { if (!e.defaultPrevented && !e.target.target) navegando(e.target.action); });
+
     // o pôster clicado se transforma no pôster da página do filme (view transition entre páginas, style.css).
     // O nome entra só na hora da troca: dois elementos com o mesmo nome cancelariam a transição
     let poster;
@@ -80,5 +156,62 @@
         await e.viewTransition.finished.catch(() => {});
         img.style.viewTransitionName = '';
     });
-    addEventListener('submit', e => { if (!e.defaultPrevented && !e.target.target) navegando(e.target.action); });
+
+    // ---------- pré-carregar o próximo clique ----------
+    // com o mouse parado no link (ou o dedo encostado) o navegador já busca a página. Só páginas de leitura: ficam fora
+    // sair, mensagens, busca e pessoa (gastam consulta externa) e formulários. É só o HTML: nenhum script roda antes do clique
+    if (HTMLScriptElement.supports?.('speculationrules')) {
+        const PAGINAS = ['index', 'filmes', 'filme', 'listas', 'lista', 'comunidades', 'comunidade', 'perfil', 'post', 'postFeed'];
+        const regras = JSON.stringify({ prefetch: [{ where: { selector_matches: PAGINAS.map(p => `a[href^="${p}.php"]`).join(', ') }, eagerness: 'moderate' }] });
+        let script;
+        const ligar = () => {
+            script?.remove();
+            script = Object.assign(document.createElement('script'), { type: 'speculationrules', textContent: regras });
+            document.head.append(script);
+        };
+        ligar();
+        // depois de uma ação, o que foi pré-carregado pode estar velho: joga fora
+        const buscar = window.fetch;
+        window.fetch = async (...args) => {
+            const r = await buscar(...args);
+            if ((args[1]?.method || 'GET').toUpperCase() !== 'GET') ligar();
+            return r;
+        };
+    }
+
+    // ---------- pequenos retornos ----------
+    // o menu fecha com a mesma animação com que abre. O Bootstrap o esconde na hora, então o fechamento espera a saída
+    const saindo = new WeakSet();
+    document.addEventListener('hide.bs.dropdown', e => {
+        const menu = e.target.parentElement?.querySelector('.dropdown-menu.show');
+        if (!menu || parado.matches || saindo.has(menu)) return;
+        e.preventDefault();
+        saindo.add(menu);
+        menu.animate([{ opacity: 1 }, { opacity: 0, translate: '0 -6px', scale: '.98' }], { duration: 110, easing: 'ease-in', fill: 'forwards' }).onfinish = a => {
+            bootstrap.Dropdown.getOrCreateInstance(e.target).hide();
+            saindo.delete(menu);
+            a.target.cancel();
+        };
+    });
+
+    // ícone de favoritar, watchlist, salvar e voto dá um pulso ao toque
+    document.addEventListener('click', e => {
+        const icone = !parado.matches && e.target.closest('.acao-filme, .voto:not(:disabled), [data-favoritar]')?.querySelector('i');
+        if (icone) requestAnimationFrame(() => icone.animate([{ scale: 1 }, { scale: 1.35, offset: .4 }, { scale: 1 }], { duration: 320, easing: 'cubic-bezier(.3, 1.4, .5, 1)' }));
+    });
+
+    // imagem de capa ainda baixando: brilho no lugar e entrada suave quando chega
+    const CAPAS = '.poster-container img, .lista-poster, .comu-avatar, .filme-poster img, .elenco img, .review-poster img';
+    const esperarImagens = raiz => raiz.querySelectorAll?.(CAPAS).forEach(img => {
+        if (img.tagName !== 'IMG' || img.complete || img.classList.contains('baixando')) return;
+        img.classList.add('baixando');
+        const pronta = () => img.classList.remove('baixando');
+        img.addEventListener('load', pronta, { once: true });
+        img.addEventListener('error', pronta, { once: true });
+    });
+    esperarImagens(document);
+    new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(esperarImagens))).observe(document.body, { childList: true, subtree: true });
+
+    // a entrada em sequência das grades vale só para a abertura: reordenar ou trocar um trecho não a repete
+    setTimeout(() => document.documentElement.classList.add('pronto'), 900);
 })();

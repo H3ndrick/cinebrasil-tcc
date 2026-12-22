@@ -69,6 +69,7 @@
                 <p class="text-center"><a href="login.php" class="btn btn-pilula btn-primary"><i class="bi bi-chat"></i> Entre para comentar</a></p>
             <?php endif; ?>
 
+            <div id="comentariosConteudo">
             <?php if ($comentarios): ?>
                 <div id="lista-comentarios" class="limitada">
                 <?php foreach ($comentarios as $comentario): $autor = getUsuarioById($conn, $comentario["usuario_id"]); [$up, $down, $meu] = getVotosPost($conn, $comentario["id"], $idUsuario); ?>
@@ -93,6 +94,7 @@
             <?php else: ?>
                 <p class="empty-note">Seja o primeiro a comentar.</p>
             <?php endif; ?>
+            </div>
         </section>
     </main>
 <?= modalDenunciaHtml() ?>

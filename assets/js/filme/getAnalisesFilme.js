@@ -74,7 +74,9 @@ function getAnalisesFilme() {
         .then(data => {
             analisesFilme = data.analises.map(a => ({ ...a, up: Number(a.up), down: Number(a.down), meu_voto: Number(a.meu_voto) }));
             totalAnalises = data.resumo.total;
+            const primeira = document.querySelector('#container-avaliacoes-filme .esq-card');
             renderizarAnalises();
+            if (primeira) surgir(document.getElementById('container-avaliacoes-filme').children);
 
             revelarAlvo(); // cards.js: link direto (#avaliacao-filme-autor) rola até a avaliação e destaca
 
@@ -88,14 +90,17 @@ function getAnalisesFilme() {
                 `<span style="height:${Math.max(4, n / maior * 100)}%" title="${n} × ${((i + 1) / 2).toFixed(1)}★"></span>`
             ).join('');
         })
-        .catch(() => {});
+        .catch(() => {
+            const caixa = document.getElementById('container-avaliacoes-filme');
+            if (caixa.querySelector('.esq-card')) caixa.innerHTML = '<p class="empty-note">Não foi possível carregar as análises agora.</p>';
+        });
 }
 
 // abas: mais relevantes / recentes
 document.querySelectorAll('.analises-abas button').forEach(aba => aba.addEventListener('click', () => {
     ordemAnalises = aba.dataset.ordem;
     document.querySelectorAll('.analises-abas button').forEach(b => b.setAttribute('aria-selected', b === aba));
-    renderizarAnalises();
+    animar(renderizarAnalises);
 }));
 
 // votos: atualiza na hora e desfaz se o servidor recusar

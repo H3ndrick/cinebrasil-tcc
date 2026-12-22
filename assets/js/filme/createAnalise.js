@@ -39,14 +39,14 @@ seletorEstrelas(document.getElementById('star-rating'),
     n => { notaTexto.textContent = formatarNota(n ?? Number(notaInput.value)); },
     escolherNota);
 
-// estrelas do painel: escolher a nota já abre o modal com ela marcada
-const dicaRapida = document.getElementById('dicaNotaRapida');
-seletorEstrelas(document.getElementById('star-rating-rapido'),
-    n => { dicaRapida.textContent = n ? `${formatarNota(n)} de 5` : ''; },
+// estrelas do painel: escolher a nota já abre o modal com ela marcada. O painel é trocado depois de avaliar ou excluir
+const ligarPainel = () => seletorEstrelas(document.getElementById('star-rating-rapido'),
+    n => { document.getElementById('dicaNotaRapida').textContent = n ? `${formatarNota(n)} de 5` : ''; },
     nota => {
         escolherNota(nota);
         bootstrap.Modal.getOrCreateInstance('#modalAvaliarFilme').show();
     });
+ligarPainel();
 
 document.getElementById('modalAvaliarFilme')?.addEventListener('shown.bs.modal', () => document.getElementById('comentarioAvaliacao').focus());
 
@@ -69,15 +69,39 @@ document.getElementById('formAvaliarFilme')?.addEventListener('submit', async e 
 
     if (form.dataset.edicao && !await confirmar({ titulo: 'Salvar as alterações da avaliação?', botao: 'Salvar', icone: 'bi-check2' })) return;
 
+    const botao = document.getElementById('btnEnviarAnalise');
+    botao.disabled = true;
+    botao.setAttribute('aria-busy', 'true');
     const ws = form.dataset.edicao ? 'wsEditarAnalises.php' : 'wsCreateAnalise.php';
     fetch(`${baseUrl}filme/${ws}`, { method: 'POST', body: new FormData(form) })
         .then(resposta => resposta.json())
         .then(data => {
-            if (data.sucess || data.success) sucesso(form.dataset.edicao ? 'Avaliação atualizada!' : 'Avaliação publicada!', () => location.reload());
-            else erro.textContent = data.mensagem;
+            if (!(data.sucess || data.success)) return erro.textContent = data.mensagem;
+            erro.textContent = '';
+            const mensagem = form.dataset.edicao ? 'Avaliação atualizada!' : 'Avaliação publicada!';
+            bootstrap.Modal.getInstance('#modalAvaliarFilme')?.hide();
+            return atualizarAvaliacoes().then(() => sucesso(mensagem));
         })
-        .catch(() => { erro.textContent = 'Não foi possível publicar agora.'; });
+        .catch(() => { erro.textContent = 'Não foi possível publicar agora.'; })
+        .finally(() => { botao.disabled = false; botao.removeAttribute('aria-busy'); });
 });
+
+// depois de publicar, editar ou excluir (menu.js): painel, modal, lista e médias acompanham sem recarregar
+async function atualizarAvaliacoes() {
+    const doc = await atualizarPartes('#containerAvaliacaoUsuario', '.acoes-filme'); // avaliar tira o filme da watchlist
+    if (!doc) return; // recarregando
+    ligarPainel();
+    const form = document.getElementById('formAvaliarFilme'), novo = doc.getElementById('formAvaliarFilme');
+    if (form && novo) {
+        const editando = novo.hasAttribute('data-edicao');
+        form.toggleAttribute('data-edicao', editando);
+        if (editando) form.dataset.edicao = '1';
+        else { comentario.defaultValue = ''; form.reset(); escolherNota(''); contar(); }
+        form.querySelector('.avaliar-rotulo').textContent = novo.querySelector('.avaliar-rotulo').textContent;
+        document.getElementById('btnEnviarAnalise').textContent = novo.querySelector('#btnEnviarAnalise').textContent;
+    }
+    getAnalisesFilme();
+}
 
 function gerarEstrelas(nota) {
     let html = '';

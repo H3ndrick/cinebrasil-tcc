@@ -263,11 +263,12 @@
         // o item era a própria página: sai dela
         if (card?.matches('.post-completo')) return location.assign(`comunidade.php?id=${document.getElementById('idComunidadeInput').value}`);
         if (card?.matches('.feed-item') && document.getElementById('feedComentar')) return location.assign('index.php');
-        if (card?.matches('.review-card')) return location.replace(`perfil.php?id=${botao.dataset.autor}&categoria=avaliacoes`); // o reload voltaria para a primeira aba
-        // cards de lista somem; o resto (comentário de comunidade, página do filme, perfil) recarrega para acertar os totais
-        if (!card?.matches('.feed-item, .feed-comentario, .post-card')) return location.reload();
+        if (card?.matches('.review-card')) return document.getElementById('listaAvaliacoes') ? atualizarPartes('#listaAvaliacoes', '.perfil-stats') : recarregar();
+        if (window.atualizarAvaliacoes) return atualizarAvaliacoes(); // página do filme (createAnalise.js)
+        if (document.getElementById('comentariosConteudo')) return atualizarPartes('#comentarios .analises-topo', '#comentariosConteudo');
+        if (!card?.matches('.feed-item, .feed-comentario, .post-card')) return recarregar();
         card.dispatchEvent(new Event('removido', { bubbles: true }));
-        card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180 }).onfinish = () => card.remove();
+        removerSuave(card);
     }
 
     document.addEventListener('click', e => {

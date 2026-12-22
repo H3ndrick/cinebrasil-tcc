@@ -36,7 +36,7 @@ document.getElementById('formSenha').addEventListener('submit', async (e) => {
         return;
     }
     modalSenha.hide();
-    window.location.reload();
+    recarregar();
 });
 
 document.getElementById('formExcluirConta')?.addEventListener('submit', async (e) => {

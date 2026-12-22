@@ -19,7 +19,7 @@ async function removerUsuarioComunidade(idComunidade, idUsuario){
     .then(data => {
 
         if(data.sucess){
-            document.getElementById('tbody-usuarios-comunidade').removeChild(document.getElementById(`tr-usuario-${idUsuario}`));
+            removerSuave(document.getElementById(`tr-usuario-${idUsuario}`));
         }
     }).catch(error => {
         return;

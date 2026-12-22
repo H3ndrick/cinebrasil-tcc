@@ -19,9 +19,12 @@ document.addEventListener('click', async (e) => {
         if (!resposta.sucess) throw new Error(resposta.mensagem);
 
         const grid = botao.closest('.poster-grid');
-        botao.closest('.filme-removivel').remove();
+        // volta a poder ser escolhido no seletor
+        const noSeletor = document.querySelector(`.seletor-filme[data-id="${botao.dataset.idFilme}"]`);
+        if (noSeletor) { noSeletor.disabled = false; noSeletor.title = ''; noSeletor.setAttribute('aria-pressed', 'false'); }
+        await removerSuave(botao.closest('.filme-removivel'));
         const qnt = grid.children.length;
-        if (!qnt) return location.reload(); // lista vazia: a página mostra o aviso e o botão de adicionar
+        if (!qnt) return atualizarPartes('.lista-hero-meta', '#listaFilmes', '.lista-backdrop'); // lista vazia: a página mostra o aviso e o botão de adicionar
         document.getElementById('qntFilmesLista').textContent = `${qnt} ${qnt === 1 ? 'filme' : 'filmes'}`;
     } catch {
         botao.disabled = false;

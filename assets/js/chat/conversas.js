@@ -23,6 +23,8 @@
         ? `<span class="chat-avatar grupo"><i class="bi bi-people-fill"></i></span>`
         : `<img class="chat-avatar" src="${esc(c.foto)}" alt="">`;
 
+    lista.innerHTML = `<li aria-hidden="true">${esqueletoCartoes(4)}</li>`;
+
     // ---------- lista ----------
     async function carregarLista() {
         const r = await get({ acao: 'lista' });
@@ -90,7 +92,15 @@
     }
 
     async function abrir(id) {
-        const r = await get({ acao: 'mensagens', id });
+        // conversa demorando: marca a escolhida e mostra o contorno das bolhas
+        const espera = setTimeout(() => {
+            lista.querySelectorAll('.chat-item').forEach(i => i.classList.toggle('ativa', Number(i.dataset.id) === id));
+            if (aberta !== id) janela.innerHTML = `<div class="chat-mensagens esq-bolhas" aria-hidden="true">${'<i class="esq-bloco"></i>'.repeat(6)}</div>`;
+        }, 120);
+        let r;
+        try { r = await get({ acao: 'mensagens', id }); }
+        catch { janela.innerHTML = VAZIO; return falhou(); }
+        finally { clearTimeout(espera); }
         if (!r.sucess) return;
         const c = r.conversa;
         aberta = id;

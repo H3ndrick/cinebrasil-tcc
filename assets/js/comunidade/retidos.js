@@ -23,7 +23,7 @@ document.getElementById('blocoPedidos')?.addEventListener('click', async e => {
     dados.append('acao', b.dataset.pedidoCom);
     const r = await (await fetch('ws/comunidade/wsPedidoComunidade.php', { method: 'POST', body: dados })).json();
     if (!r.sucess) { falhou(r.mensagem); card.querySelectorAll('button').forEach(x => x.disabled = false); return; }
-    if (b.dataset.pedidoCom === 'aceitar') return location.reload(); // entra na lista de membros
+    if (b.dataset.pedidoCom === 'aceitar') atualizarPartes('#tbody-usuarios-comunidade', '#aba-membros'); // entra na lista de membros
     card.remove();
     const resto = document.querySelectorAll('.pedido-card').length;
     const qnt = document.getElementById('qntPedidos');

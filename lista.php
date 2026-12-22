@@ -69,12 +69,16 @@
                         <?php if ($isWatchlist): // watchlist: nome e descrição fixos, só dá para trocar a privacidade ?>
                             <button type="button" class="btn btn-pilula btn-neutro" id="btnPrivacidadeLista" data-privada="<?= (int)$lista["privada"] ?>"><i class="bi bi-<?= $lista["privada"] ? 'unlock' : 'lock' ?>"></i> <?= $lista["privada"] ? 'Tornar pública' : 'Tornar privada' ?></button>
                             <script>
-                            document.getElementById('btnPrivacidadeLista').addEventListener('click', async e => {
+                            document.addEventListener('click', async e => { // delegado: o botão é trocado sem recarregar
+                                const botao = e.target.closest('#btnPrivacidadeLista');
+                                if (!botao) return;
                                 const dados = new FormData();
                                 dados.append('idLista', <?= $idLista ?>);
-                                dados.append('privada', e.currentTarget.dataset.privada === '1' ? '0' : '1');
+                                dados.append('privada', botao.dataset.privada === '1' ? '0' : '1');
                                 const r = await (await fetch('ws/lista/wsPrivacidadeLista.php', { method: 'POST', body: dados })).json();
-                                r.sucess ? location.reload() : falhou(r.mensagem);
+                                if (!r.sucess) return falhou(r.mensagem);
+                                await atualizarPartes('.lista-hero-info');
+                                sucesso(botao.dataset.privada === '1' ? 'Agora a lista é pública' : 'Agora a lista é privada');
                             });
                             </script>
                         <?php else: ?>
@@ -86,7 +90,7 @@
             </div>
         </section>
 
-        <section class="page-section">
+        <section class="page-section" id="listaFilmes">
             <?php if ($idFilmes): ?>
                 <div class="poster-grid">
                     <?php foreach ($idFilmes as $item): $filme = getFilmeById($conn, $item["id_filme"]); ?>
