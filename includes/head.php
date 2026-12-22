@@ -18,7 +18,16 @@
     <meta name="pagina-php" content="<?= e(basename($_SERVER["SCRIPT_NAME"]) . (empty($_SERVER["QUERY_STRING"]) ? '' : '?' . $_SERVER["QUERY_STRING"])) ?>">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#13141b">
-    <title>Cine Brasil</title>
+    <?php
+    // nome da página na aba do navegador; páginas de um item (filme, lista...) definem $tituloPagina antes do include
+    $tituloPagina ??= ['app' => 'Instalar o app', 'busca' => 'Buscar', 'cadastro' => 'Criar conta', 'cadastroComunidades' => 'Criar comunidade',
+        'comentariosRetidos' => 'Comentários retidos', 'comunidadeEdit' => 'Editar comunidade', 'comunidades' => 'Comunidades', 'criarLista' => 'Criar lista',
+        'denuncias' => 'Denúncias', 'editarLista' => 'Editar lista', 'editarPerfil' => 'Configurações', 'esqueciSenha' => 'Recuperar senha', 'filmes' => 'Filmes',
+        'gerenciarComunidade' => 'Gerenciar comunidade', 'listas' => 'Listas', 'login' => 'Entrar', 'mensagens' => 'Mensagens', 'notificacoes' => 'Notificações',
+        'post' => 'Publicação', 'postFeed' => 'Post', 'publicarComunidade' => 'Nova publicação', 'redefinirSenha' => 'Nova senha', 'sugestoes' => 'Sugestões e catálogo',
+        'termos' => 'Termos e privacidade', 'usuarios' => 'Usuários'][$paginaScript] ?? '';
+    ?>
+    <title><?= $tituloPagina !== '' ? e($tituloPagina) . ' | ' : '' ?>Cine Brasil</title>
     <link rel="icon" href="assets/img/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
     <!-- use-credentials: sem o cookie anti-robô do InfinityFree o manifest volta como página HTML -->
@@ -27,6 +36,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
     <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="preload" href="assets/fonts/gabarito-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="assets/css/style.css?v=<?= @filemtime(__DIR__ . '/../assets/css/style.css') ?>">
     <script src="assets/js/util.js"></script>
     <script src="assets/js/transicao.js?v=<?= @filemtime(__DIR__ . '/../assets/js/transicao.js') ?>" defer></script>

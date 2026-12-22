@@ -11,9 +11,7 @@
 ?>
     <main class="container page-narrow">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-gear"></i> Configurações</h1>
-            </div>
+            <h1 class="page-title">Configurações</h1>
         </div>
 
         <ul class="nav conta-abas" role="tablist">

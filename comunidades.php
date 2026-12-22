@@ -7,14 +7,11 @@
 ?>
     <main class="container page">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-people"></i> Comunidades</h1>
+            <h1 class="page-title">Comunidades</h1>
+            <div class="analises-abas" role="tablist" aria-label="Ordenar" data-alvo=".comu-grid">
+                <button type="button" role="tab" data-ordem="relevantes" aria-selected="true">Mais relevantes</button>
+                <button type="button" role="tab" data-ordem="recentes" aria-selected="false">Recentes</button>
             </div>
-        </div>
-
-        <div class="analises-abas mb-3" role="tablist" aria-label="Ordenar" data-alvo=".comu-grid">
-            <button type="button" role="tab" data-ordem="relevantes" aria-selected="true">Mais relevantes</button>
-            <button type="button" role="tab" data-ordem="recentes" aria-selected="false">Recentes</button>
         </div>
             <div class="comu-grid">
                 <a class="comu-card comu-criar" href="cadastroComunidades.php">

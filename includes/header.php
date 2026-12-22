@@ -38,6 +38,7 @@
                 <img src="assets/img/logo-icone.png" alt="CineBrasil" width="40" height="37">
             </a>
 
+            <a class="nav-busca d-lg-none" href="busca.php" aria-label="Buscar"><i class="bi bi-search" aria-hidden="true"></i></a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarResponsive" aria-controls="navbarResponsive" aria-expanded="false" aria-label="Abrir menu">
                 <i class="bi bi-list"></i><?php if ($temNovidade): ?><span class="toggler-ponto" aria-label="Há novidades"></span><?php endif; ?>
             </button>

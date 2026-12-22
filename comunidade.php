@@ -31,6 +31,7 @@
     }
     $scripts = ['assets/js/comunidade/convidar.js', 'assets/js/comunidade/main.js', 'assets/js/comunidade/votosPost.js', 'assets/js/comunidade/ordenar.js', 'assets/js/comunidade/entrarComunidade.js', 'assets/js/comunidade/sairComunidade.js', 'assets/js/denunciar.js'];
 
+    $tituloPagina = $comunidade["titulo"];
     include "includes/head.php";
     include "includes/header.php";
 ?>

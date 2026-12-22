@@ -12,6 +12,7 @@ if(!$user){
     exit();
 }
 
+$tituloPagina = $user["username"];
 $proprio = $idUser == $idLogado;
 $euBloqueei = !$proprio && bloqueou($conn, $idLogado, $idUser);
 $meBloqueou = !$proprio && bloqueou($conn, $idUser, $idLogado);
@@ -82,7 +83,7 @@ include "includes/head.php";
     ?>
 
     <main class="">
-        <section class="banner-perfil" style="background-image: linear-gradient(to bottom, transparent, var(--bg)), url('<?= e(bannerPerfil($user["banner"], $idUser)) ?>')">
+        <section class="banner-perfil" style="background-image: linear-gradient(to bottom, transparent, var(--bg) 98%), url('<?= e(bannerPerfil($user["banner"], $idUser)) ?>')">
         </section>
         <section class="container hero-info">
             <img src="<?= e($user["foto"]) ?>" alt="Foto de <?= e($user["username"]) ?>" class="hero-avatar rounded-circle" draggable="false">

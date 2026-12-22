@@ -8,9 +8,7 @@
 ?>
     <main class="container page page-centro">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-collection"></i> Criar lista</h1>
-            </div>
+            <h1 class="page-title">Criar lista</h1>
         </div>
 
         <div class="criar-unico">

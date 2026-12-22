@@ -16,9 +16,9 @@
     }
 
     $recursos = [
-        ['listas.php', 'assets/img/landing-page/capas-landing.png', '', 'Criar listas', 'Organize seus filmes favoritos em listas personalizadas.'],
-        ['comunidades.php', 'assets/img/landing-page/icon-group.png', 'feature-img', 'Participar de comunidades', 'Converse com outros fãs sobre o que você assistiu.'],
-        ['filmes.php', 'assets/img/landing-page/icon-text.png', 'feature-img', 'Fazer análises', 'Dê sua nota e escreva o que achou.'],
+        ['listas.php', 'assets/img/landing-page/capas-landing.png', '', 'Criar listas', 'Organize seus filmes favoritos em listas personalizadas.', 'Ver listas'],
+        ['comunidades.php', 'assets/img/landing-page/icon-group.png', 'feature-img', 'Participar de comunidades', 'Converse com outros fãs sobre o que você assistiu.', 'Ver comunidades'],
+        ['filmes.php', 'assets/img/landing-page/icon-text.png', 'feature-img', 'Fazer análises', 'Dê sua nota e escreva o que achou.', 'Ver filmes'],
     ];
 ?>
 <?php if ($idLogadoHeader): ?>
@@ -201,7 +201,7 @@
             <div class="container hero-conteudo">
                 <h1>Cine Brasil</h1>
                 <p>Indique, salve e avalie seus filmes nacionais favoritos.</p>
-                <div class="d-flex flex-wrap gap-2 justify-content-center">
+                <div class="d-flex flex-wrap gap-2">
                     <?php if (!$idLogadoHeader): ?>
                         <a href="cadastro.php" class="btn btn-primary btn-lg">Criar conta</a>
                         <a href="login.php" class="btn btn-outline-light btn-lg">Entrar</a>
@@ -221,13 +221,13 @@
 
         <section class="container page-section">
             <div class="row g-4">
-                <?php foreach ($recursos as [$href, $img, $classeImg, $titulo, $texto]): ?>
+                <?php foreach ($recursos as [$href, $img, $classeImg, $titulo, $texto, $acao]): ?>
                     <div class="col-12 col-md-6 col-lg-4">
                         <a href="<?= $href ?>" class="feature-card">
                             <span class="feature-icon"><img src="<?= $img ?>" alt="" class="<?= $classeImg ?>"></span>
                             <h2 class="feature-title"><?= $titulo ?></h2>
                             <p class="feature-description"><?= $texto ?></p>
-                            <span class="feature-link">Ver <i class="bi bi-arrow-right"></i></span>
+                            <span class="feature-link"><?= $acao ?></span>
                         </a>
                     </div>
                 <?php endforeach; ?>
@@ -249,7 +249,7 @@
         (() => {
             const slides = document.querySelectorAll('.hero-slide');
             const legendas = document.querySelectorAll('.hero-legenda a');
-            if (slides.length < 2) return;
+            if (slides.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
             let atual = 0;
             setInterval(() => {
                 slides[atual].classList.remove('ativo');

@@ -19,9 +19,7 @@ include "includes/header.php";
 ?>
     <main class="container page">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-pencil"></i> Editar comunidade</h1>
-            </div>
+            <h1 class="page-title">Editar comunidade</h1>
             <a href="comunidade.php?id=<?= (int)$comunidade['id'] ?>" class="comu-chip">
                 <img src="<?= e($comunidade["capa"]) ?>" alt="">
                 <span><small>Comunidade</small><?= e($comunidade["titulo"]) ?></span>

@@ -43,7 +43,7 @@
                 </div>
 
                 <p id="mensagemErro" class="error" role="alert"></p>
-                <button class="btn btn-primary btn-auth w-100" id="btnLogin">Entrar <i class="bi bi-arrow-right"></i></button>
+                <button class="btn btn-primary btn-auth w-100" id="btnLogin">Entrar</button>
             </form>
 <?= googleBotaoHtml($volta) ?>
 

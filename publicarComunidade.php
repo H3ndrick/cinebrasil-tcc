@@ -16,9 +16,7 @@
 ?>
     <main class="container page page-centro">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-pencil-square"></i> Nova publicação</h1>
-            </div>
+            <h1 class="page-title">Nova publicação</h1>
             <a href="comunidade.php?id=<?= $idComunidade ?>" class="comu-chip">
                 <img src="<?= e($comunidade["capa"]) ?>" alt="">
                 <span><small>Comunidade</small><?= e($comunidade["titulo"]) ?></span>

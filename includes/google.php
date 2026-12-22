@@ -242,7 +242,7 @@ function googleBotaoHtml($volta = ''){
                     <input class="form-check-input" type="checkbox" id="googleTermos">
                     <label class="form-check-label" for="googleTermos">Li e aceito os <a href="termos.php" target="_blank">Termos de Uso e a Política de Privacidade</a></label>
                 </div>
-                <button class="btn btn-primary btn-auth w-100" type="submit">Criar conta <i class="bi bi-arrow-right"></i></button>
+                <button class="btn btn-primary btn-auth w-100" type="submit">Criar conta</button>
             </form>
             <form id="googleVincular" class="google-cadastro" hidden novalidate>
                 <p class="auth-sub mb-3">Já existe uma conta com <strong id="googleVincularEmail"></strong>. Digite a senha dela para ligar o Google a essa conta.</p>
@@ -254,7 +254,7 @@ function googleBotaoHtml($volta = ''){
                     </div>
                     <a href="esqueciSenha.php" class="small">Esqueci minha senha</a>
                 </div>
-                <button class="btn btn-primary btn-auth w-100" type="submit">Ligar e entrar <i class="bi bi-arrow-right"></i></button>
+                <button class="btn btn-primary btn-auth w-100" type="submit">Ligar e entrar</button>
             </form>
             <p id="googleErro" class="error" role="alert"></p>
             <script src="https://accounts.google.com/gsi/client" async></script>';

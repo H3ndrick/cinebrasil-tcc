@@ -18,10 +18,7 @@
 ?>
     <main class="container page">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-hourglass-split"></i> Comentários retidos</h1>
-                
-            </div>
+            <h1 class="page-title">Comentários retidos</h1>
         </div>
 
         <section class="painel retidos-central">

@@ -40,9 +40,7 @@
 ?>
     <main class="container page">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-sliders"></i> Gerenciar comunidade</h1>
-            </div>
+            <h1 class="page-title">Gerenciar comunidade</h1>
             <a href="comunidade.php?id=<?= $idComunidade ?>" class="comu-chip">
                 <img src="<?= e($comunidade["capa"]) ?>" alt="">
                 <span><small>Comunidade</small><?= e($comunidade["titulo"]) ?></span>

@@ -14,6 +14,7 @@ if ($pessoa) {
     $pessoa['filmes'] = filmesDaPessoaNoSite($conn, $idPessoa);
     if (!$pessoa['filmes']) $pessoa = null;
 }
+$tituloPagina = $pessoa['nome'] ?? 'Artista';
 include "includes/head.php";
 include "includes/header.php";
 ?>

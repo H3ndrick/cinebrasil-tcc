@@ -88,7 +88,7 @@
                 </div>
 
                 <div class="error mb-2" id="erroCadastro" role="alert"></div>
-                <button class="btn btn-primary btn-auth w-100" id="btnCadastrar">Criar conta <i class="bi bi-arrow-right"></i></button>
+                <button class="btn btn-primary btn-auth w-100" id="btnCadastrar">Criar conta</button>
             </form>
 <?= googleBotaoHtml() ?>
 

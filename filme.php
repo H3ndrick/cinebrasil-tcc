@@ -14,6 +14,7 @@
     $idUsuario = $idLogado ? ["id_usuario" => $idLogado] : null;
     $isAdm = isAdm($conn, $idLogado);
 
+    $tituloPagina = $filme["titulo"];
     include "includes/head.php";
 ?>
     <?php
@@ -44,7 +45,7 @@
             <div class="filme-meio">
             <header class="filme-titulo">
                 <h1><?= e($filme["titulo"]) ?></h1>
-                <p class="filme-meta">Lançado em <?= (int)$dia ?> de <?= numeroPraMes($mes) ?> de <?= e($ano) ?><?php if (!empty($detalhes['duracao'])): ?> · <?= intdiv($detalhes['duracao'], 60) ? intdiv($detalhes['duracao'], 60) . ' h ' : '' ?><?= $detalhes['duracao'] % 60 ? $detalhes['duracao'] % 60 . ' min' : '' ?><?php endif; ?></p>
+                <p class="filme-meta">Lançado em <?= (int)$dia ?> de <?= mb_strtolower(numeroPraMes($mes)) ?> de <?= e($ano) ?><?php if (!empty($detalhes['duracao'])): ?> · <?= intdiv($detalhes['duracao'], 60) ? intdiv($detalhes['duracao'], 60) . ' h ' : '' ?><?= $detalhes['duracao'] % 60 ? $detalhes['duracao'] % 60 . ' min' : '' ?><?php endif; ?></p>
                 <?php if ($detalhes['generos']): ?>
                     <ul class="filme-generos">
                         <?php foreach ($detalhes['generos'] as $g): if (isset(GENEROS[$g])): ?><li><a href="filmes.php#genero-<?= (int)$g ?>"><?= e(GENEROS[$g]) ?></a></li><?php endif; endforeach; ?>

@@ -11,9 +11,7 @@
 ?>
     <main class="container page page-narrow">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-bell"></i> Notificações</h1>
-            </div>
+            <h1 class="page-title">Notificações</h1>
             <a href="editarPerfil.php#notificacoes" class="btn btn-pilula btn-neutro btn-sm"><i class="bi bi-gear"></i> Preferências</a>
         </div>
 

@@ -25,9 +25,7 @@
 ?>
     <main class="container page">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-lightbulb"></i> Sugestões e catálogo</h1>
-            </div>
+            <h1 class="page-title">Sugestões e catálogo</h1>
         </div>
 
         <section class="painel retidos-central">

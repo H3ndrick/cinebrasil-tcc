@@ -19,7 +19,7 @@ foreach (GENEROS as $id => $nome) $fileiras[] = ["genero=$id", $nome, "genero-$i
 ?>
 
 <main class="container page filmes-pagina">
-    <h1 class="page-eyebrow"><i class="bi bi-camera-reels"></i> Filmes</h1>
+    <h1 class="page-title">Filmes</h1>
 
     <?php foreach ($fileiras as [$fonte, $titulo, $ancora]): ?>
         <section class="fileira" id="<?= $ancora ?>" data-fonte="<?= $fonte ?>">

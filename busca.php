@@ -30,7 +30,14 @@ if ($q !== '') {
 }
 ?>
 <main class="container page">
-    <h1 class="page-eyebrow"><i class="bi bi-search"></i> <?= $q !== '' ? '“' . e($q) . '”' : 'Buscar' ?></h1>
+    <div class="page-head"><h1 class="page-title"><?= $q !== '' ? 'Resultados para “' . e($q) . '”' : 'Buscar' ?></h1></div>
+
+    <!-- celular e tablet: o campo do topo fica dentro do menu, então a página tem o seu -->
+    <form class="search-form busca-campo d-lg-none" action="busca.php" method="GET" role="search">
+        <input type="hidden" name="tipo" value="<?= $tipo ?>">
+        <input type="search" name="q" placeholder="Filme, pessoa, lista ou comunidade" maxlength="100" autocomplete="off" aria-label="Buscar no Cine Brasil" value="<?= e($q) ?>" required<?= $q === '' ? ' autofocus' : '' ?>>
+        <button type="submit" aria-label="Pesquisar"><i class="bi bi-search"></i></button>
+    </form>
 
     <nav class="busca-abas" aria-label="Tipo de resultado">
         <?php foreach ($tipos as $chave => [$rotulo, $icone]): ?>
@@ -42,7 +49,7 @@ if ($q !== '') {
     </nav>
 
     <?php if ($q === ''): ?>
-        <p class="empty-note">Digite algo na busca.</p>
+        <p class="empty-note">Procure por filme, usuário, lista, comunidade ou artista.</p>
     <?php elseif ($tipo === 'filmes'): ?>
         <div id="buscaFilmes" class="poster-grid poster-mosaico" data-q="<?= e($q) ?>"><?= str_repeat('<span class="poster-container esq-bloco" aria-hidden="true"></span>', 12) ?></div>
         <p class="empty-note" id="buscaFilmesNota" hidden></p>

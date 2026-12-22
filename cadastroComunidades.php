@@ -11,9 +11,7 @@
 ?>
     <main class="container page">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-plus-lg"></i> Criar comunidade</h1>
-            </div>
+            <h1 class="page-title">Criar comunidade</h1>
         </div>
 
         <div class="criar-layout">
