@@ -7,7 +7,7 @@
     // animar(() => el.remove(), lista.children): o que está em "itens" desliza até o lugar novo em vez de pular
     const deslizando = new WeakMap();
     let nomeados = [], vez = 0;
-    const semNome = () => { nomeados.forEach(el => { el.style.viewTransitionName = ''; }); nomeados = []; };
+    const semNome = () => { nomeados.forEach(el => { el.style.viewTransitionName = ''; if (!el.getAttribute('style')) el.removeAttribute('style'); }); nomeados = []; };
     window.animar = async (mudar, itens = []) => {
         if (parado.matches || document.hidden) return mudar();
         itens = [...itens];
@@ -225,7 +225,7 @@
         chegando.unobserve(img);
         if (img.complete) return;
         const caixa = img.closest('.comu-body') ? null : img.parentElement; // no card de comunidade o pai é o card inteiro
-        const marcar = sim => { img.classList.toggle('baixando', sim); caixa?.classList.toggle('esperando', sim); };
+        const marcar = sim => { img.classList.toggle('baixando', sim); caixa?.classList.toggle('esperando', !!caixa.querySelector(':scope > .baixando')); }; // a pilha de capas brilha até a última chegar
         marcar(true);
         ['load', 'error'].forEach(t => img.addEventListener(t, () => marcar(false), { once: true }));
     }));

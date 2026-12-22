@@ -122,14 +122,7 @@
     };
     const escalaDe = e => Math.max(e.l / e.img.naturalWidth, e.a / e.img.naturalHeight) * 1.14;
     const assar = e => {
-        const { img } = e, escala = escalaDe(e), maior = Math.max(img.naturalWidth, img.naturalHeight);
-        let fonte = img;
-        if (maior > 1280) { // foto enviada enorme: passa do limite de algumas placas de vídeo e gasta memória à toa
-            fonte = document.createElement('canvas');
-            fonte.width = Math.max(1, Math.round(img.naturalWidth * 1280 / maior));
-            fonte.height = Math.max(1, Math.round(img.naturalHeight * 1280 / maior));
-            fonte.getContext('2d').drawImage(img, 0, 0, fonte.width, fonte.height);
-        }
+        const { img } = e, escala = escalaDe(e), fonte = img.mapa;
         const L = Math.max(32, Math.min(640, Math.round(img.naturalWidth * escala / 2.5))), A = Math.max(32, Math.min(640, Math.round(img.naturalHeight * escala / 2.5)));
         const crua = novaTextura(gl.LINEAR_MIPMAP_LINEAR);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fonte);
@@ -173,7 +166,7 @@
         gl.uniform1f(u.aperto, e.aperto);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         e.ctx.drawImage(tela, 0, tela.height - A, L, A, 0, 0, L, A);
-        if (!e.feito) { e.feito = true; e.card.classList.add('com-vidro'); }
+        e.card.classList.add('com-vidro');
     };
 
     // desenha só quando algo muda: rolagem, toque ou tamanho
@@ -190,22 +183,21 @@
         });
         // mede todos antes de desenhar: alternar medida e desenho faria o navegador recalcular a página a cada card
         fila.filter(e => e.img && e.l && e.a && !gl.isContextLost()).map(e => [e, e.card.getBoundingClientRect()]).forEach(([e, caixa]) => {
-            if (caixa.bottom < 0 || caixa.top > innerHeight) { e.sujo = true; return; } // desenha quando aparecer
             if (!e.textura || Math.abs(escalaDe(e) / e.assada - 1) > .15) {
                 if (assou) { e.sujo = mexendo = true; return; } // um preparo por quadro
                 assar(e);
                 assou = true;
             }
-            e.sujo = false;
-            desenhar(e, caixa);
+            e.sujo = caixa.bottom < 0 || caixa.top > innerHeight; // fora da tela: já deixa preparado, desenha quando aparecer
+            if (!e.sujo) desenhar(e, caixa);
         });
         tudo = false;
         if (mexendo) pedir();
     };
     const pedir = todos => { tudo ||= !!todos; quadro ||= requestAnimationFrame(passo); };
 
-    const semVidro = e => { e.feito = false; e.card.classList.remove('com-vidro'); };
-    const soltar = e => { if (e.textura) gl.deleteTexture(e.textura); e.textura = null; e.img = null; e.url = null; e.canvas.width = 0; };
+    const semVidro = e => e.card.classList.remove('com-vidro');
+    const soltar = e => { if (e.textura) gl.deleteTexture(e.textura); e.img?.mapa.close(); e.textura = null; e.img = null; e.url = null; e.canvas.width = 0; };
     const carregar = e => {
         const url = fundoDe(e.card);
         if (url && url === e.url) return;
@@ -218,17 +210,20 @@
         // o fundo é todo desfocado: basta a versão pequena do TMDb. Ele só libera a leitura quando o pedido traz Origin,
         // e o cache pode ter a versão sem isso: endereço próprio (?vidro)
         const tmdb = url.match(/^(https:\/\/image\.tmdb\.org\/t\/p\/)(w\d+|original)(\/[^?]+)$/);
-        if (tmdb) img.crossOrigin = 'anonymous';
-        const chegou = () => {
-            if (e.pedido !== pedido || e.url !== url) return; // saiu da tela ou trocou de imagem enquanto baixava
+        img.crossOrigin = 'anonymous'; // imagem de fora sem liberação falha aqui, e não no meio do desenho
+        const chegou = mapa => {
+            if (e.pedido !== pedido || e.url !== url) return mapa.close(); // saiu da tela ou trocou de imagem enquanto baixava
             if (gl.isContextLost()) { e.url = null; return; }
-            e.img = img;
+            e.img = { naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight, mapa };
             e.sujo = true;
             pedir();
         };
         img.src = tmdb ? tmdb[1] + (e.card.matches('.comu-card, .review-card') ? 'w300' : e.card.matches('.pessoa-topo') ? 'w342' : 'w185') + tmdb[3] + '?vidro' : url;
-        // decode(): a imagem é aberta fora da linha principal, sem travar a rolagem
-        img.decode().then(chegou, () => { if (e.pedido === pedido && e.url === url) e.card.classList.add('vidro-css'); });
+        // abre e reduz antes de desenhar: o fundo é desfocado, e foto enorme travaria a rolagem ou passaria do limite da placa de vídeo
+        img.decode().then(() => {
+            const r = Math.min(1, 640 / Math.max(img.naturalWidth, img.naturalHeight));
+            return createImageBitmap(img, { resizeWidth: Math.max(1, Math.round(img.naturalWidth * r)), resizeHeight: Math.max(1, Math.round(img.naturalHeight * r)), resizeQuality: 'medium' });
+        }).then(chegou).catch(() => { if (e.pedido === pedido && e.url === url) e.card.classList.add('vidro-css'); });
     };
 
     // só os cards perto da tela guardam imagem e desenho
