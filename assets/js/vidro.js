@@ -65,7 +65,7 @@
             v += fio * (.05 + .34 * pow(max(frente, 0.), 2.) + .18 * pow(max(-frente, 0.), 3.));
             v += pow(u, 3.) * (.08 * pow(max(frente, 0.), 2.) + .04 * pow(max(-frente, 0.), 2.));
             v += .05 * (1. - smoothstep(0., tela.y * .55, p.y));
-            v += aperto * .14 * exp(-dot(p - ponto, p - ponto) / 9000.);
+            v += aperto * .02 * exp(-dot(p - ponto, p - ponto) / 9000.);
 
             cor = vec4(v, 1.);
         }`;
