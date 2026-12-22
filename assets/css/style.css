@@ -2714,7 +2714,9 @@ i.esq-banner { border-radius: 0; opacity: .5; }
 .review-card { border-color: rgba(255, 255, 255, .32) rgba(255, 255, 255, .1) rgba(255, 255, 255, .16) rgba(255, 255, 255, .22); }
 /* o que fica sobre o vidro também é vidro, mais claro */
 :is(.lista-card[style], .comu-card:not(.comu-criar), .pessoa-topo[style]) :is(.lista-stats, .comu-meta, .pessoa-fatos li) { color: #fff; background: rgba(255, 255, 255, .13); border-color: rgba(255, 255, 255, .16); }
-:is(.lista-card[style] :is(.lista-desc, .lista-meta), .pessoa-topo[style] p) { color: var(--text-2); }
+:is(.lista-card[style] :is(.lista-desc, .lista-meta, .lista-meta-autor), .pessoa-topo[style] p, .comu-card .comu-text p, .review-body p) { color: rgba(255, 255, 255, .92); }
+.com-vidro :is(h1, h2, h3, p, .lista-meta-autor) { text-shadow: 0 1px 3px rgba(0, 0, 0, .55); }
+.com-vidro :is(.pessoa-fatos i, .mostrar-mais) { color: #fff; }
 .lista-card[style] .lista-meta { border-top-color: rgba(255, 255, 255, .14); }
 /* vidro.js: a placa desenhada (refração, luz) entra por cima da versão em CSS e a desliga */
 .lista-card, .comu-card, .review-card, .pessoa-topo { border-radius: 28px; } /* a lente precisa de canto mais redondo que a beirada (25px no shader) */
@@ -2750,6 +2752,18 @@ i.esq-banner { border-radius: 0; opacity: .5; }
 /* navegador sem transição entre páginas (esqueletos.js marca): o conteúdo entra suave */
 @media (prefers-reduced-motion: no-preference) { .sem-transicao main { animation: aparecer-seco .28s ease-out; } }
 @keyframes sobe { from { opacity: 0; translate: 0 14px; } }
+/* celular: páginas entram pelo lado, como num app; a barra de baixo fica parada. O sentido vem de esqueletos.js */
+@media (max-width: 767.98px) and (prefers-reduced-motion: no-preference) {
+    .tab-bar { view-transition-name: barra; }
+    html:active-view-transition-type(avanca)::view-transition-old(root) { animation: pagina-sai .34s var(--suave) both; }
+    html:active-view-transition-type(avanca)::view-transition-new(root) { animation: pagina-entra .34s var(--suave) both; }
+    html:active-view-transition-type(volta)::view-transition-old(root) { z-index: 1; animation: pagina-entra .3s var(--suave) reverse both; }
+    html:active-view-transition-type(volta)::view-transition-new(root) { animation: pagina-sai .3s var(--suave) reverse both; }
+    html:active-view-transition-type(avanca, volta)::view-transition-image-pair(root) { isolation: auto; }
+    html:active-view-transition-type(avanca, volta)::view-transition-old(root), html:active-view-transition-type(avanca, volta)::view-transition-new(root) { mix-blend-mode: normal; }
+}
+@keyframes pagina-entra { from { translate: 100% 0; } }
+@keyframes pagina-sai { to { translate: -28% 0; opacity: .35; } }
 ::view-transition-old(root) { animation-duration: .14s; }
 ::view-transition-new(root) { animation-duration: .24s; }
 ::view-transition-group(*) { animation-duration: .34s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }

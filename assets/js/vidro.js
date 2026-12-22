@@ -1,5 +1,5 @@
 // Vidro dos cards com imagem ao fundo: um shader curva a imagem na borda da placa como uma lente (lei de Snell),
-// separa as cores, espalha a luz no miolo e acende o contorno. Um só contexto WebGL desenha todos os cards.
+// separa as cores e acende o contorno; o fosco e o tom são iguais na placa toda. Um só contexto WebGL desenha todos os cards.
 // Sem WebGL2 (ou sem acesso à imagem) fica o vidro em CSS da seção "Vidro" do style.css.
 (() => {
     const CARDS = '.lista-card[style], .comu-card:not(.comu-criar), .review-card, .pessoa-topo[style]';
@@ -50,15 +50,14 @@
                 vec3 raioLuz = refract(vec3(0., 0., -1.), normal, 1. / (1.44 + .07 * float(i)));
                 desloca[i] = raioLuz.xy / -raioLuz.z * fundo;
             }
-            float r = mix(2., 11., smoothstep(.1, 1., t));
+            const float r = 6.;
             vec3 v = fosco(p + desloca[1], r);
             if (t < 1.) v = vec3(fosco(p + desloca[0], r).r, v.g, fosco(p + desloca[2], r).b);
 
-            // cor viva, mas o miolo nunca claro demais para o texto
-            float lum = dot(v, vec3(.3, .59, .11)), miolo = smoothstep(0., 40., -d);
+            // cor viva; só o que é claro demais para texto branco escurece, igual em toda a placa
+            float lum = dot(v, vec3(.3, .59, .11));
             v = max(mix(vec3(lum), v, 1.25), 0.);
-            v *= mix(min(1., pow(.5 / max(lum, .02), .6)), min(1., pow(.17 / max(lum, .02), .8)), miolo);
-            v = mix(v, vec3(.086, .09, .125), .34 * miolo);
+            v *= min(1., pow(.36 / max(lum, .02), .75));
 
             // luz: fio no contorno (forte de frente para a luz, menor do lado oposto), reflexo largo e brilho no toque
             float frente = dot(g, luz);
@@ -67,7 +66,6 @@
             v += pow(u, 3.) * (.2 * pow(max(frente, 0.), 2.) + .1 * pow(max(-frente, 0.), 2.));
             v += .05 * (1. - smoothstep(0., tela.y * .55, p.y));
             v += aperto * .14 * exp(-dot(p - ponto, p - ponto) / 9000.);
-            v -= pow(u, 1.5) * .05;
 
             cor = vec4(v, 1.);
         }`;

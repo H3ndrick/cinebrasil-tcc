@@ -50,3 +50,12 @@
 })();
 // navegador sem transição entre páginas (Firefox, iPhone antigo): o CSS faz uma entrada simples. Aqui porque roda antes de a página aparecer
 if (!('onpagereveal' in window)) document.documentElement.classList.add('sem-transicao');
+// sentido da troca de página no celular: voltar no histórico ou ir para uma aba à esquerda da barra entra pela esquerda
+addEventListener('pagereveal', e => {
+    const { from, entry, navigationType } = window.navigation?.activation ?? {};
+    if (!e.viewTransition?.types || !from?.url || navigationType === 'reload' || navigationType === 'replace') return;
+    const abas = ['index', 'filmes', 'comunidades', 'listas', 'perfil'];
+    const [de, para] = [from, entry].map(x => abas.indexOf(paginaDe(new URL(x.url))));
+    const volta = navigationType === 'traverse' ? entry.index < from.index : de >= 0 && para >= 0 && para < de;
+    e.viewTransition.types.add(volta ? 'volta' : 'avanca');
+});

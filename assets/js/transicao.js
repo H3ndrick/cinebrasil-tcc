@@ -9,19 +9,21 @@
     const semNome = () => { nomeados.forEach(el => { el.style.viewTransitionName = ''; }); nomeados = []; };
     window.animar = async (mudar, itens = []) => {
         if (parado.matches || document.hidden) return mudar();
-        if (!document.startViewTransition) { // iPhone e Firefox mais antigos: mede antes e depois e anima a diferença
-            const antes = [...itens].map(el => [el, el.getBoundingClientRect()]);
+        itens = [...itens];
+        // no celular quase nenhum card cabe inteiro na tela (e navegador antigo não tem View Transitions): mede antes e depois e anima a diferença
+        if (!document.startViewTransition || (innerWidth < 768 && itens.length)) {
+            const antes = itens.map(el => [el, el.getBoundingClientRect()]);
             await mudar();
             antes.forEach(([el, a]) => {
                 if (!el.isConnected) return;
                 const d = el.getBoundingClientRect(), x = a.left - d.left, y = a.top - d.top;
-                if (x || y) el.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { duration: 340, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+                if ((x || y) && d.top < innerHeight && d.bottom > 0) el.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { duration: 340, easing: 'cubic-bezier(.2, .8, .2, 1)' });
             });
             return;
         }
         semNome(); // uma animação nova encerra a anterior
         const minha = ++vez;
-        nomeados = [...itens].filter(el => { // só o que está inteiro na tela, longe do cabeçalho e da barra de baixo
+        nomeados = itens.filter(el => { // só o que está inteiro na tela, longe do cabeçalho e da barra de baixo
             const r = el.getBoundingClientRect();
             return r.height && r.top > 64 && r.bottom < innerHeight - 64;
         }).slice(0, 24);
