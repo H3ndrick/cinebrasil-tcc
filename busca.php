@@ -4,11 +4,19 @@ include "includes/head.php";
 include "includes/header.php";
 
 $q = mb_substr(trim($_GET["q"] ?? ''), 0, 100);
-$tipos = ['filmes' => ['Filmes', 'camera-reels'], 'usuarios' => ['Usuários', 'person'], 'listas' => ['Listas', 'collection'], 'comunidades' => ['Comunidades', 'people']];
+$tipos = ['filmes' => ['Filmes', 'camera-reels'], 'usuarios' => ['Usuários', 'person'], 'listas' => ['Listas', 'collection'], 'comunidades' => ['Comunidades', 'people'], 'pessoas' => ['Elenco e direção', 'person-video3']];
 $tipo = isset($tipos[$_GET["tipo"] ?? '']) ? $_GET["tipo"] : 'filmes';
 
 $resultados = ['filmes' => null];
+$pessoasFalhou = false;
 if ($q !== '') {
+    if ($tipo === 'pessoas') { // a busca no TMDb só roda na aba de pessoas
+        $achouPessoas = tmdbGet('search/person', ['query' => $q]);
+        $pessoasFalhou = !isset($achouPessoas['results']);
+        // só quem está vinculado a filme do CineBrasil (a busca no TMDb só acha a pessoa; quem decide é o banco do site)
+        $candidatas = array_filter($achouPessoas['results'] ?? [], fn($p) => in_array($p['known_for_department'] ?? '', ['Acting', 'Directing']));
+        $resultados['pessoas'] = array_values(array_filter(array_slice($candidatas, 0, 12), fn($p) => filmesDaPessoaNoSite($conn, (int)$p['id'])));
+    }
     $meBloquearam = $idLogadoHeader ? idsQueMeBloquearam($conn, $idLogadoHeader) : [];
     $semQuemMeBloqueou = fn($lista, $campo) => array_values(array_filter($lista, fn($x) => !in_array((int)$x[$campo], $meBloquearam, true)));
     // só administradores também encontram pelo e-mail (o endereço não aparece no resultado)
@@ -36,10 +44,26 @@ if ($q !== '') {
     <?php if ($q === ''): ?>
         <p class="empty-note">Digite algo na busca.</p>
     <?php elseif ($tipo === 'filmes'): ?>
-        <div id="buscaFilmes" class="poster-grid poster-mosaico" data-q="<?= e($q) ?>"></div>
-        <p class="empty-note" id="buscaFilmesNota">Buscando…</p>
+        <div id="buscaFilmes" class="poster-grid poster-mosaico" data-q="<?= e($q) ?>"><?= str_repeat('<span class="poster-container esq-bloco" aria-hidden="true"></span>', 12) ?></div>
+        <p class="empty-note" id="buscaFilmesNota" hidden></p>
+    <?php elseif ($pessoasFalhou): ?>
+        <p class="empty-note">Não foi possível buscar agora.</p>
     <?php elseif (!$resultados[$tipo]): ?>
         <p class="empty-note">Nada encontrado.</p>
+    <?php elseif ($tipo === 'pessoas'): ?>
+        <div class="pessoas-grid">
+            <?php foreach ($resultados['pessoas'] as $p): ?>
+                <a class="pessoa-card" href="<?= e(urlPessoa($p['id'], $p['name'])) ?>">
+                    <?php if (!empty($p['profile_path'])): ?>
+                        <img src="https://image.tmdb.org/t/p/w185<?= e($p['profile_path']) ?>" alt="" loading="lazy">
+                    <?php else: ?>
+                        <span class="pessoa-sem-foto"><i class="bi bi-person"></i></span>
+                    <?php endif; ?>
+                    <strong><?= e($p['name']) ?></strong>
+                    <small><?= $p['known_for_department'] === 'Directing' ? 'Direção' : 'Atuação' ?></small>
+                </a>
+            <?php endforeach; ?>
+        </div>
     <?php elseif ($tipo === 'usuarios'): ?>
         <div class="usuarios-grid">
             <?php foreach ($resultados['usuarios'] as $u) {
@@ -74,6 +98,8 @@ if ($q !== '') {
             nota.textContent = 'Nenhum filme brasileiro encontrado.';
             nota.hidden = filmes.length > 0;
         } catch {
+            grade.innerHTML = '';
+            nota.hidden = false;
             nota.textContent = 'Não foi possível buscar agora.';
         }
         grade.addEventListener('click', e => { const c = e.target.closest('[data-tmdb]'); if (c) cadastrarFilme(c.dataset.tmdb); });

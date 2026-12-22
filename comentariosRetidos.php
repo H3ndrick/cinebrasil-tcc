@@ -9,7 +9,8 @@
     }
     $posts = getTodosPostsRetidos($conn);
     $avaliacoes = getTodasAvaliacoesRetidas($conn);
-    $aba = ($_GET["aba"] ?? '') === 'avaliacoes' ? 1 : 0;
+    $feedRetidos = getTodosFeedRetidos($conn);
+    $aba = ['avaliacoes' => 1, 'feed' => 2][$_GET["aba"] ?? ''] ?? 0;
     $scripts = ['assets/js/main.js', 'assets/js/centralAnalises/comentariosRetidos.js'];
 
     include "includes/head.php";
@@ -27,6 +28,7 @@
             <nav class="tabs-perfil retidos-abas" id="abasRetidos" aria-label="Tipo de conteúdo retido">
                 <a class="categoria-perfil"><i class="bi bi-chat-square-text"></i> Publicações <span class="post-qnt" data-qnt="0"><?= count($posts) ?></span></a>
                 <a class="categoria-perfil"><i class="bi bi-star"></i> Avaliações <span class="post-qnt" data-qnt="1"><?= count($avaliacoes) ?></span></a>
+                <a class="categoria-perfil"><i class="bi bi-chat-square-text"></i> Feed <span class="post-qnt" data-qnt="2"><?= count($feedRetidos) ?></span></a>
                 <span class="tabs-indicador" aria-hidden="true"></span>
             </nav>
 
@@ -39,6 +41,10 @@
                     <section>
                         <div class="retidos"><?php foreach ($avaliacoes as $avaliacao) echo avaliacaoRetidaHtml($conn, $avaliacao); ?></div>
                         <p class="empty-note"><i class="bi bi-check2-circle"></i> Nenhuma avaliação retida.</p>
+                    </section>
+                    <section>
+                        <div class="retidos"><?php foreach ($feedRetidos as $p) echo feedRetidoHtml($conn, $p); ?></div>
+                        <p class="empty-note"><i class="bi bi-check2-circle"></i> Nenhum post do feed retido.</p>
                     </section>
                 </div>
             </div>

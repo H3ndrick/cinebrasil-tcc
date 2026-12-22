@@ -4,6 +4,7 @@ document.querySelectorAll('.fileira').forEach(fileira => {
     const trilho = fileira.querySelector('.carrossel-trilho');
     const fonte = fileira.dataset.fonte;
     let pagina = 0, total = 1, carregando = false;
+    trilho.innerHTML = '<span class="poster-container esq-bloco" aria-hidden="true"></span>'.repeat(8); // esqueleto até a primeira página chegar
 
     async function carregar() {
         if (carregando) return;
@@ -11,6 +12,7 @@ document.querySelectorAll('.fileira').forEach(fileira => {
         pagina = pagina >= total ? 1 : pagina + 1;
         try {
             const dados = await (await fetch(`filmes_pagination.php?page=${pagina}${fonte ? '&' + fonte : ''}`)).json();
+            trilho.querySelectorAll('.esq-bloco').forEach(e => e.remove());
             total = Math.min(dados.total_pages || 1, 500); // o TMDb não serve além da página 500
             if (dados.sem_gosto) return fileira.remove(); // sem gênero nem avaliação positiva: não há "Para você"
             const filmes = (dados.results || []).filter(f => f.poster_path || f.poster_url);
@@ -22,6 +24,7 @@ document.querySelectorAll('.fileira').forEach(fileira => {
                 </button>`).join(''));
         } catch {
             if (pagina === 1) trilho.innerHTML = '<p class="empty-note">Não foi possível carregar agora.</p>';
+            else trilho.querySelectorAll('.esq-bloco').forEach(e => e.remove());
         } finally {
             carregando = false;
         }
@@ -35,36 +38,11 @@ document.querySelectorAll('.fileira').forEach(fileira => {
     trilho.addEventListener('scroll', () => {
         if (trilho.scrollLeft + trilho.clientWidth * 3 > trilho.scrollWidth) carregar();
     }, { passive: true });
-    fileira.querySelector('.anterior').addEventListener('click', () => deslizar(trilho, -1));
-    fileira.querySelector('.proxima').addEventListener('click', () => deslizar(trilho, 1));
 
     new IntersectionObserver((entradas, obs) => {
         if (entradas[0].isIntersecting) { obs.disconnect(); carregar(); }
     }, { rootMargin: '400px 0px' }).observe(fileira);
 });
-
-// Avança uma "tela" de pôsteres inteiros, animando quadro a quadro: o scroll suave nativo
-// é ignorado pelo Chrome quando as animações do sistema estão desligadas.
-function deslizar(trilho, direcao) {
-    const card = trilho.querySelector('.poster-container');
-    if (!card) return;
-    const passo = card.offsetWidth + parseFloat(getComputedStyle(trilho).columnGap);
-    const porTela = Math.max(1, Math.floor((trilho.clientWidth + 1) / passo));
-    const de = trilho.scrollLeft;
-    const max = trilho.scrollWidth - trilho.clientWidth;
-    const para = Math.max(0, Math.min(max, (Math.round(de / passo) + direcao * porTela) * passo));
-    const t0 = performance.now(), duracao = 450;
-    cancelAnimationFrame(trilho._animacao);
-    trilho.style.scrollSnapType = 'none'; // o encaixe puxaria de volta a cada quadro
-    const quadro = (t) => {
-        const k = Math.min((t - t0) / duracao, 1);
-        const suave = k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2; // acelera e freia
-        trilho.scrollLeft = de + (para - de) * suave;
-        if (k < 1) trilho._animacao = requestAnimationFrame(quadro);
-        else trilho.style.scrollSnapType = '';
-    };
-    trilho._animacao = requestAnimationFrame(quadro);
-}
 
 // link de gênero vindo da página do filme (#genero-18): rola até a fileira
 document.getElementById(location.hash.slice(1))?.scrollIntoView();

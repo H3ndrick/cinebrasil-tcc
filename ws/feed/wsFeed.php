@@ -24,7 +24,7 @@
             $id = (int)($_POST["id"] ?? 0);
             $voto = (int)($_POST["voto"] ?? 0) === -1 ? -1 : 1;
             $alvo = getFeedPost($conn, $id);
-            if (!$alvo || !podeVerPerfil($conn, $eu, $alvo["autor"])) $erro('Post não encontrado.', 404);
+            if (!$alvo || $alvo["retido"] || !podeVerPerfil($conn, $eu, $alvo["autor"])) $erro('Post não encontrado.', 404);
             $atual = chatSql($conn, "SELECT voto FROM feed_votos WHERE id_post = ? AND id_usuario = ?", "ii", $id, $eu)[0]["voto"] ?? 0;
             if ((int)$atual === $voto) chatSql($conn, "DELETE FROM feed_votos WHERE id_post = ? AND id_usuario = ?", "ii", $id, $eu);
             else {
@@ -33,14 +33,27 @@
             }
             responderJson(['sucess' => true, 'html' => votosFeedHtml($conn, $id, $eu)]);
 
+        case 'reter': case 'liberar': // só administrador do site; retido some do feed, dos perfis e da página do post
+            if (!isAdm($conn, $eu)) $erro('Só administradores.', 403);
+            $id = (int)($_POST["id"] ?? 0);
+            if (!getFeedPost($conn, $id)) $erro('Post não encontrado.', 404);
+            chatSql($conn, "UPDATE feed_posts SET retido_em = " . ($acao === 'reter' ? 'COALESCE(retido_em, NOW())' : 'NULL') . " WHERE id = ?", "i", $id);
+            responderJson(['sucess' => true, 'mensagem' => $acao === 'reter' ? 'Post retido para análise.' : 'Post liberado.']);
+
+        case 'excluirRetido': // admin apaga de vez um post retido
+            if (!isAdm($conn, $eu)) $erro('Só administradores.', 403);
+            $ok = chatSql($conn, "DELETE FROM feed_posts WHERE id = ? AND retido_em IS NOT NULL", "i", (int)($_POST["id"] ?? 0));
+            $ok ? responderJson(['sucess' => true]) : $erro('Post não encontrado.', 404);
+
         case 'excluir': // só o autor
             $id = (int)($_POST["id"] ?? 0);
+            if (chatSql($conn, "SELECT 1 FROM feed_posts WHERE id = ? AND id_usuario = ? AND retido_em IS NOT NULL", "ii", $id, $eu)) $erro('Este post está em revisão pela moderação.', 403);
             $ok = chatSql($conn, "DELETE FROM feed_posts WHERE id = ? AND id_usuario = ?", "ii", $id, $eu);
             $ok ? responderJson(['sucess' => true]) : $erro('Post não encontrado.', 404);
 
         case 'comentar':
             $post = getFeedPost($conn, (int)($_POST["id"] ?? 0));
-            if (!$post || bloqueou($conn, $post["autor"], $eu) || bloqueou($conn, $eu, $post["autor"]) || !podeVerPerfil($conn, $eu, $post["autor"])) $erro('Post não encontrado.', 404);
+            if (!$post || $post["retido"] || bloqueou($conn, $post["autor"], $eu) || bloqueou($conn, $eu, $post["autor"]) || !podeVerPerfil($conn, $eu, $post["autor"])) $erro('Post não encontrado.', 404);
             $texto = trim(mb_substr($_POST["texto"] ?? '', 0, 500));
             if ($texto === '') $erro('Escreva um comentário.');
             [$texto] = prepararMencoes($conn, $texto, $_POST["mencoes"] ?? '[]');

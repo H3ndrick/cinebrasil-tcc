@@ -5,6 +5,8 @@ abasDeslizantes(document.getElementById('abasRetidos'), janelaRetidos).pular(+ja
 const TEXTOS_RETIDO = {
     'post-liberar': { titulo: 'Liberar esta publicação?', texto: 'Ela volta a aparecer na comunidade para todos.', botao: 'Liberar', icone: 'bi-check2', tipo: 'sucesso' },
     'post-excluir': { titulo: 'Excluir a publicação de vez?', texto: 'O conteúdo e as respostas a ele serão apagados. Não dá para desfazer.', botao: 'Excluir', icone: 'bi-trash3', tipo: 'perigo' },
+    'feed-liberar': { titulo: 'Liberar este post?', texto: 'Ele volta a aparecer no feed e no perfil para todos.', botao: 'Liberar', icone: 'bi-check2', tipo: 'sucesso' },
+    'feed-excluir': { titulo: 'Excluir o post de vez?', texto: 'O post e os comentários dele serão apagados. Não dá para desfazer.', botao: 'Excluir', icone: 'bi-trash3', tipo: 'perigo' },
     'avaliacao-liberar': { titulo: 'Liberar esta avaliação?', texto: 'Ela volta a aparecer na página do filme para todos.', botao: 'Liberar', icone: 'bi-check2', tipo: 'sucesso' },
     'avaliacao-excluir': { titulo: 'Excluir a avaliação de vez?', texto: 'A nota e o comentário serão apagados. Não dá para desfazer.', botao: 'Excluir', icone: 'bi-trash3', tipo: 'perigo' },
 };
@@ -19,7 +21,11 @@ janelaRetidos.addEventListener('click', async (e) => {
 
     const dados = new FormData();
     let url;
-    if (tipo === 'post') {
+    if (tipo === 'feed') {
+        dados.append('acao', acao === 'excluir' ? 'excluirRetido' : 'liberar');
+        dados.append('id', card.dataset.id);
+        url = 'ws/feed/wsFeed.php';
+    } else if (tipo === 'post') {
         dados.append('idPost', card.dataset.id);
         url = acao === 'excluir' ? 'ws/comunidade/wsDeletePostRetido.php' : 'ws/comunidade/wsPermitirPostRetido.php';
     } else {

@@ -33,7 +33,7 @@ function criarComentario(){
         if(data.sucess == false){
             document.getElementById('comentarioError').textContent = data.mensagem;
         } else{
-            history.replaceState(null, '', '#containerPost-' + data.idComentario);
+            history.replaceState(null, '', location.pathname + location.search + '#containerPost-' + data.idComentario);
             history.scrollRestoration = 'manual'; // senão o navegador volta à rolagem antiga e o comentário novo fica fora da tela
             window.location.reload();
         }

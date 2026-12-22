@@ -12,6 +12,7 @@ include "includes/header.php";
 
 $fileiras = ($idLogadoHeader ? [['para=voce', 'Para você', 'voce']] : []);
 $fileiras[] = ['', 'Em alta', 'alta'];
+$fileiras[] = ['lancamentos=1', 'Últimos lançamentos', 'lancamentos'];
 
 if (chatSql($conn, "SELECT 1 FROM filmes WHERE adicionado_por IS NOT NULL LIMIT 1")) $fileiras[] = ['equipe=1', 'Adicionados pela equipe', 'equipe'];
 foreach (GENEROS as $id => $nome) $fileiras[] = ["genero=$id", $nome, "genero-$id"];
@@ -35,6 +36,7 @@ foreach (GENEROS as $id => $nome) $fileiras[] = ["genero=$id", $nome, "genero-$i
 <?php include "includes/footer.php"; ?>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
 <script src="assets/js/filme/createFilme.js"></script>
+<script src="assets/js/carrossel.js?v=<?= filemtime('assets/js/carrossel.js') ?>"></script>
 <script src="assets/js/filme/fileiras.js?v=<?= filemtime('assets/js/filme/fileiras.js') ?>"></script>
 </body>
 </html>

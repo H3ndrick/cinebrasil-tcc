@@ -4,7 +4,7 @@
 
     // ---------- compartilhar link ----------
     async function compartilhar(link) {
-        const url = new URL(link, location.href).href;
+        const url = new URL(link, document.baseURI).href;
         if (navigator.share) {
             try { return await navigator.share({ title: 'CineBrasil', url }); }
             catch (e) { if (e.name === 'AbortError') return; }
@@ -16,7 +16,7 @@
 
     // ---------- imagem da avaliação (1080x1920, 9:16) ----------
     const carregar = src => new Promise(resolve => {
-        const img = new Image(), url = new URL(src, location.href);
+        const img = new Image(), url = new URL(src, document.baseURI);
         if (url.origin !== location.origin) {
             img.crossOrigin = 'anonymous';
             url.searchParams.set('canvas', '1'); // a cópia já em cache (sem CORS) "sujaria" o canvas
@@ -243,6 +243,7 @@
         },
         reter: {
             post: d => ['ws/comunidade/wsReterPost.php', { idPost: d.id }],
+            feed: d => ['ws/feed/wsFeed.php', { acao: 'reter', id: d.id }],
             analise: d => ['ws/filme/wsReterAvaliacao.php', { idFilme: d.id, idUsuario: d.autor }],
         },
     };

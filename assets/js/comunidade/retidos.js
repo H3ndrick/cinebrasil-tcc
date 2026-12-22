@@ -18,7 +18,7 @@ document.getElementById('blocoPedidos')?.addEventListener('click', async e => {
     const card = b.closest('.pedido-card');
     card.querySelectorAll('button').forEach(x => x.disabled = true);
     const dados = new FormData();
-    dados.append('idComunidade', new URLSearchParams(location.search).get('id'));
+    dados.append('idComunidade', document.getElementById('blocoPedidos').dataset.id);
     dados.append('idUsuario', card.dataset.id);
     dados.append('acao', b.dataset.pedidoCom);
     const r = await (await fetch('ws/comunidade/wsPedidoComunidade.php', { method: 'POST', body: dados })).json();

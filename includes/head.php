@@ -2,6 +2,20 @@
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
+    <?php
+    // os links do site são relativos à raiz do site: com o endereço limpo (/filme/598) eles precisam do <base>
+    $baseHref = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/') . '/';
+    // endereço limpo: nome da página sem .php e o id como parte do caminho; o resto da query continua query
+    $paginaScript = basename($_SERVER['SCRIPT_NAME'], '.php');
+    $paramId = ['post' => 'idPost', 'comunidadeEdit' => 'idComunidade', 'publicarComunidade' => 'idComunidade'][$paginaScript] ?? 'id';
+    $resto = $_GET;
+    $idUrl = isset($resto[$paramId]) && is_string($resto[$paramId]) && ctype_digit($resto[$paramId]) && in_array($paginaScript, ['filme', 'perfil', 'lista', 'comunidade', 'pessoa', 'postFeed', 'editarLista', 'gerenciarComunidade', 'post', 'comunidadeEdit', 'publicarComunidade']) ? $resto[$paramId] : null;
+    if ($idUrl !== null) unset($resto[$paramId]);
+    $urlLimpa = $baseHref . ($paginaScript === 'index' ? '' : $paginaScript . ($idUrl !== null ? "/$idUrl" : '')) . ($resto ? '?' . http_build_query($resto) : '');
+    $jaLimpa = !preg_match('/\.php|[?&](id|idPost|idComunidade)=/', $_SERVER['REQUEST_URI']);
+    ?>
+    <base href="<?= e($baseHref) ?>">
+    <meta name="pagina-php" content="<?= e(basename($_SERVER["SCRIPT_NAME"]) . (empty($_SERVER["QUERY_STRING"]) ? '' : '?' . $_SERVER["QUERY_STRING"])) ?>">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#13141b">
     <title>Cine Brasil</title>
@@ -18,5 +32,6 @@
     <script src="assets/js/transicao.js?v=<?= @filemtime(__DIR__ . '/../assets/js/transicao.js') ?>" defer></script>
     <script src="assets/js/menu.js?v=<?= @filemtime(__DIR__ . '/../assets/js/menu.js') ?>" defer></script>
     <script src="assets/js/mencoes.js?v=<?= @filemtime(__DIR__ . '/../assets/js/mencoes.js') ?>" defer></script>
+    <?php if ($_SERVER['REQUEST_METHOD'] === 'GET' && !$jaLimpa): ?><script>history.replaceState(history.state, '', <?= json_encode($urlLimpa) ?> + location.hash);</script><?php endif; ?>
 </head>
 <body>

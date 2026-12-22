@@ -78,8 +78,7 @@
     });
 
     // ---------- carregar mais ----------
-    // computador: carrega sozinho 3 vezes e depois só pelo botão, para o footer continuar alcançável.
-    // celular: lista curta e só pelo botão, para chegar logo aos tópicos da lateral
+    // só carrega mais quando o botão é apertado, para o footer continuar alcançável (no celular a lista também começa curta)
     const mais = document.getElementById('feedMais');
     if (mais) {
         let acabou = mais.classList.contains('hidden'), carregando = false;
@@ -104,29 +103,7 @@
         };
         mostrar();
         mais.addEventListener('click', () => carregar().catch(err => falhou(err.message)));
-        if (!celular) {
-            let automaticas = 3;
-            new IntersectionObserver(async ([entrada], observador) => {
-                if (!entrada.isIntersecting || carregando) return;
-                try { await carregar(); } catch { return observador.disconnect(); } // falhou: fica só o botão
-                observador.unobserve(mais);
-                if (--automaticas > 0) observador.observe(mais); // observar de novo confere se ainda está perto
-            }, { rootMargin: '600px' }).observe(mais);
-        }
     }
-
-    // ---------- "Que tal hoje?": sorteia outro filme da watchlist ----------
-    const sorteio = document.getElementById('feedSorteio');
-    document.getElementById('feedSortear')?.addEventListener('click', () => {
-        const filmes = JSON.parse(sorteio.dataset.filmes);
-        const atual = sorteio.querySelector('a').getAttribute('href');
-        const outros = filmes.filter(f => `filme.php?id=${f.id}` !== atual);
-        const f = outros[Math.floor(Math.random() * outros.length)];
-        const link = sorteio.querySelector('a');
-        link.href = `filme.php?id=${f.id}`;
-        link.innerHTML = `<img src="${esc(f.capa)}" alt=""><strong>${esc(f.titulo)}</strong>`;
-        link.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 250 });
-    });
 })();
 
 // lateral: rola junto com a página até o fim dela aparecer e então fica presa embaixo,

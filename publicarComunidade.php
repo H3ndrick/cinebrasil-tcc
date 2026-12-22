@@ -6,7 +6,7 @@
     $idComunidade = (int)($_GET["idComunidade"] ?? 0);
     $comunidade = getComunidadeById($conn, $idComunidade);
     if(!$comunidade || !isMembro($conn, $idComunidade, $idUsuario)){
-        header("Location: comunidades.php");
+        irPara("comunidades.php");
         exit();
     }
 

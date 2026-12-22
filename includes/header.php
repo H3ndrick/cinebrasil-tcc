@@ -33,6 +33,7 @@
 <header class="site-header<?= $headerSobreposto ? ' site-header--sobre' : '' ?>" id="siteHeader">
     <nav class="navbar navbar-expand-lg navbar-dark">
         <div class="container">
+            <?php if ($temVoltar): ?><a class="voltar-link voltar-nav" href="<?= $voltarPara ?>" data-voltar aria-label="Voltar" title="Voltar"><i class="bi bi-arrow-left" aria-hidden="true"></i></a><?php endif; ?>
             <a class="navbar-brand" href="index.php">
                 <img src="assets/img/logo-icone.png" alt="CineBrasil" width="40" height="37">
             </a>
@@ -192,13 +193,13 @@
 
 <script>
     // "Voltar": volta no histórico quando a página anterior é do próprio site; senão segue o link
-    document.querySelector('[data-voltar]')?.addEventListener('click', e => {
+    document.querySelectorAll('[data-voltar]').forEach(v => v.addEventListener('click', e => {
         const antes = document.referrer ? new URL(document.referrer) : null;
         if (e.ctrlKey || e.metaKey || !antes || antes.origin !== location.origin || antes.href === location.href
-            || history.length < 2<?php if ($idLogadoHeader): // logado não volta para a tela de entrar ?> || /\/(login|login2fa|cadastro)\.php$/.test(antes.pathname)<?php endif; ?>) return;
+            || history.length < 2<?php if ($idLogadoHeader): // logado não volta para a tela de entrar ?> || /\/(login|login2fa|cadastro)(\.php)?$/.test(antes.pathname)<?php endif; ?>) return;
         e.preventDefault();
         history.back();
-    });
+    }));
 
     // voltar pelo histórico traz a página como estava (bfcache): o menu não pode voltar aberto
     addEventListener('pageshow', e => {

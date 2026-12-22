@@ -6,7 +6,7 @@
     $filme = getFilmeById($conn, $idFilme);
 
     if(!$filme){
-        header("Location: filmes.php");
+        irPara("filmes.php");
         exit();
     }
 
@@ -24,6 +24,7 @@
         $scripts = [
             'assets/js/filme/createAnalise.js',
             'assets/js/filme/getAnalisesFilme.js',
+            'assets/js/favoritos.js',
         ];
         if ($idLogado) array_push($scripts, 'assets/js/filme/gerenciarLista.js', 'assets/js/filme/watchlist.js', 'assets/js/denunciar.js');
     ?>
@@ -43,7 +44,7 @@
             <div class="filme-meio">
             <header class="filme-titulo">
                 <h1><?= e($filme["titulo"]) ?></h1>
-                <p class="filme-meta">Lançado em <?= (int)$dia ?> de <?= numeroPraMes($mes) ?> de <?= e($ano) ?></p>
+                <p class="filme-meta">Lançado em <?= (int)$dia ?> de <?= numeroPraMes($mes) ?> de <?= e($ano) ?><?php if (!empty($detalhes['duracao'])): ?> · <?= intdiv($detalhes['duracao'], 60) ? intdiv($detalhes['duracao'], 60) . ' h ' : '' ?><?= $detalhes['duracao'] % 60 ? $detalhes['duracao'] % 60 . ' min' : '' ?><?php endif; ?></p>
                 <?php if ($detalhes['generos']): ?>
                     <ul class="filme-generos">
                         <?php foreach ($detalhes['generos'] as $g): if (isset(GENEROS[$g])): ?><li><a href="filmes.php#genero-<?= (int)$g ?>"><?= e(GENEROS[$g]) ?></a></li><?php endif; endforeach; ?>
@@ -59,9 +60,12 @@
                 <section class="filme-creditos">
                     <?php foreach (['Direção' => $detalhes['direcao'], 'Elenco' => $detalhes['elenco']] as $rotulo => $pessoas): if (!$pessoas) continue; ?>
                         <h2 class="secao-rotulo"><?= $rotulo ?></h2>
+                        <div class="carrossel">
+                        <button type="button" class="carrossel-seta anterior" aria-label="Anteriores"><i class="bi bi-chevron-left"></i></button>
                         <ul class="elenco">
                             <?php foreach ($pessoas as $pessoa): ?>
                                 <li>
+                                    <a<?= $pessoa['id'] ? ' href="' . e(urlPessoa($pessoa['id'], $pessoa['nome'])) . '"' : '' ?>>
                                     <?php if ($pessoa['foto']): ?>
                                         <img src="<?= e($pessoa['foto']) ?>" alt="" loading="lazy">
                                     <?php else: ?>
@@ -69,9 +73,12 @@
                                     <?php endif; ?>
                                     <strong><?= e($pessoa['nome']) ?></strong>
                                     <?php if ($pessoa['personagem']): ?><small><?= e($pessoa['personagem']) ?></small><?php endif; ?>
+                                    </a>
                                 </li>
                             <?php endforeach; ?>
                         </ul>
+                        <button type="button" class="carrossel-seta proxima" aria-label="Próximos"><i class="bi bi-chevron-right"></i></button>
+                        </div>
                     <?php endforeach; ?>
                 </section>
             <?php endif; ?>
@@ -121,21 +128,29 @@
                     <?php endif; ?>
                 </div>
 
-                <?php if ($idLogado): ?>
-                    <div class="acoes-filme">
+                <div class="acoes-filme">
+                    <?= botaoFavoritoHtml('filme', $idFilme, $idLogado && ehFavorito($conn, $idLogado, 'filme', $idFilme), 'acao-filme') ?>
+                    <?php if ($idLogado): ?>
                         <button type="button" class="acao-filme<?= $naWatchlist ? ' ativo' : '' ?>" id="btnWatchlist" data-id-filme="<?= $idFilme ?>" aria-pressed="<?= $naWatchlist ? 'true' : 'false' ?>">
                             <i class="bi <?= $naWatchlist ? 'bi-bookmark-check-fill' : 'bi-bookmark-plus' ?>"></i><span><?= $naWatchlist ? 'Na watchlist' : 'Watchlist' ?></span>
                         </button>
                         <button type="button" class="acao-filme" data-bs-toggle="modal" data-bs-target="#modalAdicionarLista">
-                            <i class="bi bi-collection"></i><span>Adicionar à lista</span>
+                            <i class="bi bi-collection"></i><span>Lista</span>
                         </button>
+                    <?php endif; ?>
+                </div>
+                <?php if ($idLogado && $isAdm): ?>
+                    <div class="painel painel-adm">
+                        <div class="painel-titulo"><span><i class="bi bi-shield-check"></i> Administração</span></div>
+                        <ul class="adm-acoes">
+                            <li><button type="button" data-bs-toggle="modal" data-bs-target="#modalEditarFilme"><i class="bi bi-pencil"></i><span>Editar filme</span><i class="bi bi-chevron-right"></i></button></li>
+                            <li><button type="button" data-bs-toggle="modal" data-bs-target="#modalReportarFilme"><i class="bi bi-exclamation-triangle"></i><span>Reportar problema</span><i class="bi bi-chevron-right"></i></button></li>
+                            <li><button type="button" class="perigo" id="btnExcluirFilme"><i class="bi bi-trash3"></i><span>Excluir filme</span><i class="bi bi-chevron-right"></i></button></li>
+                        </ul>
                     </div>
+                <?php elseif ($idLogado): ?>
                     <div class="filme-gestao">
                         <button type="button" class="filme-gestao-btn" data-bs-toggle="modal" data-bs-target="#modalReportarFilme"><i class="bi bi-exclamation-triangle"></i> Reportar problema</button>
-                        <?php if ($isAdm): ?>
-                            <button type="button" class="filme-gestao-btn" data-bs-toggle="modal" data-bs-target="#modalEditarFilme"><i class="bi bi-pencil"></i> Editar</button>
-                            <button type="button" class="filme-gestao-btn perigo" id="btnExcluirFilme"><i class="bi bi-trash3"></i> Excluir</button>
-                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
 
@@ -212,7 +227,7 @@
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
                     </div>
                     <div class="modal-body">
-                        <div id="listasUsuarioContainer" class="scrollable-div"><p class="mb-0 text-white-50">Carregando listas...</p></div>
+                        <div id="listasUsuarioContainer" class="scrollable-div"><span class="esq-bloco esq-linha" aria-hidden="true"></span><span class="esq-bloco esq-linha" aria-hidden="true"></span></div>
                         <div class="d-flex gap-2 mt-3">
                             <input type="text" id="novaListaTitulo" class="form-control" placeholder="Nova lista">
                             <button class="btn btn-outline-light" id="btnCriarLista" aria-label="Criar lista"><i class="bi bi-plus-lg"></i></button>
@@ -265,6 +280,8 @@
                         <div class="col-md-8"><label class="form-label" for="edTitulo">Título</label><input class="form-control" id="edTitulo" name="titulo" maxlength="255" value="<?= e($filme["titulo"]) ?>" required></div>
                         <div class="col-md-4"><label class="form-label" for="edData">Lançamento</label><input class="form-control" type="date" id="edData" name="data" value="<?= e($filme["dataDeLancamento"]) ?>" required></div>
                         <div class="col-12"><label class="form-label" for="edSinopse">Sinopse</label><textarea class="form-control" id="edSinopse" name="sinopse" rows="4"><?= e($filme["sinopse"]) ?></textarea></div>
+                        <div class="col-md-6"><?= campoCreditos('Direção', 'direcao', $filme["direcao"] ?: json_encode($detalhes['direcao'], JSON_UNESCAPED_UNICODE), false, 'edDirecao') ?></div>
+                        <div class="col-md-6"><?= campoCreditos('Elenco', 'elenco', $filme["elenco"] ?: json_encode($detalhes['elenco'], JSON_UNESCAPED_UNICODE), true, 'edElenco') ?></div>
                         <div class="col-md-6"><label class="form-label" for="edCapa">Nova capa</label><input class="form-control" type="file" id="edCapa" name="capa" accept=".jpg,.jpeg,.png,.webp"></div>
                         <div class="col-md-6"><label class="form-label" for="edBanner">Novo banner</label><input class="form-control" type="file" id="edBanner" name="banner" accept=".jpg,.jpeg,.png,.webp"></div>
                     </div>
@@ -313,4 +330,5 @@
     })();
     </script>
 <?php endif; ?>
-<?php include "includes/fim.php"; ?>
+<?php $scripts[] = 'assets/js/carrossel.js';
+if ($isAdmHeader) $scripts[] = 'assets/js/filme/creditos.js'; include "includes/fim.php"; ?>

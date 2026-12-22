@@ -7,7 +7,7 @@
 
     include "includes/head.php";
     include "includes/header.php";
-    $scripts = ['assets/js/usuario/updateUsuario.js', 'assets/js/usuario/conta.js'];
+    $scripts = ['assets/js/usuario/updateUsuario.js', 'assets/js/usuario/conta.js', 'assets/js/favoritos.js'];
 ?>
     <main class="container page-narrow">
         <div class="page-head">
@@ -25,7 +25,6 @@
         <div class="tab-content">
         <div class="tab-pane fade show active" id="abaPerfil" role="tabpanel">
         <section class="card-soft mb-4">
-            <h2 class="section-title">Perfil público</h2>
             <form method="post" enctype="multipart/form-data" id="formEditarPerfil" novalidate>
                 <!-- foto: o avatar e o botão abrem o seletor; a prévia aparece na hora -->
                 <div class="foto-editar mb-3">
@@ -93,7 +92,6 @@
         </div>
         <div class="tab-pane fade" id="abaConta" role="tabpanel">
         <section class="card-soft mb-4">
-            <h2 class="section-title">Conta e segurança</h2>
             <div id="mensagemConta" class="alert d-none" role="status"></div>
 
             <div class="setting-row">
@@ -137,8 +135,13 @@
         </div>
         <div class="tab-pane fade" id="abaPrivacidade" role="tabpanel">
         <section class="card-soft mb-4">
-            <h2 class="section-title">Privacidade (LGPD)</h2>
             <p class="text-white-50">Termos aceitos <?= $usuario["termos_aceitos_em"] ? 'em ' . e(date('d/m/Y \à\s H:i', strtotime($usuario["termos_aceitos_em"]))) . ' (versão ' . e($usuario["termos_versao"]) . ')' : 'antes do registro de aceite' ?>. <a href="termos.php">Ler os termos</a></p>
+
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" role="switch" id="favoritosPublicos" data-favoritos-publicos<?= favoritosPublicos($conn, $idUsuarioLogado) ? ' checked' : '' ?>>
+                <label class="form-check-label" for="favoritosPublicos">Mostrar meus favoritos para outras pessoas</label>
+                <div class="form-text">Filmes e artistas que você favoritou aparecem na aba Favoritos do seu perfil, para quem pode ver o seu perfil. Desligado por padrão.</div>
+            </div>
 
             <div class="setting-row">
                 <div>
@@ -161,7 +164,6 @@
         </div>
         <div class="tab-pane fade" id="abaNotificacoes" role="tabpanel">
         <section class="card-soft mb-4">
-            <h2 class="section-title">Notificações</h2>
             <?php $prefs = preferenciasNotificacao($conn, $idUsuarioLogado); ?>
             <form id="formNotificacoes">
                 <div class="form-check form-switch mb-3">

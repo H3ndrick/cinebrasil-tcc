@@ -7,7 +7,7 @@
     document.addEventListener('click', e => {
         const card = e.target.closest('[data-href]');
         if (!card || menuAberto || e.defaultPrevented || e.target.closest(PROPRIO) || String(getSelection())) return;
-        const destino = new URL(card.dataset.href, location.href);
+        const destino = new URL(card.dataset.href, document.baseURI);
         if (destino.pathname === location.pathname && destino.search === location.search) return; // já estou no item
         if (e.ctrlKey || e.metaKey || e.shiftKey) open(destino, '_blank');
         else { window.navegando?.(destino); location.assign(destino); }
@@ -15,10 +15,12 @@
 
     // link para uma parte da própria página (#comentarios) não entra no histórico, senão o "Voltar" fica nela
     document.addEventListener('click', e => {
-        const a = e.target.closest('a[href*="#"]');
-        if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || !a.hash || a.pathname !== location.pathname || a.search !== location.search) return;
+        const a = e.target.closest('a[href^="#"]'); // com o <base>, '#x' sem tratamento levaria à raiz do site
+        if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || a.hash.length < 2) return;
         e.preventDefault();
-        location.replace(a.hash);
+        history.replaceState(history.state, '', location.pathname + location.search + a.hash);
+        document.getElementById(decodeURIComponent(a.hash.slice(1)))?.scrollIntoView();
+        window.revelarAlvo?.();
     });
 
     const botao = (classe, texto) => Object.assign(document.createElement('button'), { type: 'button', className: classe, textContent: texto });

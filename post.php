@@ -10,14 +10,14 @@
     $bloqueadoPor = idsQueMeBloquearam($conn, $idUsuario); // conteúdo de quem me bloqueou some
     if(!$post || $post["elemento_pai_id"] || in_array((int)$post["usuario_id"], $bloqueadoPor, true) || (isPostRetido($conn, $idPost) && $post["usuario_id"] != $idUsuario && !isAdm($conn, $idUsuario))){
         exigirLoginPagina($conn); // visitante vai ao login, igual para post que não existe: nada é revelado
-        header("Location: comunidades.php");
+        irPara("comunidades.php");
         exit();
     }
 
     $comunidade = getComunidadeById($conn, $post["comunidade_id"]);
     if (!podeVerPost($conn, $post, $idUsuario)) { // comunidade privada ou autor com conta privada que não sigo
         exigirLoginPagina($conn); // pode ser um membro ou seguidor deslogado: entra e volta
-        header("Location: comunidade.php?id=" . (int)$comunidade["id"]);
+        irPara("comunidade.php?id=" . (int)$comunidade["id"]);
         exit();
     }
     $retido = isPostRetido($conn, $idPost); // só o autor e admins chegam aqui: veem, sem agir

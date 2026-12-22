@@ -6,6 +6,14 @@
     $eu = exigirLogin($conn);
     if (!isAdm($conn, $eu)) responderJson(['sucess' => false, 'mensagem' => 'Só administradores.'], 403);
 
+    if ($_SERVER["REQUEST_METHOD"] == "GET" && isset($_GET["pessoa"])) { // pessoas do TMDb para direção/elenco
+        $busca = tmdbGet('search/person', ['query' => mb_substr(trim($_GET["pessoa"]), 0, 100), 'include_adult' => 'false']);
+        responderJson(['pessoas' => array_map(fn($p) => [
+            'id' => (int)$p['id'], 'nome' => $p['name'], 'departamento' => ['Acting' => 'Atuação', 'Directing' => 'Direção'][$p['known_for_department'] ?? ''] ?? ($p['known_for_department'] ?? ''),
+            'foto' => !empty($p['profile_path']) ? "https://image.tmdb.org/t/p/w92{$p['profile_path']}" : null,
+        ], array_slice($busca['results'] ?? [], 0, 6))]);
+    }
+
     if ($_SERVER["REQUEST_METHOD"] == "GET") {
         $busca = tmdbGet('search/movie', ['query' => mb_substr(trim($_GET["q"] ?? ''), 0, 100), 'year' => (int)($_GET["ano"] ?? 0) ?: null]);
         $ids = array_column($busca['results'] ?? [], 'id');
@@ -51,7 +59,8 @@
                 $cache[(string)$id] = null;
                 file_put_contents($arq, json_encode($cache), LOCK_EX);
             }
-            @unlink("../../storage/tmdb/$id-v3.json"); // título novo: refaz os detalhes
+            chatSql($conn, "UPDATE filmes SET direcao = ?, elenco = ? WHERE id = ?", "ssi", creditosJson($_POST["direcao"] ?? ''), creditosJson($_POST["elenco"] ?? ''), $id);
+            @unlink("../../storage/tmdb/$id-v5.json"); // título novo: refaz os detalhes
             resolverReportesFilme($conn, $id, 'editado', $eu);
             responderJson(['sucess' => true, 'idFilme' => $id]);
         }
@@ -64,7 +73,7 @@
                 if (!$f || empty($f["release_date"])) responderJson(['sucess' => false, 'mensagem' => 'Filme não encontrado no TMDb (ou sem data de lançamento).']);
                 $capa = $f["poster_path"] ? "https://image.tmdb.org/t/p/w500" . $f["poster_path"] : "assets/img/capa-filme.png";
                 $foto = $f["backdrop_path"] ? "https://image.tmdb.org/t/p/w1280" . $f["backdrop_path"] : $capa;
-                if (!createFilme($conn, $id, $f["title"], $f["release_date"], $f["overview"] ?: 'Sinopse indisponível.', $capa, $foto)) responderJson(['sucess' => false, 'mensagem' => 'Não foi possível salvar o filme.']);
+                if (!createFilme($conn, $id, $f["title"], $f["release_date"], $f["overview"] ?: 'Sinopse indisponível.', $capa, $foto, $id)) responderJson(['sucess' => false, 'mensagem' => 'Não foi possível salvar o filme.']);
             }
         } elseif ($acao === 'manual') {
             $titulo = trim($_POST["titulo"] ?? '');
@@ -75,6 +84,7 @@
             $foto = salvarImagemUpload($_FILES["banner"] ?? null, 'uploads/filmes') ?? $capa;
             $id = max(FILME_MANUAL, (int)chatSql($conn, "SELECT COALESCE(MAX(id), 0) + 1 AS p FROM filmes WHERE id >= ?", "i", FILME_MANUAL)[0]["p"]);
             if (!createFilme($conn, $id, mb_substr($titulo, 0, 255), $data, trim($_POST["sinopse"] ?? '') ?: 'Sinopse indisponível.', $capa, $foto)) responderJson(['sucess' => false, 'mensagem' => 'Não foi possível salvar o filme.']);
+            chatSql($conn, "UPDATE filmes SET direcao = ?, elenco = ? WHERE id = ?", "ssi", creditosJson($_POST["direcao"] ?? ''), creditosJson($_POST["elenco"] ?? ''), $id);
         } else {
             responderJson(['sucess' => false, 'mensagem' => 'Ação inválida.'], 400);
         }

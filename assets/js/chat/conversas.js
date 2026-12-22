@@ -288,7 +288,7 @@
     document.querySelector('.chat-sair').addEventListener('click', e => {
         const antes = document.referrer ? new URL(document.referrer) : null;
         if (e.ctrlKey || e.metaKey || !antes || antes.origin !== location.origin || history.length < 2
-            || /\/(login|login2fa|cadastro|mensagens)\.php$/.test(antes.pathname)) return;
+            || /\/(login|login2fa|cadastro|mensagens)(\.php)?$/.test(antes.pathname)) return;
         e.preventDefault();
         history.back();
     });

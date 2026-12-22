@@ -41,15 +41,7 @@ foreach ($curlHandles as $movieId => $chDetails) {
     $detailsResponse = curl_multi_getcontent($chDetails);
     $detailsData = json_decode($detailsResponse, true);
 
-    $hasBrazil = false;
-    if (!empty($detailsData['production_countries'])) {
-        foreach ($detailsData['production_countries'] as $country) {
-            if ($country['iso_3166_1'] === 'BR') {
-                $hasBrazil = true;
-                break;
-            }
-        }
-    }
+    $hasBrazil = filmeBrasileiro($detailsData) && filmeRelevante($detailsData);
 
     if ($hasBrazil) {
         // Procurar o filme original no array inicial para pegar os dados básicos

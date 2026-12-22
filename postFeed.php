@@ -5,10 +5,10 @@
     $eu = idUsuarioLogado($conn); // visitante lê o que é público
     $post = getFeedPost($conn, (int)($_GET["id"] ?? 0));
     // post apagado ou de alguém com bloqueio comigo → volta ao início
-    if (!$post || bloqueou($conn, $post["autor"], $eu) || bloqueou($conn, $eu, $post["autor"]) || !podeVerPerfil($conn, $eu, $post["autor"])) {
+    if (!$post || $post["retido"] || bloqueou($conn, $post["autor"], $eu) || bloqueou($conn, $eu, $post["autor"]) || !podeVerPerfil($conn, $eu, $post["autor"])) {
         // visitante pode ser um seguidor deslogado: entra e volta. Vale também para post inexistente, para não revelar nada
         if (!$eu) exigirLoginPagina($conn);
-        header("Location: index.php");
+        irPara("index.php");
         exit();
     }
     $comentarios = getFeedComentarios($conn, $post["id"], $eu);

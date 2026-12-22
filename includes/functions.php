@@ -32,12 +32,58 @@
 
     // GET na API do TMDb; retorna o JSON decodificado ou null
     function tmdbGet($caminho, $params = []){
-        $params = ['api_key' => TMDB_API_KEY, 'language' => 'pt-BR'] + $params;
+        $params = $params + ['api_key' => TMDB_API_KEY, 'language' => 'pt-BR']; // quem chama pode trocar o idioma
         $ch = curl_init("https://api.themoviedb.org/3/$caminho?" . http_build_query($params));
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
         $resposta = curl_exec($ch);
         curl_close($ch);
         return $resposta ? json_decode($resposta, true) : null;
+    }
+
+    // Filme brasileiro: produzido no Brasil E falado em português. Coprodução gringa com participação brasileira não vale.
+    function filmeBrasileiro($f){
+        return $f && ($f['original_language'] ?? '') === 'pt' && in_array('BR', array_column($f['production_countries'] ?? [], 'iso_3166_1'));
+    }
+
+    // Relevância mínima para entrar no catálogo: ao menos 35 avaliações no TMDb, ou lançamento do último ano com alguma popularidade (ainda sem votos).
+    // Filme independente pouco conhecido fica de fora para o banco não crescer à toa. Sem data, pôster ou sinopse também não entra.
+    function filmeRelevante($f){
+        if(empty($f['release_date']) || empty($f['poster_path']) || trim((string)($f['overview'] ?? '')) === '') return false;
+        return (int)($f['vote_count'] ?? 0) >= 35 || ($f['release_date'] >= date('Y-m-d', strtotime('-1 year')) && (float)($f['popularity'] ?? 0) >= 0.3);
+    }
+
+    // Id do filme no TMDb: a coluna id_tmdb; sem ela (cadastro antigo), o próprio id, exceto nos do script inicial (1..FILME_SEED_MAX), que só têm o que os detalhes em cache acharam por título
+    const FILME_SEED_MAX = 22;
+    function idTmdbFilme($m){
+        if(!empty($m["id_tmdb"])) return (int)$m["id_tmdb"];
+        if($m["id"] > FILME_SEED_MAX) return $m["id"] < FILME_MANUAL ? (int)$m["id"] : null;
+        $arquivo = __DIR__ . "/../storage/tmdb/" . (int)$m["id"] . "-v5.json";
+        return is_file($arquivo) ? (json_decode(file_get_contents($arquivo), true)["tmdb"] ?? null) : null;
+    }
+
+    // Filmes do CineBrasil em que a pessoa está vinculada, com o(s) papel(is). Só vale o vínculo do próprio site:
+    // o que o admin escolheu em filmes.direcao/elenco (JSON) manda; sem escolha, valem os créditos do TMDb. Fora do banco, não aparece.
+    function filmesDaPessoaNoSite($conn, $idPessoa){
+        $pessoa = detalhesPessoa((int)$idPessoa);
+        $creditos = [];
+        foreach($pessoa['filmes'] ?? [] as $f) $creditos[$f['id']] = $f;
+        $citacao = '"id":' . (int)$idPessoa . ',';
+        $ids = array_keys($creditos);
+        $sql = "SELECT id, id_tmdb, titulo, dataDeLancamento, capa, direcao, elenco FROM filmes WHERE direcao LIKE ? OR elenco LIKE ? OR id <= " . FILME_SEED_MAX;
+        $tipos = "ss"; $args = ["%$citacao%", "%$citacao%"];
+        if($ids){ $sql .= " OR COALESCE(id_tmdb, IF(id > " . FILME_SEED_MAX . ", id, 0)) IN (" . implode(',', array_fill(0, count($ids), '?')) . ")"; $tipos .= str_repeat('i', count($ids)); $args = array_merge($args, $ids); }
+        $achados = [];
+        foreach(chatSql($conn, $sql, $tipos, ...$args) as $m){
+            $tmdb = idTmdbFilme($m);
+            $papeis = [];
+            foreach(['Direção' => 'direcao', 'Atuação' => 'elenco'] as $papel => $coluna){
+                $vinculado = !empty($m[$coluna]) ? str_contains($m[$coluna], $citacao) : in_array($papel, $creditos[$tmdb]['papeis'] ?? [], true);
+                if($vinculado) $papeis[] = $papel;
+            }
+            if($papeis) $achados[] = ['id' => (int)$m['id'], 'titulo' => $m['titulo'], 'data' => $m['dataDeLancamento'], 'capa' => $m['capa'],
+                'popularidade' => (int)($creditos[$tmdb]['popularidade'] ?? 0), 'papeis' => $papeis];
+        }
+        return $achados;
     }
 
     // Backdrop em alta resolução do TMDb (sm = 1280px, lg = original), com cache em disco.
@@ -101,10 +147,21 @@
     }
 
     // Gosto do usuário por gênero: cada gênero marcado no perfil vale +2, e cada filme avaliado soma (nota - 3)
-    // em cada gênero dele: 5 estrelas = +2, 3 = neutro, 1 = -2. Saldo positivo = recomendar, -1 ou menos = evitar.
-    function perfilGosto($conn, $idUsuario){
+    // em cada gênero dele: 5 estrelas = +2, 3 = neutro, 1 = -2. Cada filme favoritado soma +2 nos gêneros dele e cada filme do site ligado
+    // a um artista favoritado soma +1 (favorito não conta como visto). Saldo positivo = recomendar, -1 ou menos = evitar.
+    function perfilGosto($conn, $idUsuario, $comFavoritos = true){ // false: perfil público sem permissão para ver os favoritos
         $pontos = array_fill_keys(getGostos($conn, $idUsuario), 2.0);
         $vistos = [];
+        // limites: cada filme sem cache vira uma ida ao TMDb
+        if($comFavoritos) foreach(chatSql($conn, "SELECT f.* FROM favoritos_filmes x JOIN filmes f ON f.id = x.id_filme WHERE x.id_usuario = ? ORDER BY x.criado_em DESC LIMIT 20", "i", $idUsuario) as $f){
+            foreach(detalhesFilme($f)['generos'] ?? [] as $g) $pontos[$g] = ($pontos[$g] ?? 0) + 2;
+        }
+        if($comFavoritos) foreach(chatSql($conn, "SELECT id_pessoa FROM favoritos_pessoas WHERE id_usuario = ? ORDER BY criado_em DESC LIMIT 5", "i", $idUsuario) as $p){
+            foreach(array_slice(filmesDaPessoaNoSite($conn, $p["id_pessoa"]), 0, 5) as $m){
+                $f = getFilmeById($conn, $m["id"]);
+                if($f) foreach(detalhesFilme($f)['generos'] ?? [] as $g) $pontos[$g] = ($pontos[$g] ?? 0) + 1;
+            }
+        }
         $stmt = mysqli_prepare($conn, "SELECT f.*, a.nota, EXISTS(SELECT 1 FROM avaliacoesretidas r WHERE r.idFilme = a.id_filme AND r.idUsuario = a.id_usuario) AS retida
             FROM analises a JOIN filmes f ON f.id = a.id_filme WHERE a.id_usuario = ? ORDER BY a.criado_em DESC LIMIT 40");
         mysqli_stmt_bind_param($stmt, "i", $idUsuario);
@@ -123,11 +180,123 @@
         ];
     }
 
+    // Favoritos (coração) em filmes do banco e em artistas do TMDb ligados a filme do site; tipo = 'filme' ou 'pessoa'
+    const MAX_FAVORITOS = 200;
+
+    // coração do filme/artista; visitante vê o botão e o visitante.js leva ao login
+    // $classe: 'acao-filme' (bloco da coluna do filme) ou 'btn-favorito' (pílula da página do artista)
+    function botaoFavoritoHtml($tipo, $id, $ativo, $classe = 'btn-favorito'){
+        return '<button type="button" class="' . $classe . ' favorito' . ($ativo ? ' ativo' : '') . '" data-favoritar="' . $tipo . '" data-id="' . (int)$id . '" aria-pressed="' . ($ativo ? 'true' : 'false') . '"><i class="bi bi-heart' . ($ativo ? '-fill' : '') . '"></i><span>' . ($ativo ? 'Favoritado' : 'Favoritar') . '</span></button>';
+    }
+
+    function favoritosDoUsuario($conn, $idUsuario){
+        return [
+            'filmes' => chatSql($conn, "SELECT f.id, f.titulo, f.capa FROM favoritos_filmes x JOIN filmes f ON f.id = x.id_filme WHERE x.id_usuario = ? ORDER BY x.criado_em DESC", "i", $idUsuario),
+            'pessoas' => chatSql($conn, "SELECT id_pessoa AS id, nome, foto FROM favoritos_pessoas WHERE id_usuario = ? ORDER BY criado_em DESC", "i", $idUsuario),
+        ];
+    }
+
+    function ehFavorito($conn, $idUsuario, $tipo, $id){
+        [$tabela, $coluna] = $tipo === 'filme' ? ['favoritos_filmes', 'id_filme'] : ['favoritos_pessoas', 'id_pessoa'];
+        return $idUsuario && chatSql($conn, "SELECT 1 FROM $tabela WHERE id_usuario = ? AND $coluna = ?", "ii", $idUsuario, $id);
+    }
+
+    // liga/desliga o coração e devolve o novo estado; null se já tem MAX_FAVORITOS. $pessoa = ['nome', 'foto'] vindo do TMDb, nunca do cliente
+    function alternarFavorito($conn, $idUsuario, $tipo, $id, $pessoa = null){
+        [$tabela, $coluna] = $tipo === 'filme' ? ['favoritos_filmes', 'id_filme'] : ['favoritos_pessoas', 'id_pessoa'];
+        if(ehFavorito($conn, $idUsuario, $tipo, $id)){
+            chatSql($conn, "DELETE FROM $tabela WHERE id_usuario = ? AND $coluna = ?", "ii", $idUsuario, $id);
+            return false;
+        }
+        $total = chatSql($conn, "SELECT (SELECT COUNT(*) FROM favoritos_filmes WHERE id_usuario = ?) + (SELECT COUNT(*) FROM favoritos_pessoas WHERE id_usuario = ?) AS n", "ii", $idUsuario, $idUsuario)[0]["n"];
+        if($total >= MAX_FAVORITOS) return null;
+        $tipo === 'filme'
+            ? chatSql($conn, "INSERT IGNORE INTO favoritos_filmes (id_usuario, id_filme) VALUES (?, ?)", "ii", $idUsuario, $id)
+            : chatSql($conn, "INSERT IGNORE INTO favoritos_pessoas (id_usuario, id_pessoa, nome, foto) VALUES (?, ?, ?, ?)", "iiss", $idUsuario, $id, $pessoa["nome"], $pessoa["foto"]);
+        return true;
+    }
+
+    function favoritosPublicos($conn, $idUsuario){
+        return (bool)(chatSql($conn, "SELECT favoritos_publicos FROM usuarios WHERE id = ?", "i", $idUsuario)[0]["favoritos_publicos"] ?? 0);
+    }
+
+    // o dono sempre vê; os outros só com o perfil aberto para eles E o interruptor "mostrar favoritos" ligado
+    function podeVerFavoritos($conn, $eu, $idUsuario){
+        return (int)$eu === (int)$idUsuario || (podeVerPerfil($conn, $eu, $idUsuario) && favoritosPublicos($conn, $idUsuario));
+    }
+
+    // Notícias dos favoritos (RSS do Google Notícias, sem chave): até 6 favoritos mais recentes, 3 notícias de cada, 8 no total.
+    // Cache em disco de 1 h por busca (5 min se veio vazio); sem rede, o bloco simplesmente não aparece.
+    function noticiasDosFavoritos($conn, $idUsuario){
+        $termos = array_column(chatSql($conn, "(SELECT CONCAT('\"', f.titulo, '\" filme') AS termo, x.criado_em FROM favoritos_filmes x JOIN filmes f ON f.id = x.id_filme WHERE x.id_usuario = ?)
+            UNION ALL (SELECT CONCAT('\"', nome, '\"'), criado_em FROM favoritos_pessoas WHERE id_usuario = ?) ORDER BY criado_em DESC LIMIT 6", "ii", $idUsuario, $idUsuario), 'termo');
+        $pasta = __DIR__ . '/../storage/noticias';
+        $busca = $itens = [];
+        foreach($termos as $termo){
+            $arquivo = "$pasta/" . md5($termo) . '.json';
+            $cache = is_file($arquivo) ? json_decode(file_get_contents($arquivo), true) : null;
+            if(is_array($cache) && filemtime($arquivo) > time() - ($cache ? 3600 : 300)) $itens[$termo] = $cache;
+            else $busca[$termo] = $arquivo;
+        }
+
+        // buscas em paralelo, no máximo ~4 s no total
+        $multi = curl_multi_init();
+        $curls = [];
+        foreach($busca as $termo => $arquivo){
+            $ch = curl_init('https://news.google.com/rss/search?' . http_build_query(['q' => $termo, 'hl' => 'pt-BR', 'gl' => 'BR', 'ceid' => 'BR:pt-419']));
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 4, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_FOLLOWLOCATION => false, CURLOPT_USERAGENT => 'CineBrasil/1.0']);
+            curl_multi_add_handle($multi, $ch);
+            $curls[$termo] = $ch;
+        }
+        do { curl_multi_exec($multi, $ativos); if($ativos) curl_multi_select($multi, 1); } while($ativos);
+
+        libxml_use_internal_errors(true);
+        foreach($curls as $termo => $ch){
+            $xml = curl_multi_getcontent($ch);
+            $ok = curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200 && $xml !== '' && stripos($xml, '<!DOCTYPE') === false && stripos($xml, '<!ENTITY') === false; // sem DTD: nada de XXE
+            $rss = $ok ? simplexml_load_string($xml, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA) : false;
+            curl_multi_remove_handle($multi, $ch);
+            $arquivo = $busca[$termo];
+            if($rss === false){ // falhou: mantém o que havia no cache (ou vazio) e só tenta de novo depois do prazo
+                $itens[$termo] = is_file($arquivo) ? (json_decode(file_get_contents($arquivo), true) ?: []) : [];
+            }else{
+                $itens[$termo] = [];
+                foreach($rss->channel->item ?? [] as $i){
+                    $link = (string)$i->link;
+                    $fonte = trim((string)$i->source);
+                    $titulo = trim(preg_replace('/\s+-\s+' . preg_quote($fonte, '/') . '$/u', '', trim((string)$i->title)));
+                    if($titulo === '' || !preg_match('#^https?://#i', $link) || !($ts = strtotime((string)$i->pubDate))) continue;
+                    $itens[$termo][] = ['titulo' => mb_substr($titulo, 0, 160), 'link' => $link, 'fonte' => mb_substr($fonte, 0, 60), 'data' => date('Y-m-d H:i:s', $ts)];
+                    if(count($itens[$termo]) === 3) break;
+                }
+            }
+            @mkdir($pasta, 0775, true);
+            file_put_contents($arquivo, json_encode($itens[$termo]), LOCK_EX);
+        }
+        curl_multi_close($multi);
+
+        $todas = [];
+        foreach($itens as $lista) foreach($lista as $n) $todas[$n['link']] = $n;
+        usort($todas, fn($a, $b) => strcmp($b['data'], $a['data']));
+        return array_slice($todas, 0, 8);
+    }
+
     // Direção, elenco e onde assistir no Brasil, do TMDb, com cache em disco de 7 dias.
     // Filmes cadastrados pelo site têm o id do TMDb; os do script inicial são achados por título e ano.
+    // Direção e elenco escolhidos pelo admin (filmes.direcao/elenco, JSON de pessoas do TMDb) valem mais que os do TMDb e são os únicos dos filmes à mão.
     function detalhesFilme($filme){
+        $d = detalhesFilmeTmdb($filme);
+        foreach(['direcao', 'elenco'] as $campo){
+            if(!empty($filme[$campo]) && ($lista = json_decode($filme[$campo], true))){
+                $d[$campo] = array_map(fn($p) => ['id' => (int)$p['id'], 'nome' => $p['nome'], 'personagem' => $p['personagem'] ?? '', 'foto' => $p['foto'] ?? null], $lista);
+            }
+        }
+        return $d;
+    }
+
+    function detalhesFilmeTmdb($filme){
         if ((int)$filme['id'] >= FILME_MANUAL) return ['direcao' => [], 'elenco' => [], 'onde' => [], 'link' => null, 'generos' => []];
-        $arquivo = __DIR__ . "/../storage/tmdb/" . (int)$filme['id'] . "-v3.json"; // v3: gêneros e id do TMDb
+        $arquivo = __DIR__ . "/../storage/tmdb/" . (int)$filme['id'] . "-v5.json"; // v5: duração
         if(is_file($arquivo) && filemtime($arquivo) > time() - 7 * 86400){
             return json_decode(file_get_contents($arquivo), true);
         }
@@ -144,6 +313,7 @@
         }
 
         $pessoa = fn($p) => [
+            'id' => (int)$p['id'],
             'nome' => $p['name'],
             'personagem' => $p['character'] ?? '',
             'foto' => $p['profile_path'] ? "https://image.tmdb.org/t/p/w185{$p['profile_path']}" : null,
@@ -162,10 +332,51 @@
             'link' => $br['link'] ?? null,
             'generos' => array_column($dados['genres'] ?? [], 'id'),
             'tmdb' => $dados['id'],
+            'duracao' => (int)($dados['runtime'] ?? 0),
         ];
         @mkdir(dirname($arquivo), 0775, true);
         file_put_contents($arquivo, json_encode($detalhes), LOCK_EX);
         return $detalhes;
+    }
+
+    // Pessoa do TMDb com atuação e direção (mais relevantes primeiro), cache em disco de 7 dias; null se não existir ou a API falhar.
+    function detalhesPessoa($idPessoa){
+        $idPessoa = (int)$idPessoa;
+        $arquivo = __DIR__ . "/../storage/tmdb/pessoa-$idPessoa-v9.json";
+        if(is_file($arquivo) && filemtime($arquivo) > time() - 7 * 86400){
+            return json_decode(file_get_contents($arquivo), true);
+        }
+
+        $dados = tmdbGet("person/$idPessoa", ['append_to_response' => 'movie_credits']);
+        if(empty($dados['id']) || !empty($dados['adult'])) return null; // falha de rede ou id inexistente não entra no cache
+
+        $filmes = [];
+        $adicionar = function($f, $papel) use (&$filmes){
+            if(empty($f['poster_path']) || !empty($f['adult'])) return;
+            $filmes[$f['id']] ??= [
+                'id' => (int)$f['id'], 'titulo' => $f['title'], 'data' => $f['release_date'] ?? '', 'popularidade' => (int)($f['vote_count'] ?? 0),
+                'capa' => "https://image.tmdb.org/t/p/w342{$f['poster_path']}", 'papeis' => [],
+            ];
+            $filmes[$f['id']]['papeis'][$papel] = $papel;
+        };
+        foreach($dados['movie_credits']['cast'] ?? [] as $f) $adicionar($f, 'Atuação');
+        foreach($dados['movie_credits']['crew'] ?? [] as $f) if($f['job'] === 'Director') $adicionar($f, 'Direção');
+        usort($filmes, fn($a, $b) => $b['popularidade'] <=> $a['popularidade']); // mais relevantes primeiro; a página reordena por data
+
+        $pessoa = [
+            'id' => (int)$dados['id'],
+            'nome' => $dados['name'],
+            'nascimento' => $dados['birthday'] ?? null,
+            'foto' => !empty($dados['profile_path']) ? "https://image.tmdb.org/t/p/w342{$dados['profile_path']}" : null,
+            'local' => $dados['place_of_birth'] ?? null,
+            'falecimento' => $dados['deathday'] ?? null,
+            'departamento' => $dados['known_for_department'] ?? '',
+            'biografia' => trim($dados['biography'] ?? '') ?: trim(tmdbGet("person/$idPessoa", ['language' => 'en-US'])['biography'] ?? ''), // sem texto em português, cai no inglês
+            'filmes' => array_map(fn($f) => ['papeis' => array_values($f['papeis'])] + $f, $filmes),
+        ];
+        @mkdir(dirname($arquivo), 0775, true);
+        file_put_contents($arquivo, json_encode($pessoa), LOCK_EX);
+        return $pessoa;
     }
 
     // Caminho para url() dentro de variável CSS (--capa, --fundo-sm): o navegador resolve esse url()
@@ -330,12 +541,18 @@
         return is_string($volta) && preg_match('/^(?!(?:login|login2fa|cadastro|esqueciSenha|redefinirSenha|verificarEmail|sucessoCadastro)\.php)[a-z0-9]+\.php(?:[?#][!-~]*)?\z/i', $volta) ? $volta : 'perfil.php';
     }
 
+    // Redireciona para uma página do site a partir da raiz: o Location relativo quebra em /filme/2, e o <base> só vale para o HTML
+    function irPara($destino){
+        header("Location: " . rtrim(dirname($_SERVER["SCRIPT_NAME"]), "/") . "/" . $destino);
+        exit();
+    }
+
     // Para páginas: redireciona para o login se não houver sessão válida; depois de entrar, volta para cá
     function exigirLoginPagina($conn){
         $id = idUsuarioLogado($conn);
         if(!$id){
             $volta = basename($_SERVER["SCRIPT_NAME"]) . (empty($_SERVER["QUERY_STRING"]) ? '' : "?{$_SERVER["QUERY_STRING"]}");
-            header("Location: login.php?volta=" . urlencode($volta));
+            irPara("login.php?volta=" . urlencode($volta));
             exit();
         }
         return $id;
@@ -457,7 +674,7 @@
     function getFeed($conn, $eu, $antes = null, $limite = FEED_PAGINA){
         $sql = "SELECT * FROM (
             SELECT 'feed' AS tipo, p.id, p.id_usuario AS autor, p.texto, p.id_filme, NULL AS comunidade_id, NULL AS titulo, NULL AS nota, p.midia, p.midia_tipo, p.criado_em AS data
-              FROM feed_posts p WHERE p.id_usuario = ? OR p.id_usuario IN (SELECT id_usuario_seguindo FROM seguidores WHERE id_usuario_seguidor = ?)
+              FROM feed_posts p WHERE p.retido_em IS NULL AND (p.id_usuario = ? OR p.id_usuario IN (SELECT id_usuario_seguindo FROM seguidores WHERE id_usuario_seguidor = ?))
             UNION ALL
             SELECT 'comunidade', po.id, po.usuario_id, po.comentario, NULL, po.comunidade_id, po.titulo, NULL, NULL, NULL, po.data_hora
               FROM post po WHERE po.elemento_pai_id IS NULL AND po.comunidade_id IN (SELECT id_comunidade FROM comunidade_usuarios WHERE id_usuario = ?)
@@ -479,7 +696,7 @@
 
     function getFeedDoUsuario($conn, $idUsuario){
         // shortcut: sem limite, para "Mais relevantes" valer sobre todas as postagens; com centenas por perfil, ordenar e paginar no servidor
-        return chatSql($conn, "SELECT 'feed' AS tipo, id, id_usuario AS autor, texto, id_filme, midia, midia_tipo, criado_em AS data FROM feed_posts WHERE id_usuario = ? ORDER BY criado_em DESC", "i", $idUsuario);
+        return chatSql($conn, "SELECT 'feed' AS tipo, id, id_usuario AS autor, texto, id_filme, midia, midia_tipo, criado_em AS data FROM feed_posts WHERE id_usuario = ? AND retido_em IS NULL ORDER BY criado_em DESC", "i", $idUsuario);
     }
 
     // menções ficam salvas como @[u:5] (usuário), @[f:12] (filme), @[c:3] (comunidade) e @[l:7] (lista)
@@ -709,7 +926,7 @@
         $link = $n["link"];
 
         if (preg_match('/^postFeed\.php\?id=(\d+)$/', $link, $m)) {
-            $p = chatSql($conn, "SELECT texto, midia FROM feed_posts WHERE id = ? AND id_usuario = ?", "ii", $m[1], $eu)[0] ?? null;
+            $p = chatSql($conn, "SELECT texto, midia FROM feed_posts WHERE id = ? AND id_usuario = ? AND retido_em IS NULL", "ii", $m[1], $eu)[0] ?? null;
             return $p ? $previa('Seu post', $trecho($p["texto"]) ?: ($p["midia"] ? 'Post com mídia' : '')) : '';
         }
 
@@ -801,7 +1018,7 @@
     // card do feed (post livre, publicação de comunidade ou avaliação)
     // um post do feed no mesmo formato de getFeed (para a página do post)
     function getFeedPost($conn, $id){
-        return chatSql($conn, "SELECT 'feed' AS tipo, id, id_usuario AS autor, texto, id_filme, midia, midia_tipo, criado_em AS data FROM feed_posts WHERE id = ?", "i", $id)[0] ?? null;
+        return chatSql($conn, "SELECT 'feed' AS tipo, id, id_usuario AS autor, texto, id_filme, midia, midia_tipo, criado_em AS data, retido_em IS NOT NULL AS retido FROM feed_posts WHERE id = ?", "i", $id)[0] ?? null;
     }
 
     // quantos comentários o post tem: conta os de conta privada também (só o cartão some de quem não pode ver o perfil)
@@ -890,9 +1107,9 @@
             $nComentarios = contarFeedComentarios($conn, $item["id"], $eu);
             $rodape = votosFeedHtml($conn, $item["id"], $eu)
                 . '<a class="feed-acao" href="postFeed.php?id=' . (int)$item["id"] . '#comentarios"><i class="bi bi-chat"></i> ' . ($nComentarios ?: 'Comentar') . '</a>';
-            $menu = menuHtml($destino, $item["autor"] == $eu
-                ? itemMenuHtml('trash3', 'Excluir', ['excluir' => 'feed', 'id' => (int)$item["id"]], true)
-                : itemMenuHtml('flag', 'Denunciar', ['denunciar' => 'feed', 'id-feed' => (int)$item["id"], 'nome' => $autor["username"]]));
+            $menu = menuHtml($destino, ($item["autor"] == $eu ? '' : itemMenuHtml('flag', 'Denunciar', ['denunciar' => 'feed', 'id-feed' => (int)$item["id"], 'nome' => $autor["username"]]))
+                . ($eu && isAdm($conn, $eu) ? itemMenuHtml('eye-slash', 'Reter', ['reter' => 'feed', 'id' => (int)$item["id"]]) : '')
+                . ($item["autor"] == $eu ? itemMenuHtml('trash3', 'Excluir', ['excluir' => 'feed', 'id' => (int)$item["id"]], true) : ''));
         } elseif ($item["tipo"] === 'comunidade') {
             $comunidade = getComunidadeById($conn, $item["comunidade_id"]);
             $acao = 'publicou em <a href="comunidade.php?id=' . (int)$item["comunidade_id"] . '">' . e($comunidade["titulo"] ?? 'comunidade') . '</a>';
@@ -939,7 +1156,7 @@
             $r = chatSql($conn, "SELECT f.id, f.titulo, f.capa, COUNT(*) AS n FROM (
                     SELECT id_filme FROM analises a WHERE criado_em > NOW() - INTERVAL ? DAY
                         AND NOT EXISTS (SELECT 1 FROM avaliacoesretidas r WHERE r.idFilme = a.id_filme AND r.idUsuario = a.id_usuario)
-                    UNION ALL SELECT id_filme FROM feed_posts WHERE id_filme IS NOT NULL AND criado_em > NOW() - INTERVAL ? DAY
+                    UNION ALL SELECT id_filme FROM feed_posts WHERE id_filme IS NOT NULL AND retido_em IS NULL AND criado_em > NOW() - INTERVAL ? DAY
                 ) x JOIN filmes f ON f.id = x.id_filme GROUP BY f.id ORDER BY n DESC LIMIT ?", "iii", $dias, $dias, $limite);
             if ($r) return [$r, $dias];
         }
@@ -962,12 +1179,12 @@
     }
 
     // números do usuário para a lateral: avaliações, média, gênero favorito, posts e saldo de votos
-    function meusNumeros($conn, $eu){
+    function meusNumeros($conn, $eu, $comFavoritos = true){
         // o perfil é aberto a visitante: avaliação retida não entra nos números (senão o filme e a nota vazam)
         $visivel = "NOT EXISTS (SELECT 1 FROM avaliacoesretidas r WHERE r.idFilme = a.id_filme AND r.idUsuario = a.id_usuario)";
         $a = chatSql($conn, "SELECT COUNT(*) AS n, AVG(nota) AS media FROM analises a WHERE id_usuario = ? AND $visivel", "i", $eu)[0];
-        $p = chatSql($conn, "SELECT COUNT(DISTINCT p.id) AS posts, COALESCE(SUM(v.voto), 0) AS saldo FROM feed_posts p LEFT JOIN feed_votos v ON v.id_post = p.id WHERE p.id_usuario = ?", "i", $eu)[0];
-        $gosto = perfilGosto($conn, $eu)['gosta'][0] ?? null;
+        $p = chatSql($conn, "SELECT COUNT(DISTINCT p.id) AS posts, COALESCE(SUM(v.voto), 0) AS saldo FROM feed_posts p LEFT JOIN feed_votos v ON v.id_post = p.id WHERE p.id_usuario = ? AND p.retido_em IS NULL", "i", $eu)[0];
+        $gosto = perfilGosto($conn, $eu, $comFavoritos)['gosta'][0] ?? null;
         // quantas avaliações em cada nota, de meia em meia estrela: chave = nota x 2 (1 = 0,5 ... 10 = 5)
         $dist = array_fill(1, 10, 0);
         foreach (chatSql($conn, "SELECT ROUND(nota * 2) AS e, COUNT(*) AS n FROM analises a WHERE id_usuario = ? AND $visivel GROUP BY e", "i", $eu) as $r) if (isset($dist[(int)$r["e"]])) $dist[(int)$r["e"]] = (int)$r["n"];
@@ -979,7 +1196,7 @@
     // avaliações e listas criadas (a watchlist nasce sozinha, não conta). Retido pela moderação não conta
     function atividadePorDia($conn, $idUsuario){
         $linhas = chatSql($conn, "SELECT dia, COUNT(*) AS n FROM (
-                SELECT DATE(criado_em) AS dia FROM feed_posts WHERE id_usuario = ?
+                SELECT DATE(criado_em) AS dia FROM feed_posts WHERE id_usuario = ? AND retido_em IS NULL
                 UNION ALL SELECT DATE(criado_em) FROM feed_comentarios WHERE id_usuario = ?
                 UNION ALL SELECT DATE(data_hora) FROM post WHERE usuario_id = ? AND id NOT IN (SELECT idPost FROM postsretidos)
                 UNION ALL SELECT DATE(a.criado_em) FROM analises a WHERE a.id_usuario = ?
@@ -1465,11 +1682,43 @@
     }
 
     //filme
-    function createFilme($conn, $id, $titulo, $dataLancamento, $sinopse, $capa, $foto){
-        $command = "INSERT INTO filmes(id, titulo, dataDeLancamento, sinopse, capa, foto) values (?, ?, ?, ?, ?, ?)";
+    // link limpo da página da pessoa (.htaccess): pessoa/52583-wagner-moura
+    function urlPessoa($id, $nome){
+        $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower(strtr((string)$nome, ['á'=>'a','à'=>'a','â'=>'a','ã'=>'a','ä'=>'a','é'=>'e','è'=>'e','ê'=>'e','ë'=>'e','í'=>'i','ì'=>'i','î'=>'i','ï'=>'i','ó'=>'o','ò'=>'o','ô'=>'o','õ'=>'o','ö'=>'o','ú'=>'u','ù'=>'u','û'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n','Á'=>'A','À'=>'A','Â'=>'A','Ã'=>'A','É'=>'E','Ê'=>'E','Í'=>'I','Ó'=>'O','Ô'=>'O','Õ'=>'O','Ú'=>'U','Ç'=>'C']))), '-');
+        return "pessoa/" . (int)$id . ($slug !== '' ? "-$slug" : '');
+    }
+
+    // lista de créditos (direção/elenco) vinda do formulário: JSON [{id, nome, personagem}] só com pessoas do TMDb, normalizado
+    function creditosJson($bruto, $max = 40){
+        $lista = [];
+        foreach((array)json_decode((string)$bruto, true) as $p){
+            if(!is_array($p) || (int)($p['id'] ?? 0) <= 0 || trim((string)($p['nome'] ?? '')) === '') continue;
+            $foto = (string)($p['foto'] ?? '');
+            $lista[(int)$p['id']] = ['id' => (int)$p['id'], 'nome' => mb_substr(trim($p['nome']), 0, 100), 'personagem' => mb_substr(trim((string)($p['personagem'] ?? '')), 0, 100),
+                'foto' => str_starts_with($foto, 'https://image.tmdb.org/t/p/') && strlen($foto) < 200 ? $foto : null];
+        }
+        return $lista ? json_encode(array_slice(array_values($lista), 0, $max), JSON_UNESCAPED_UNICODE) : null;
+    }
+
+    // campo de direção/elenco com busca de pessoas (creditos.js); $valor é o JSON salvo
+    function campoCreditos($rotulo, $nome, $valor, $comPersonagem, $id){
+        return '<div class="creditos-campo" data-personagem="' . ($comPersonagem ? 1 : 0) . '">
+            <label class="form-label" for="' . $id . '">' . e($rotulo) . '</label>
+            <input type="hidden" name="' . $nome . '" value="' . e((string)$valor) . '">
+            <div class="creditos-chips"></div>
+            <input type="search" class="form-control" id="' . $id . '" placeholder="Buscar pessoa pelo nome" autocomplete="off" maxlength="100">
+            <ul class="tmdb-resultados creditos-resultados" aria-live="polite"></ul>
+        </div>';
+    }
+
+    // texto de formulário opcional: vazio vira NULL, com limite de tamanho
+    function textoOuNulo($texto, $max){ return mb_substr(trim((string)$texto), 0, $max) ?: null; }
+
+    function createFilme($conn, $id, $titulo, $dataLancamento, $sinopse, $capa, $foto, $idTmdb = null){
+        $command = "INSERT INTO filmes(id, id_tmdb, titulo, dataDeLancamento, sinopse, capa, foto) values (?, ?, ?, ?, ?, ?, ?)";
         
         $stmt = mysqli_prepare($conn, $command);
-        mysqli_stmt_bind_param($stmt, "isssss", $id, $titulo, $dataLancamento, $sinopse, $capa, $foto);
+        mysqli_stmt_bind_param($stmt, "iisssss", $id, $idTmdb, $titulo, $dataLancamento, $sinopse, $capa, $foto);
         $result = mysqli_stmt_execute($stmt);
 
         return $result ? $id : false;
@@ -1496,7 +1745,7 @@
     }
 
     function getFilmeById($conn, $id){
-        $command = "SELECT id, titulo, dataDeLancamento ,sinopse, capa, foto FROM filmes WHERE id = ?";
+        $command = "SELECT id, titulo, dataDeLancamento ,sinopse, capa, foto, direcao, elenco FROM filmes WHERE id = ?";
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_bind_param($stmt, "i", $id);
         mysqli_stmt_execute($stmt);
@@ -2300,6 +2549,17 @@
         return mysqli_fetch_all(mysqli_query($conn, "SELECT p.* FROM postsretidos r JOIN post p ON p.id = r.idPost ORDER BY p.data_hora DESC"), MYSQLI_ASSOC);
     }
 
+    function getTodosFeedRetidos($conn){
+        return chatSql($conn, "SELECT id, id_usuario, texto, midia, midia_tipo, id_filme, retido_em FROM feed_posts WHERE retido_em IS NOT NULL ORDER BY retido_em DESC");
+    }
+
+    function feedRetidoHtml($conn, $p){
+        $autor = getUsuarioById($conn, $p["id_usuario"]);
+        $midia = $p["midia"] ? ($p["midia_tipo"] === 'video' ? '<video class="feed-midia" src="' . e($p["midia"]) . '" controls preload="metadata"></video>' : '<img class="feed-midia" src="' . e($p["midia"]) . '" alt="" loading="lazy">') : '';
+        $corpo = '<div class="post-conteudo retido-conteudo">' . textoComMencoes($conn, $p["texto"]) . '</div>' . $midia;
+        return cartaoRetidoHtml('feed', 'Post do feed', 'bi-chat-square-text', '', $autor, $p["retido_em"], '', $corpo, '', 'id="retido-feed-' . (int)$p["id"] . '" data-tipo="feed" data-id="' . (int)$p["id"] . '"');
+    }
+
     function getTodasAvaliacoesRetidas($conn){
         return mysqli_fetch_all(mysqli_query($conn, "SELECT a.id_filme, a.id_usuario, a.comentario, a.nota, a.criado_em, f.titulo AS filme, f.capa AS filme_capa, f.dataDeLancamento
             FROM avaliacoesretidas r JOIN analises a ON a.id_filme = r.idFilme AND a.id_usuario = r.idUsuario JOIN filmes f ON f.id = a.id_filme
@@ -2361,7 +2621,7 @@
         foreach ([$filme["capa"], $filme["foto"]] as $arquivo) {
             if (str_starts_with($arquivo, 'uploads/filmes/') && is_file(__DIR__ . "/../$arquivo")) @unlink(__DIR__ . "/../$arquivo");
         }
-        @unlink(__DIR__ . "/../storage/tmdb/" . (int)$idFilme . "-v3.json");
+        @unlink(__DIR__ . "/../storage/tmdb/" . (int)$idFilme . "-v5.json");
         return true;
     }
 

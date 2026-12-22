@@ -7,7 +7,7 @@
 
     if(!$lista){
         exigirLoginPagina($conn); // visitante vai ao login, igual para lista privada: nada é revelado
-        header("Location: listas.php");
+        irPara("listas.php");
         exit();
     }
 
@@ -19,7 +19,7 @@
     // lista privada ou de conta privada que não sigo também não abre
     if (($idUserAtual && bloqueou($conn, $lista["idCriadorLista"], $idUserAtual)) || !podeVerLista($conn, $idUserAtual, $lista)) {
         exigirLoginPagina($conn); // pode ser o dono ou um seguidor deslogado: entra e volta
-        header("Location: listas.php");
+        irPara("listas.php");
         exit();
     }
     $isCriador = $idUserAtual && $criadorLista["id"] == $idUserAtual;
@@ -86,7 +86,6 @@
         </section>
 
         <section class="page-section">
-            <h2 class="secao-rotulo">Filmes</h2>
             <?php if ($idFilmes): ?>
                 <div class="poster-grid">
                     <?php foreach ($idFilmes as $item): $filme = getFilmeById($conn, $item["id_filme"]); ?>

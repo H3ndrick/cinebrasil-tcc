@@ -61,26 +61,13 @@
                 <?php if (!$feed): ?>
                     <p class="empty-note" id="feedVazio">Seu feed está vazio. Siga pessoas e entre em comunidades para ver o que elas publicam.</p>
                 <?php else: // escondido se veio tudo; o feed.js mostra de novo no celular, que exibe menos ?>
-                    <button type="button" class="btn btn-outline-light btn-sm d-block mx-auto mt-3<?= count($feed) < FEED_PAGINA ? ' hidden' : '' ?>" id="feedMais">Carregar mais</button>
+                    <button type="button" class="btn btn-outline-light btn-sm d-block mx-auto mt-3<?= count($feed) < FEED_PAGINA ? ' hidden' : '' ?>" id="feedMais">Exibir mais</button>
                 <?php endif; ?>
             </div>
 
             <aside class="feed-lateral">
-                <?php $watch = getWatchlist($conn, $idLogadoHeader); shuffle($watch); $watch = array_slice($watch, 0, 12); ?>
-                <?php if ($watch): ?>
-                <section class="feed-bloco">
-                    <h2>Que tal hoje?</h2>
-                    <div class="feed-sorteio" id="feedSorteio" data-filmes="<?= e(json_encode(array_map(fn($f) => ['id' => (int)$f['id'], 'titulo' => $f['titulo'], 'capa' => $f['capa']], $watch))) ?>">
-                        <a href="filme.php?id=<?= (int)$watch[0]['id'] ?>"><img src="<?= e($watch[0]['capa']) ?>" alt=""><strong><?= e($watch[0]['titulo']) ?></strong></a>
-                        <?php if (count($watch) > 1): ?><button type="button" class="feed-acao" id="feedSortear"><i class="bi bi-shuffle"></i> Sortear outro da watchlist</button><?php endif; ?>
-                    </div>
-                </section>
-                <?php endif; ?>
-
                 <?php
-                [$alta, $dias] = emAlta($conn);
                 $rankings = [
-                    'mencoes' => ['Menções', $alta, fn($f) => (int)$f['n'] . ($f['n'] > 1 ? ' menções ' : ' menção ') . ($dias === 7 ? 'esta semana' : 'este mês')],
                     'avaliados' => ['Avaliações', rankingAvaliacoes($conn, false), fn($f) => (int)$f['n'] . ($f['n'] > 1 ? ' avaliações' : ' avaliação') . ' · ★ ' . $f['media']],
                     'nota' => ['Nota', rankingAvaliacoes($conn, true), fn($f) => '★ ' . $f['media'] . ' de média · ' . (int)$f['n'] . ' avaliações'],
                 ];
@@ -120,6 +107,17 @@
                     <ul class="feed-pessoas">
                         <?php foreach ($gente as $u): ?>
                             <li><a href="perfil.php?id=<?= (int)$u['id'] ?>"><img src="<?= e($u['foto']) ?>" alt=""><span><strong><?= e($u['username']) ?></strong><small><?= $u['em_comum'] ? (int)$u['em_comum'] . ' em comum' : (int)$u['seguidores'] . ' seguidores' ?></small></span></a></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </section>
+                <?php endif; ?>
+
+                <?php if ($noticias = noticiasDosFavoritos($conn, $idLogadoHeader)): ?>
+                <section class="feed-bloco">
+                    <h2>Notícias dos seus favoritos</h2>
+                    <ul class="feed-noticias">
+                        <?php foreach ($noticias as $n): ?>
+                            <li><a href="<?= e($n['link']) ?>" target="_blank" rel="noopener noreferrer nofollow"><strong><?= e($n['titulo']) ?></strong><small><?= e($n['fonte'] ? $n['fonte'] . ' · ' : '') . e(tempoRelativo($n['data'])) ?></small></a></li>
                         <?php endforeach; ?>
                     </ul>
                 </section>

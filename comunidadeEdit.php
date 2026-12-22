@@ -6,7 +6,7 @@ $idUsuario = exigirLoginPagina($conn);
 $comunidade = getComunidadeById($conn, (int)($_GET["idComunidade"] ?? 0));
 
 if(!$comunidade || !isDonoComunidade($conn, $comunidade["id"], $idUsuario)){
-    header("Location: comunidades.php");
+    irPara("comunidades.php");
     exit;
 }
 

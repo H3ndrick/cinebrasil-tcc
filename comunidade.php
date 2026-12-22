@@ -7,7 +7,7 @@
     $comunidade = getComunidadeById($conn, $idComunidade);
 
     if(!$comunidade){
-        header("Location: comunidades.php");
+        irPara("comunidades.php");
         exit();
     }
 

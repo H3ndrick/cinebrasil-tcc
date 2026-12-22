@@ -8,7 +8,7 @@
     $isDono = $comunidade && isDonoComunidade($conn, $idComunidade, $idLogado);
 
     if(!$comunidade || (!$isDono && !isAdmComunidade($conn, $idComunidade, $idLogado))){
-        header("Location: index.php");
+        irPara("index.php");
         exit();
     }
 
@@ -84,7 +84,7 @@
             </div>
 
             <div id="painel-pedidos" role="tabpanel" aria-labelledby="aba-pedidos" hidden>
-                <section class="painel gerenciar-bloco" id="blocoPedidos">
+                <section class="painel gerenciar-bloco" id="blocoPedidos" data-id="<?= (int)$idComunidade ?>">
                     <div class="painel-titulo"><span><i class="bi bi-door-open"></i> Pedidos para entrar</span></div>
                     <div class="pedidos-grid">
                         <?php foreach ($pedidos as $p): ?>

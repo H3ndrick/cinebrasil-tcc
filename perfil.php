@@ -8,7 +8,7 @@ $idUser = isset($_GET["id"]) ? (int)$_GET["id"] : $idLogado;
 $user = getUsuarioById($conn, $idUser);
 
 if(!$user){
-    header("Location: index.php");
+    irPara("index.php");
     exit();
 }
 
@@ -62,6 +62,9 @@ if ($meBloqueou && !isAdm($conn, $idLogado)) {
 // "Postagens" são só as do feed (as de comunidade ficam nas comunidades); quem nunca postou abre em Avaliações
 $postagens = getFeedDoUsuario($conn, $idUser);
 $abas = ['postagens', 'avaliacoes', 'comunidades', 'listas'];
+// "Favoritos" é a quinta aba: só aparece no nav depois de aberta pelo menu ⋯; para os outros, só com o interruptor do dono ligado
+$verFavoritos = !$meBloqueou && !$euBloqueei && podeVerPerfil($conn, $idLogado, $idUser) && podeVerFavoritos($conn, $idLogado, $idUser);
+if ($verFavoritos) $abas[] = 'favoritos';
 $categorias = array_merge($abas, ['seguidores', 'seguindo']); // as abas na ordem do trilho; seguidores/seguindo abrem o modal
 $categoria = in_array($_GET["categoria"] ?? '', $categorias) ? $_GET["categoria"] : ($postagens ? 'postagens' : 'avaliacoes');
 
@@ -119,6 +122,7 @@ include "includes/head.php";
                         <?php $qtdBloqueados = count(getBloqueados($conn, $idLogado)); ?>
                         <ul class="dropdown-menu dropdown-menu-end menu-perfil">
                             <?= itemMenuHtml('link-45deg', 'Compartilhar perfil', ['compartilhar' => "perfil.php?id=$idUser"]) ?>
+                            <?= itemMenuHtml('heart', 'Favoritos', ['abrir-aba' => 'favoritos-perfil']) ?>
                             <?php if ($user["privado"] || !empty($qtdPedidosSeguir)): // conta pública não recebe pedidos ?>
                                 <li><button type="button" class="menu-perfil-item" data-bs-toggle="modal" data-bs-target="#modalPedidos"><span class="menu-perfil-icone"><i class="bi bi-person-plus"></i></span> Pedidos para seguir<?php if (!empty($qtdPedidosSeguir)): ?><span class="menu-perfil-qnt"><?= $qtdPedidosSeguir ?></span><?php endif; ?></button></li>
                             <?php endif; ?>
@@ -131,6 +135,7 @@ include "includes/head.php";
                         <button type="button" class="btn btn-pilula btn-neutro btn-mais" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Mais opções"><i class="bi bi-three-dots"></i></button>
                         <ul class="dropdown-menu dropdown-menu-end menu-perfil">
                             <?= itemMenuHtml('link-45deg', 'Compartilhar perfil', ['compartilhar' => "perfil.php?id=$idUser"]) ?>
+                            <?php if ($verFavoritos) echo itemMenuHtml('heart', 'Favoritos', ['abrir-aba' => 'favoritos-perfil']); ?>
                             <?php if (!$euBloqueei && isFollowing($conn, $idUser, $idLogado)): ?>
                                 <li><button type="button" class="menu-perfil-item" data-remover-seguidor="<?= $idUser ?>"><span class="menu-perfil-icone"><i class="bi bi-person-x"></i></span> Remover seguidor</button></li>
                             <?php endif; ?>
@@ -166,6 +171,7 @@ include "includes/head.php";
             <a class="categoria-perfil<?= $categoria == 'avaliacoes' ? ' ativa' : '' ?>" id="avaliacoes-perfil">Avaliações</a>
             <a class="categoria-perfil<?= $categoria == 'comunidades' ? ' ativa' : '' ?>" id="comunidades-perfil">Comunidades</a>
             <a class="categoria-perfil<?= $categoria == 'listas' ? ' ativa' : '' ?>" id="listas-perfil">Listas</a>
+            <?php if ($verFavoritos): ?><a class="categoria-perfil<?= $categoria == 'favoritos' ? ' ativa' : '' ?>" id="favoritos-perfil"<?= $categoria == 'favoritos' ? '' : ' hidden' ?>>Favoritos</a><?php endif; ?>
             <span class="tabs-indicador" aria-hidden="true"></span>
         </nav>
 
@@ -180,7 +186,7 @@ include "includes/head.php";
         </section>
 
         <section class="page-section perfil-avaliacoes" id="linha-do-tempo">
-            <?php $num = meusNumeros($conn, $idUser); $maior = max($num['dist']) ?: 1; ?>
+            <?php $num = meusNumeros($conn, $idUser, $verFavoritos); $maior = max($num['dist']) ?: 1; ?>
             <aside class="perfil-stats" aria-label="<?= $proprio ? 'Seu cinema' : 'Cinema de ' . e($user["username"]) ?>">
                 <div class="perfil-stats-topo">
                     <div><strong><?= $num['avaliacoes'] ?></strong><small><?= $num['avaliacoes'] == 1 ? 'avaliação' : 'avaliações' ?></small></div>
@@ -283,6 +289,36 @@ include "includes/head.php";
                 <p class="empty-note">Nenhuma lista salva.</p>
             <?php endif; ?>
         </section>
+
+        <?php if ($verFavoritos): $favoritos = favoritosDoUsuario($conn, $idUser); ?>
+        <section class="page-section" id="favoritos">
+            <?php if ($proprio): ?>
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" id="favoritosPublicos" data-favoritos-publicos<?= favoritosPublicos($conn, $idUser) ? ' checked' : '' ?>>
+                    <label class="form-check-label" for="favoritosPublicos">Mostrar meus favoritos para outras pessoas</label>
+                </div>
+            <?php endif; ?>
+            <h2 class="secao-rotulo">Filmes</h2>
+            <?php if ($favoritos['filmes']): ?>
+                <div class="poster-grid mb-4"><?php foreach ($favoritos['filmes'] as $f) echo cardFilme($f); ?></div>
+            <?php else: ?>
+                <p class="empty-note"><?= $proprio ? 'Você ainda não favoritou' : e($user["username"]) . ' ainda não favoritou' ?> nenhum filme.</p>
+            <?php endif; ?>
+            <h2 class="secao-rotulo">Artistas</h2>
+            <?php if ($favoritos['pessoas']): ?>
+                <ul class="elenco favoritos-artistas">
+                    <?php foreach ($favoritos['pessoas'] as $p): ?>
+                        <li><a href="pessoa.php?id=<?= (int)$p['id'] ?>">
+                            <?php if ($p['foto']): ?><img src="<?= e($p['foto']) ?>" alt="" loading="lazy"><?php else: ?><span class="elenco-sem-foto"><i class="bi bi-person"></i></span><?php endif; ?>
+                            <strong><?= e($p['nome']) ?></strong>
+                        </a></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php else: ?>
+                <p class="empty-note"><?= $proprio ? 'Você ainda não favoritou' : e($user["username"]) . ' ainda não favoritou' ?> nenhum artista.</p>
+            <?php endif; ?>
+        </section>
+        <?php endif; ?>
 
         </div>
         </div>
@@ -396,6 +432,7 @@ include "includes/head.php";
 <script src="assets/js/feed/feed.js?v=<?= @filemtime(__DIR__ . '/assets/js/feed/feed.js') ?>"></script>
 <script src="assets/js/comunidade/ordenar.js?v=<?= @filemtime(__DIR__ . '/assets/js/comunidade/ordenar.js') ?>"></script>
 <script src="assets/js/usuario/calendario.js?v=<?= @filemtime(__DIR__ . '/assets/js/usuario/calendario.js') ?>"></script>
+<script src="assets/js/favoritos.js?v=<?= @filemtime(__DIR__ . '/assets/js/favoritos.js') ?>"></script>
 
 <script>
     // seguir/deixar de seguir: vale para o botão do topo e para os cards dos modais

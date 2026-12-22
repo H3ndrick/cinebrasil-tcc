@@ -6,12 +6,12 @@
     $lista = getListaById($conn, (int)($_GET["id"] ?? 0));
 
     if(!$lista || $lista["idCriadorLista"] != $idUsuarioLogado){
-        header("Location: listas.php");
+        irPara("listas.php");
         exit();
     }
     // a watchlist é imutável: só os filmes mudam (pela própria página da lista)
     if($lista["watchlist_de"]){
-        header("Location: lista.php?id=" . (int)$lista["id"]);
+        irPara("lista.php?id=" . (int)$lista["id"]);
         exit();
     }
 

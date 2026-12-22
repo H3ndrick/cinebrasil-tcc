@@ -74,5 +74,5 @@ const botaoAba = document.querySelector(`[data-bs-target="#aba${location.hash.sl
 if (botaoAba) bootstrap.Tab.getOrCreateInstance(botaoAba).show();
 document.querySelectorAll('[data-bs-toggle="tab"]').forEach(b => b.addEventListener('shown.bs.tab', () => {
     const aba = b.dataset.bsTarget.slice(4).toLowerCase();
-    history.replaceState(null, '', aba === 'perfil' ? location.pathname + location.search : `#${aba}`);
+    history.replaceState(null, '', location.pathname + location.search + (aba === 'perfil' ? '' : `#${aba}`));
 }));
