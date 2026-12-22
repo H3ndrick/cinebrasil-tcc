@@ -5,6 +5,7 @@
 
     // ---------- animar uma mudança na página ----------
     // animar(() => el.remove(), lista.children): o que está em "itens" desliza até o lugar novo em vez de pular
+    const deslizando = new WeakMap();
     let nomeados = [], vez = 0;
     const semNome = () => { nomeados.forEach(el => { el.style.viewTransitionName = ''; }); nomeados = []; };
     window.animar = async (mudar, itens = []) => {
@@ -13,11 +14,12 @@
         // no celular quase nenhum card cabe inteiro na tela (e navegador antigo não tem View Transitions): mede antes e depois e anima a diferença
         if (!document.startViewTransition || (innerWidth < 768 && itens.length)) {
             const antes = itens.map(el => [el, el.getBoundingClientRect()]);
+            itens.forEach(el => deslizando.get(el)?.cancel()); // reordenar de novo no meio do caminho: parte de onde o item está
             await mudar();
             antes.forEach(([el, a]) => {
                 if (!el.isConnected) return;
                 const d = el.getBoundingClientRect(), x = a.left - d.left, y = a.top - d.top;
-                if ((x || y) && d.top < innerHeight && d.bottom > 0) el.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { duration: 340, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+                if ((x || y) && d.top < innerHeight && d.bottom > 0) deslizando.set(el, el.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { duration: 340, easing: 'cubic-bezier(.2, .8, .2, 1)' }));
             });
             return;
         }
@@ -218,12 +220,17 @@
 
     // imagem de capa ainda baixando: brilho no lugar e entrada suave quando chega
     const CAPAS = '.poster-container img, .lista-poster, .comu-avatar, .filme-poster img, .elenco img, .review-poster img';
+    const chegando = new IntersectionObserver(es => es.forEach(({ target: img, isIntersecting }) => { // só na tela: brilho fora dela gasta processamento à toa
+        if (!isIntersecting) return;
+        chegando.unobserve(img);
+        if (img.complete) return;
+        const caixa = img.closest('.comu-body') ? null : img.parentElement; // no card de comunidade o pai é o card inteiro
+        const marcar = sim => { img.classList.toggle('baixando', sim); caixa?.classList.toggle('esperando', sim); };
+        marcar(true);
+        ['load', 'error'].forEach(t => img.addEventListener(t, () => marcar(false), { once: true }));
+    }));
     const esperarImagens = raiz => raiz.querySelectorAll?.(CAPAS).forEach(img => {
-        if (img.tagName !== 'IMG' || img.complete || img.classList.contains('baixando')) return;
-        img.classList.add('baixando');
-        const pronta = () => img.classList.remove('baixando');
-        img.addEventListener('load', pronta, { once: true });
-        img.addEventListener('error', pronta, { once: true });
+        if (img.tagName === 'IMG' && !img.complete) chegando.observe(img);
     });
     esperarImagens(document);
     new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(esperarImagens))).observe(document.body, { childList: true, subtree: true });
@@ -251,23 +258,36 @@
             return e.isIntersecting && !novo && e.boundingClientRect.top > 0;
         });
         surgir(chegando.map(e => e.target));
-    });
+    }, { rootMargin: '0px 0px 60px' }); // um pouco antes de aparecer, para não piscar
     document.querySelectorAll(':is(.poster-grid, .listas-grid, .comu-grid, .feed-lista, .usuarios-grid, .pessoas-grid, .review-list, .post-feed, .membros, .notif-pagina) > *').forEach(el => entrada.observe(el));
 
     // no celular o modal é uma folha: arrastar pela parte de cima fecha
     let arrasto;
-    document.addEventListener('touchstart', e => {
+    const comFolha = new WeakSet();
+    document.addEventListener('show.bs.modal', ({ target: modal }) => { // ouvintes só no modal: no documento, atrasariam toda rolagem
+        if (comFolha.has(modal)) return;
+        comFolha.add(modal);
+        modal.addEventListener('touchstart', comecar, { passive: true });
+        modal.addEventListener('touchmove', arrastar, { passive: false });
+        modal.addEventListener('touchend', largar);
+        modal.addEventListener('touchcancel', largar);
+    });
+    const comecar = e => {
         const folha = innerWidth < 576 && e.touches.length === 1 && e.target.closest('.modal.show .modal-content');
         const y = e.touches[0].clientY;
-        if (!folha || e.target.closest('button, a, input, textarea, select') || y - folha.getBoundingClientRect().top > 72) return;
+        let rolado = false;
+        for (let el = e.target; folha && el !== folha.parentElement; el = el.parentElement) rolado ||= el.scrollTop > 0; // já rolou por dentro: puxar é voltar ao começo
+        if (!folha || rolado || e.target.closest('button, a, input, textarea, select') || y - folha.getBoundingClientRect().top > 72) return;
         arrasto = { dialogo: folha.closest('.modal-dialog'), y, dy: 0, hora: e.timeStamp };
-    }, { passive: true });
-    document.addEventListener('touchmove', e => {
+    };
+    const arrastar = e => {
         if (!arrasto) return;
+        const dy = e.touches[0].clientY - arrasto.y;
+        if (dy <= 0 && !arrasto.dy) { if (dy < 0) arrasto = null; return; } // para cima: é rolagem
         e.preventDefault(); // a folha acompanha o dedo; a página não rola junto
-        arrasto.dy = Math.max(0, e.touches[0].clientY - arrasto.y);
+        arrasto.dy = Math.max(0, dy);
         Object.assign(arrasto.dialogo.style, { transition: 'none', transform: `translateY(${arrasto.dy}px)` });
-    }, { passive: false });
+    };
     const largar = e => {
         if (!arrasto) return;
         const { dialogo, dy, hora } = arrasto;
@@ -278,8 +298,6 @@
         dialogo.style.transform = '';
         if (fecha) bootstrap.Modal.getInstance(dialogo.closest('.modal'))?.hide();
     };
-    document.addEventListener('touchend', largar);
-    document.addEventListener('touchcancel', largar);
 
     // a entrada em sequência das grades vale só para a abertura: reordenar ou trocar um trecho não a repete
     setTimeout(() => document.documentElement.classList.add('pronto'), 900);

@@ -96,6 +96,7 @@
         const minha = ++vez;
         // conversa demorando: marca a escolhida e mostra o contorno das bolhas
         const espera = setTimeout(() => {
+            if (minha !== vez) return;
             lista.querySelectorAll('.chat-item').forEach(i => i.classList.toggle('ativa', Number(i.dataset.id) === id));
             if (aberta === id) return;
             guardada ??= [...janela.childNodes];
@@ -107,7 +108,7 @@
         clearTimeout(espera);
         if (minha !== vez) return; // já escolheram outra conversa
         if (!r.sucess) { // devolve a tela como estava, com o rascunho e o que não foi enviado
-            if (guardada) janela.replaceChildren(...guardada);
+            if (guardada) { janela.replaceChildren(...guardada); rolarFim(); }
             guardada = null;
             r.mensagem ? carregarLista() : desenharLista();
             return falhou(r.mensagem);
@@ -143,7 +144,8 @@
 
     async function atualizarAberta() {
         if (!aberta || guardada || janela.querySelector('.chat-msg.pendente')) return; // enviando: o envio mostra a mensagem, sem duplicar
-        const r = await get({ acao: 'mensagens', id: aberta, depois: ultimoId });
+        const antes = vez, r = await get({ acao: 'mensagens', id: aberta, depois: ultimoId });
+        if (antes !== vez) return; // trocaram de conversa enquanto a resposta vinha
         if (!r.sucess) { aberta = null; janela.innerHTML = '<div class="chat-vazio"><i class="bi bi-envelope"></i><p>Esta conversa não está mais disponível.</p></div>'; return carregarLista(); }
         const c = r.conversa;
         if (c.meu_status + c.outro_status + c.bloqueada !== estado) return abrir(aberta); // mudou (aceitou, bloqueou...)

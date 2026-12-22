@@ -9,6 +9,7 @@ document.querySelectorAll('.fileira').forEach(fileira => {
     async function carregar() {
         if (carregando) return;
         carregando = true;
+        fileira.classList.add('carregando');
         pagina = pagina >= total ? 1 : pagina + 1;
         try {
             const dados = await (await fetch(`filmes_pagination.php?page=${pagina}${fonte ? '&' + fonte : ''}`)).json();
@@ -29,6 +30,7 @@ document.querySelectorAll('.fileira').forEach(fileira => {
             else trilho.querySelectorAll('.esq-bloco').forEach(e => e.remove());
         } finally {
             carregando = false;
+            fileira.classList.remove('carregando');
         }
     }
 

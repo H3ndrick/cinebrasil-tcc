@@ -250,12 +250,18 @@
             const slides = document.querySelectorAll('.hero-slide');
             const legendas = document.querySelectorAll('.hero-legenda a');
             if (slides.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            // cada foto só baixa quando está para entrar: a primeira já veio, a próxima espera a página terminar
+            const preparar = i => slides[i % slides.length].classList.add('pronto');
+            preparar(0);
+            addEventListener('load', () => preparar(1));
             let atual = 0;
             setInterval(() => {
                 slides[atual].classList.remove('ativo');
                 legendas[atual]?.classList.remove('ativo');
                 atual = (atual + 1) % slides.length;
                 slides[atual].classList.add('ativo');
+                preparar(atual);
+                preparar(atual + 1);
                 legendas[atual]?.classList.add('ativo');
             }, 5000);
         })();

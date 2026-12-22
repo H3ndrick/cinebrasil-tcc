@@ -50,9 +50,13 @@
 })();
 // navegador sem transição entre páginas (Firefox, iPhone antigo): o CSS faz uma entrada simples. Aqui porque roda antes de a página aparecer
 if (!('onpagereveal' in window)) document.documentElement.classList.add('sem-transicao');
+// vidro desenhado (vidro.js): marcado já aqui para o CSS não baixar as imagens grandes da versão reserva
+if (window.WebGL2RenderingContext && !matchMedia('(prefers-reduced-transparency: reduce)').matches) document.documentElement.classList.add('vidro-gl');
 // sentido da troca de página no celular: voltar no histórico ou ir para uma aba à esquerda da barra entra pela esquerda
 addEventListener('pagereveal', e => {
-    const { from, entry, navigationType } = window.navigation?.activation ?? {};
+    // Safari sem a API navigation: a página anterior vem do referrer, e voltar/avançar conta como voltar
+    const tipo = { back_forward: 'traverse', navigate: 'push' }[performance.getEntriesByType('navigation')[0]?.type] ?? 'reload';
+    const { from, entry, navigationType } = window.navigation?.activation ?? { from: { url: document.referrer, index: 1 }, entry: { url: location.href, index: 0 }, navigationType: tipo };
     if (!e.viewTransition?.types || !from?.url || navigationType === 'reload' || navigationType === 'replace') return;
     const abas = ['index', 'filmes', 'comunidades', 'listas', 'perfil'];
     const [de, para] = [from, entry].map(x => abas.indexOf(paginaDe(new URL(x.url))));

@@ -469,7 +469,7 @@
                 . ($segue ? '<i class="bi bi-person-check-fill"></i> Seguindo' : '<i class="bi bi-person-plus"></i> Seguir') . '</button>'));
         return '<article class="usuario-card" data-usuario="' . (int)$u["id"] . '" data-href="perfil.php?id=' . (int)$u["id"] . '">'
             . '<div class="usuario-card-banner" style="background-image: url(\'' . e(bannerPerfil($u["banner"] ?? '', $u["id"])) . '\')"></div>'
-            . '<a class="usuario-card-perfil" href="perfil.php?id=' . (int)$u["id"] . '"><img src="' . e($u["foto"]) . '" alt=""><strong>' . e($u["username"]) . seloHtml($u["id"]) . '</strong></a>'
+            . '<a class="usuario-card-perfil" href="perfil.php?id=' . (int)$u["id"] . '"><img src="' . e($u["foto"]) . '" alt="" loading="lazy"><strong>' . e($u["username"]) . seloHtml($u["id"]) . '</strong></a>'
             . ($u["bio"] ? '<p>' . e($u["bio"]) . '</p>' : '')
             . ($extraHtml ? '<div class="usuario-card-acoes">' . $acao . $extraHtml . '</div>' : $acao) . '</article>';
     }
