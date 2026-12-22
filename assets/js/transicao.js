@@ -68,5 +68,17 @@
             || (a.target && a.target !== '_self') || a.hasAttribute('download') || a.getAttribute('href').startsWith('#')) return;
         navegando(a.href);
     });
+    // o pôster clicado se transforma no pôster da página do filme (view transition entre páginas, style.css).
+    // O nome entra só na hora da troca: dois elementos com o mesmo nome cancelariam a transição
+    let poster;
+    addEventListener('click', e => { poster = e.target.closest?.('.poster-container, .feed-filme, .review-poster')?.querySelector('img'); }, true);
+    addEventListener('pageswap', async e => {
+        const destino = e.activation?.entry?.url;
+        if (!e.viewTransition || !poster || !destino || !/\/filme(\.php|\/)/.test(new URL(destino).pathname)) return;
+        const img = poster;
+        img.style.viewTransitionName = 'poster';
+        await e.viewTransition.finished.catch(() => {});
+        img.style.viewTransitionName = '';
+    });
     addEventListener('submit', e => { if (!e.defaultPrevented && !e.target.target) navegando(e.target.action); });
 })();
