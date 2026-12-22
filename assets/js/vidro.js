@@ -24,11 +24,11 @@
         vec3 fosco(vec2 q, float r) { // espiral de amostras: borrão redondo, sem os quadrados do mipmap
             float lod = max(0., log2(r / escala * .7));
             vec3 soma = vec3(0.);
-            for (int i = 0; i < 18; i++) {
+            for (int i = 0; i < 24; i++) {
                 float a = float(i) * 2.39996;
-                soma += textureLod(imagem, uvDe(q + vec2(cos(a), sin(a)) * r * sqrt((float(i) + .5) / 18.)), lod).rgb;
+                soma += textureLod(imagem, uvDe(q + vec2(cos(a), sin(a)) * r * sqrt((float(i) + .5) / 24.)), lod).rgb;
             }
-            return soma / 18.;
+            return soma / 24.;
         }
         float caixa(vec2 p, vec2 meio, float r) { vec2 q = abs(p) - meio + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
 
@@ -47,23 +47,23 @@
             float fundo = largura * (altura + 1.5);
             vec2 desloca[3];
             for (int i = 0; i < 3; i++) { // cada cor entorta um pouco diferente
-                vec3 raioLuz = refract(vec3(0., 0., -1.), normal, 1. / (1.44 + .07 * float(i)));
+                vec3 raioLuz = refract(vec3(0., 0., -1.), normal, 1. / (1.42 + .035 * float(i)));
                 desloca[i] = raioLuz.xy / -raioLuz.z * fundo;
             }
-            const float r = 6.;
+            const float r = 12.;
             vec3 v = fosco(p + desloca[1], r);
             if (t < 1.) v = vec3(fosco(p + desloca[0], r).r, v.g, fosco(p + desloca[2], r).b);
 
             // cor viva; só o que é claro demais para texto branco escurece, igual em toda a placa
             float lum = dot(v, vec3(.3, .59, .11));
-            v = max(mix(vec3(lum), v, 1.25), 0.);
-            v *= min(1., pow(.36 / max(lum, .02), .75));
+            v = mix(vec3(lum), v, .88);
+            v *= .86 * min(1., pow(.3 / max(lum, .02), .8));
 
             // luz: fio no contorno (forte de frente para a luz, menor do lado oposto), reflexo largo e brilho no toque
             float frente = dot(g, luz);
             float fio = smoothstep(-2.2, -.7, d) * (1. - smoothstep(-.7, .3, d));
-            v += fio * (.07 + .8 * pow(max(frente, 0.), 2.) + .5 * pow(max(-frente, 0.), 3.));
-            v += pow(u, 3.) * (.2 * pow(max(frente, 0.), 2.) + .1 * pow(max(-frente, 0.), 2.));
+            v += fio * (.05 + .34 * pow(max(frente, 0.), 2.) + .18 * pow(max(-frente, 0.), 3.));
+            v += pow(u, 3.) * (.08 * pow(max(frente, 0.), 2.) + .04 * pow(max(-frente, 0.), 2.));
             v += .05 * (1. - smoothstep(0., tela.y * .55, p.y));
             v += aperto * .14 * exp(-dot(p - ponto, p - ponto) / 9000.);
 
