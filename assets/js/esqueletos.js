@@ -48,3 +48,5 @@
     // blocos soltos, para trechos que carregam dentro da página
     window.esqueletoCartoes = n => vezes(n, cartao);
 })();
+// navegador sem transição entre páginas (Firefox, iPhone antigo): o CSS faz uma entrada simples. Aqui porque roda antes de a página aparecer
+if (!('onpagereveal' in window)) document.documentElement.classList.add('sem-transicao');

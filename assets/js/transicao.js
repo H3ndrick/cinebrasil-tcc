@@ -8,7 +8,17 @@
     let nomeados = [], vez = 0;
     const semNome = () => { nomeados.forEach(el => { el.style.viewTransitionName = ''; }); nomeados = []; };
     window.animar = async (mudar, itens = []) => {
-        if (!document.startViewTransition || parado.matches || document.hidden) return mudar();
+        if (parado.matches || document.hidden) return mudar();
+        if (!document.startViewTransition) { // iPhone e Firefox mais antigos: mede antes e depois e anima a diferença
+            const antes = [...itens].map(el => [el, el.getBoundingClientRect()]);
+            await mudar();
+            antes.forEach(([el, a]) => {
+                if (!el.isConnected) return;
+                const d = el.getBoundingClientRect(), x = a.left - d.left, y = a.top - d.top;
+                if (x || y) el.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { duration: 340, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+            });
+            return;
+        }
         semNome(); // uma animação nova encerra a anterior
         const minha = ++vez;
         nomeados = [...itens].filter(el => { // só o que está inteiro na tela, longe do cabeçalho e da barra de baixo
@@ -44,7 +54,7 @@
         await animar(() => {
             pares.forEach(([atual, novo]) => {
                 atual.replaceChildren(...novo.childNodes);
-                if (novo.hasAttribute('style')) atual.setAttribute('style', novo.getAttribute('style'));
+                novo.hasAttribute('style') ? atual.setAttribute('style', novo.getAttribute('style')) : atual.removeAttribute('style');
             });
             document.dispatchEvent(new Event('partesTrocadas'));
         });
@@ -137,8 +147,12 @@
         // o menu responde no toque, sem esperar a outra página
         const menu = a.closest('.tab-bar, .navbar-nav');
         if (menu && a.matches('.tab-bar a, .nav-link')) {
+            const antigo = menu.querySelector('.active')?.getBoundingClientRect();
             menu.querySelectorAll('.active').forEach(x => x.classList.remove('active'));
             a.classList.add('active');
+            // barra do celular: a pílula desliza do item antigo até o tocado
+            if (antigo && menu.matches('.tab-bar') && !parado.matches) a.animate([{ translate: `${antigo.left - a.getBoundingClientRect().left}px 0` }, { translate: '0 0' }],
+                { duration: 320, easing: 'cubic-bezier(.3, 1.2, .5, 1)', pseudoElement: '::before' });
         }
         navegando(a.href);
     });
@@ -159,9 +173,9 @@
 
     // ---------- pré-carregar o próximo clique ----------
     // com o mouse parado no link (ou o dedo encostado) o navegador já busca a página. Só páginas de leitura: ficam fora
-    // sair, mensagens, busca e pessoa (gastam consulta externa) e formulários. É só o HTML: nenhum script roda antes do clique
+    // sair, mensagens, busca, pessoa e perfil (gastam consulta externa) e formulários. É só o HTML: nenhum script roda antes do clique
     if (HTMLScriptElement.supports?.('speculationrules')) {
-        const PAGINAS = ['index', 'filmes', 'filme', 'listas', 'lista', 'comunidades', 'comunidade', 'perfil', 'post', 'postFeed'];
+        const PAGINAS = ['index', 'filmes', 'filme', 'listas', 'lista', 'comunidades', 'comunidade', 'post', 'postFeed'];
         const regras = JSON.stringify({ prefetch: [{ where: { selector_matches: PAGINAS.map(p => `a[href^="${p}.php"]`).join(', ') }, eagerness: 'moderate' }] });
         let script;
         const ligar = () => {
@@ -211,6 +225,59 @@
     });
     esperarImagens(document);
     new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(esperarImagens))).observe(document.body, { childList: true, subtree: true });
+
+    // ---------- toque ----------
+    // o card cede sob o dedo (no lugar do hover). Classe em vez de :active, que no toque atrasa ou nem chega
+    let tocado, encosta;
+    const soltarCard = () => { clearTimeout(encosta); tocado?.classList.remove('tocado'); tocado = null; };
+    document.addEventListener('pointerdown', e => {
+        soltarCard();
+        const alvo = e.pointerType === 'touch' && e.target.closest('a, button, .poster-container, .lista-card, .comu-card, .review-card, .pessoa-card, .usuario-card, .chat-item, .acao-filme');
+        const card = alvo && alvo.closest('.poster-container, .lista-card, .comu-card, .review-card, .pessoa-card, .usuario-card, .chat-item, .acao-filme');
+        if (!card || (alvo !== card && alvo.matches('button'))) return; // botão dentro do card responde sozinho
+        encosta = setTimeout(() => { tocado = card; card.classList.add('tocado'); }, 50); // rolar a página não aperta o card
+    });
+    ['pointerup', 'pointercancel', 'pagehide'].forEach(t => addEventListener(t, soltarCard));
+
+    // o que está abaixo da dobra entra quando a rolagem chega nele, uma vez só
+    const vistos = new WeakSet();
+    const entrada = new IntersectionObserver(es => {
+        const chegando = es.filter(e => { // o primeiro aviso de cada item só diz onde ele está
+            const novo = !vistos.has(e.target);
+            vistos.add(e.target);
+            if (e.isIntersecting) entrada.unobserve(e.target);
+            return e.isIntersecting && !novo && e.boundingClientRect.top > 0;
+        });
+        surgir(chegando.map(e => e.target));
+    });
+    document.querySelectorAll(':is(.poster-grid, .listas-grid, .comu-grid, .feed-lista, .usuarios-grid, .pessoas-grid, .review-list, .post-feed, .membros, .notif-pagina) > *').forEach(el => entrada.observe(el));
+
+    // no celular o modal é uma folha: arrastar pela parte de cima fecha
+    let arrasto;
+    document.addEventListener('touchstart', e => {
+        const folha = innerWidth < 576 && e.touches.length === 1 && e.target.closest('.modal.show .modal-content');
+        const y = e.touches[0].clientY;
+        if (!folha || e.target.closest('button, a, input, textarea, select') || y - folha.getBoundingClientRect().top > 72) return;
+        arrasto = { dialogo: folha.closest('.modal-dialog'), y, dy: 0, hora: e.timeStamp };
+    }, { passive: true });
+    document.addEventListener('touchmove', e => {
+        if (!arrasto) return;
+        e.preventDefault(); // a folha acompanha o dedo; a página não rola junto
+        arrasto.dy = Math.max(0, e.touches[0].clientY - arrasto.y);
+        Object.assign(arrasto.dialogo.style, { transition: 'none', transform: `translateY(${arrasto.dy}px)` });
+    }, { passive: false });
+    const largar = e => {
+        if (!arrasto) return;
+        const { dialogo, dy, hora } = arrasto;
+        arrasto = null;
+        const fecha = e.type === 'touchend' && (dy > 110 || (dy > 30 && dy / (e.timeStamp - hora) > .5));
+        dialogo.style.transition = '';
+        dialogo.offsetHeight; // aplica a transição antes de soltar: a folha segue de onde o dedo parou
+        dialogo.style.transform = '';
+        if (fecha) bootstrap.Modal.getInstance(dialogo.closest('.modal'))?.hide();
+    };
+    document.addEventListener('touchend', largar);
+    document.addEventListener('touchcancel', largar);
 
     // a entrada em sequência das grades vale só para a abertura: reordenar ou trocar um trecho não a repete
     setTimeout(() => document.documentElement.classList.add('pronto'), 900);

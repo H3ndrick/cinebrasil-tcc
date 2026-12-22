@@ -23,7 +23,7 @@
     $tituloPagina ??= ['app' => 'Instalar o app', 'busca' => 'Buscar', 'cadastro' => 'Criar conta', 'cadastroComunidades' => 'Criar comunidade',
         'comentariosRetidos' => 'Comentários retidos', 'comunidadeEdit' => 'Editar comunidade', 'comunidades' => 'Comunidades', 'criarLista' => 'Criar lista',
         'denuncias' => 'Denúncias', 'editarLista' => 'Editar lista', 'editarPerfil' => 'Configurações', 'esqueciSenha' => 'Recuperar senha', 'filmes' => 'Filmes',
-        'gerenciarComunidade' => 'Gerenciar comunidade', 'listas' => 'Listas', 'login' => 'Entrar', 'mensagens' => 'Mensagens', 'notificacoes' => 'Notificações',
+        'gerenciarComunidade' => 'Gerenciar comunidade', 'listas' => 'Listas', 'login' => 'Entrar', 'login2fa' => 'Verificação em duas etapas', 'verificarEmail' => 'Confirmar e-mail', 'sucessoCadastro' => 'Conta criada', 'mensagens' => 'Mensagens', 'notificacoes' => 'Notificações',
         'post' => 'Publicação', 'postFeed' => 'Post', 'publicarComunidade' => 'Nova publicação', 'redefinirSenha' => 'Nova senha', 'sugestoes' => 'Sugestões e catálogo',
         'termos' => 'Termos e privacidade', 'usuarios' => 'Usuários'][$paginaScript] ?? '';
     ?>
@@ -41,6 +41,7 @@
     <script src="assets/js/util.js"></script>
     <script src="assets/js/esqueletos.js?v=<?= @filemtime(__DIR__ . '/../assets/js/esqueletos.js') ?>"></script>
     <script src="assets/js/transicao.js?v=<?= @filemtime(__DIR__ . '/../assets/js/transicao.js') ?>" defer></script>
+    <script src="assets/js/vidro.js?v=<?= @filemtime(__DIR__ . '/../assets/js/vidro.js') ?>" defer></script>
     <script src="assets/js/menu.js?v=<?= @filemtime(__DIR__ . '/../assets/js/menu.js') ?>" defer></script>
     <script src="assets/js/mencoes.js?v=<?= @filemtime(__DIR__ . '/../assets/js/mencoes.js') ?>" defer></script>
     <?php if ($_SERVER['REQUEST_METHOD'] === 'GET' && !$jaLimpa): ?><script>history.replaceState(history.state, '', <?= json_encode($urlLimpa) ?> + location.hash);</script><?php endif; ?>
