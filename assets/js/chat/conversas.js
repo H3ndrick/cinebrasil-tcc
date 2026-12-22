@@ -91,17 +91,28 @@
             </form>`;
     }
 
+    let vez = 0, guardada = null; // guardada: a conversa que estava na tela, enquanto o contorno ocupa o lugar dela
     async function abrir(id) {
+        const minha = ++vez;
         // conversa demorando: marca a escolhida e mostra o contorno das bolhas
         const espera = setTimeout(() => {
             lista.querySelectorAll('.chat-item').forEach(i => i.classList.toggle('ativa', Number(i.dataset.id) === id));
-            if (aberta !== id) janela.innerHTML = `<div class="chat-mensagens esq-bolhas" aria-hidden="true">${'<i class="esq-bloco"></i>'.repeat(6)}</div>`;
+            if (aberta === id) return;
+            guardada ??= [...janela.childNodes];
+            janela.innerHTML = `<div class="chat-mensagens esq-bolhas" aria-hidden="true">${'<i class="esq-bloco"></i>'.repeat(6)}</div>`;
         }, 120);
         let r;
         try { r = await get({ acao: 'mensagens', id }); }
-        catch { janela.innerHTML = VAZIO; return falhou(); }
-        finally { clearTimeout(espera); }
-        if (!r.sucess) return;
+        catch { r = {}; } // sem rede
+        clearTimeout(espera);
+        if (minha !== vez) return; // já escolheram outra conversa
+        if (!r.sucess) { // devolve a tela como estava, com o rascunho e o que não foi enviado
+            if (guardada) janela.replaceChildren(...guardada);
+            guardada = null;
+            r.mensagem ? carregarLista() : desenharLista();
+            return falhou(r.mensagem);
+        }
+        guardada = null;
         const c = r.conversa;
         aberta = id;
         ultimoId = r.mensagens.length ? r.mensagens[r.mensagens.length - 1].id : 0;
@@ -131,13 +142,14 @@
     const rolarFim = () => { const m = document.getElementById('chatMensagens'); if (m) m.scrollTop = m.scrollHeight; };
 
     async function atualizarAberta() {
-        if (!aberta || janela.querySelector('.chat-msg.pendente')) return; // enviando: o envio mostra a mensagem, sem duplicar
+        if (!aberta || guardada || janela.querySelector('.chat-msg.pendente')) return; // enviando: o envio mostra a mensagem, sem duplicar
         const r = await get({ acao: 'mensagens', id: aberta, depois: ultimoId });
         if (!r.sucess) { aberta = null; janela.innerHTML = '<div class="chat-vazio"><i class="bi bi-envelope"></i><p>Esta conversa não está mais disponível.</p></div>'; return carregarLista(); }
         const c = r.conversa;
         if (c.meu_status + c.outro_status + c.bloqueada !== estado) return abrir(aberta); // mudou (aceitou, bloqueou...)
         if (!r.mensagens.length) return;
         const caixa = document.getElementById('chatMensagens');
+        if (!caixa) return; // outra conversa está abrindo
         const noFim = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 80;
         caixa.querySelector('.chat-lista-vazia')?.remove();
         // o envio chegou ao servidor mas a resposta se perdeu: a cópia real substitui a bolha "tentar de novo"
