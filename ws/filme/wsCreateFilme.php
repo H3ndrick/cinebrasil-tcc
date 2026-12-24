@@ -5,10 +5,11 @@
         $idFilme = (int)($_POST["id"] ?? 0);
         $conn = connect();
 
-        if($idFilme <= 0 || chatSql($conn, "SELECT 1 FROM filmes_removidos WHERE id = ?", "i", $idFilme)){
+        // quem está no catálogo vem primeiro: o repetido pode ter sido removido e o original continuar aqui
+        if($idFilme > 0 && ($existente = idFilmeNoSite($conn, $idFilme))){
+            $response = ['sucess' => true, 'mensagem' => 'Filme já foi cadastrado anteriormente no sistema', 'idFilme' => $existente];
+        } else if($idFilme <= 0 || chatSql($conn, "SELECT 1 FROM filmes_removidos WHERE id = ?", "i", $idFilme)){
             $response = ['sucess' => false, 'mensagem' => 'Este filme não está disponível no CineBrasil.'];
-        } else if(filmeJaCadastrado($conn, $idFilme)){
-            $response = ['sucess' => true, 'mensagem' => 'Filme já foi cadastrado anteriormente no sistema', 'idFilme' => $idFilme];
         } else {
             // os dados vêm direto do TMDb, nunca do cliente
             $filme = tmdbGet("movie/$idFilme");

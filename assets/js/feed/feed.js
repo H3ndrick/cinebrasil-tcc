@@ -87,11 +87,14 @@
         };
         const carregar = async () => {
             carregando = mais.disabled = true;
+            let tirar = () => {};
             const vistos = new Set(lista.querySelectorAll('.feed-item:not(.hidden)'));
             try {
                 if (!lista.querySelector('.feed-item.hidden')) { // não há escondidos: busca no servidor
                     const antes = [...lista.querySelectorAll('.feed-item')].pop()?.dataset.data || '';
+                    tirar = esqueletoEspera(lista, 'postFeed', 3, 'feed-lista');
                     const r = await (await fetch(`${WS}?acao=mais&antes=${encodeURIComponent(antes)}`)).json();
+                    tirar();
                     if (!r.sucess) throw new Error(r.mensagem); // sessão expirada: não insere nada
                     lista.insertAdjacentHTML('beforeend', r.html || '');
                     acabou = r.fim;
@@ -99,7 +102,7 @@
                 visiveis += PASSO_CELULAR;
                 mostrar();
                 surgir([...lista.querySelectorAll('.feed-item:not(.hidden)')].filter(i => !vistos.has(i)));
-            } finally { carregando = mais.disabled = false; }
+            } finally { tirar(); carregando = mais.disabled = false; }
         };
         mostrar();
         mais.addEventListener('click', () => carregar().catch(err => falhou(err.message)));

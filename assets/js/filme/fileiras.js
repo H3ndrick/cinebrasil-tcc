@@ -4,7 +4,11 @@ document.querySelectorAll('.fileira').forEach(fileira => {
     const trilho = fileira.querySelector('.carrossel-trilho');
     const fonte = fileira.dataset.fonte;
     let pagina = 0, total = 1, carregando = false;
-    trilho.innerHTML = '<span class="poster-container esq-bloco" aria-hidden="true"></span>'.repeat(8); // esqueleto até a primeira página chegar
+    // esqueleto até a primeira página chegar
+    trilho.innerHTML = '<esq-b class="poster-container" aria-hidden="true"></esq-b>'.repeat(8);
+    trilho.classList.add('esq-trecho');
+    trilho.style.cssText = esqueletoFase();
+    const tirarEsqueleto = () => { if (trilho.classList.contains('esq-trecho')) { trilho.classList.remove('esq-trecho'); trilho.replaceChildren(); } };
 
     async function carregar() {
         if (carregando) return;
@@ -13,7 +17,7 @@ document.querySelectorAll('.fileira').forEach(fileira => {
         pagina = pagina >= total ? 1 : pagina + 1;
         try {
             const dados = await (await fetch(`filmes_pagination.php?page=${pagina}${fonte ? '&' + fonte : ''}`)).json();
-            trilho.querySelectorAll('.esq-bloco').forEach(e => e.remove());
+            tirarEsqueleto();
             total = Math.min(dados.total_pages || 1, 500); // o TMDb não serve além da página 500
             if (dados.sem_gosto) return fileira.remove(); // sem gênero nem avaliação positiva: não há "Para você"
             const filmes = (dados.results || []).filter(f => f.poster_path || f.poster_url);
@@ -26,8 +30,8 @@ document.querySelectorAll('.fileira').forEach(fileira => {
                 </button>`).join(''));
             if (pagina === 1 && !antes) surgir(trilho.children);
         } catch {
+            tirarEsqueleto();
             if (pagina === 1) trilho.innerHTML = '<p class="empty-note">Não foi possível carregar agora.</p>';
-            else trilho.querySelectorAll('.esq-bloco').forEach(e => e.remove());
         } finally {
             carregando = false;
             fileira.classList.remove('carregando');

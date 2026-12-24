@@ -93,6 +93,11 @@ document.addEventListener('DOMContentLoaded', () => {
             return false;
         }
 
+        if (file.size > 10 * 1024 * 1024) {
+            erroFoto.textContent = 'A foto pode ter no máximo 10 MB.';
+            return false;
+        }
+
         erroFoto.textContent = '';
         return true;
     }
@@ -137,6 +142,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.getElementById('erroCadastro').textContent = data.mensagem;
             }
         })
-        .catch(error => console.error(error));
+        .catch(() => { document.getElementById('erroCadastro').textContent = 'Não foi possível criar a conta agora. Tente de novo.'; });
     }
 });

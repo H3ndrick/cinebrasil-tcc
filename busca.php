@@ -3,9 +3,9 @@ include "includes/functions.php";
 include "includes/head.php";
 include "includes/header.php";
 
-$q = mb_substr(trim($_GET["q"] ?? ''), 0, 100);
+$q = is_string($_GET["q"] ?? null) ? mb_substr(trim($_GET["q"]), 0, 100) : ''; // ?q[]=x chega como lista
 $tipos = ['filmes' => ['Filmes', 'camera-reels'], 'usuarios' => ['Usuários', 'person'], 'listas' => ['Listas', 'collection'], 'comunidades' => ['Comunidades', 'people'], 'pessoas' => ['Elenco e direção', 'person-video3']];
-$tipo = isset($tipos[$_GET["tipo"] ?? '']) ? $_GET["tipo"] : 'filmes';
+$tipo = is_string($_GET["tipo"] ?? null) && isset($tipos[$_GET["tipo"]]) ? $_GET["tipo"] : 'filmes';
 
 $resultados = ['filmes' => null];
 $pessoasFalhou = false;
@@ -48,13 +48,16 @@ if ($q !== '') {
         <?php endforeach; ?>
     </nav>
 
+    <p class="visually-hidden" id="buscaAviso" aria-live="polite"></p>
+    <!-- busca.js troca o que está aqui dentro conforme a digitação -->
+    <div id="buscaResultado">
     <?php if ($q === ''): ?>
         <p class="empty-note">Procure por filme, usuário, lista, comunidade ou artista.</p>
     <?php elseif ($tipo === 'filmes'): ?>
-        <div id="buscaFilmes" class="poster-grid poster-mosaico" data-q="<?= e($q) ?>"><?= str_repeat('<span class="poster-container esq-bloco" aria-hidden="true"></span>', 12) ?></div>
-        <p class="empty-note" id="buscaFilmesNota" hidden></p>
+        <noscript><p class="empty-note">Ative o JavaScript para buscar filmes.</p></noscript>
+        <script>document.getElementById('buscaResultado').innerHTML = esqueletoTrecho('filmes');</script>
     <?php elseif ($pessoasFalhou): ?>
-        <p class="empty-note">Não foi possível buscar agora.</p>
+        <div class="empty-note"><p>Não foi possível buscar agora.</p><a class="btn btn-pilula btn-neutro" href="busca.php?tipo=pessoas&q=<?= urlencode($q) ?>" data-tentar>Tentar de novo</a></div>
     <?php elseif (!$resultados[$tipo]): ?>
         <p class="empty-note">Nada encontrado.</p>
     <?php elseif ($tipo === 'pessoas'): ?>
@@ -83,34 +86,13 @@ if ($q !== '') {
     <?php else: ?>
         <div class="comu-grid"><?php foreach ($resultados['comunidades'] as $c) echo cardComunidadeHtml($conn, $c); ?></div>
     <?php endif; ?>
+    </div>
 </main>
 
 <?php include "includes/footer.php"; ?>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
 <script src="assets/js/filme/createFilme.js"></script>
 <script src="assets/js/cards.js?v=<?= @filemtime(__DIR__ . '/assets/js/cards.js') ?>"></script>
-<script>
-    (async () => {
-        const grade = document.getElementById('buscaFilmes');
-        if (!grade) return;
-        const nota = document.getElementById('buscaFilmesNota');
-        try {
-            const dados = await (await fetch(`filmes_search.php?query=${encodeURIComponent(grade.dataset.q)}`)).json();
-            const filmes = (dados.results || []).filter(f => f.poster_path || f.poster_url);
-            grade.innerHTML = filmes.map(f => `
-                <button type="button" class="poster-container" data-tmdb="${f.id}" aria-label="${esc(f.title)}">
-                    <img src="${esc(f.poster_url || 'https://image.tmdb.org/t/p/w500' + f.poster_path)}" alt="" loading="lazy">
-                    <span class="overlay"><strong>${esc(f.title)}</strong><small>${esc((f.release_date || '').slice(0, 4))}</small></span>
-                </button>`).join('');
-            nota.textContent = 'Nenhum filme brasileiro encontrado.';
-            nota.hidden = filmes.length > 0;
-        } catch {
-            grade.innerHTML = '';
-            nota.hidden = false;
-            nota.textContent = 'Não foi possível buscar agora.';
-        }
-        grade.addEventListener('click', e => { const c = e.target.closest('[data-tmdb]'); if (c) cadastrarFilme(c.dataset.tmdb); });
-    })();
-</script>
+<script src="assets/js/busca.js?v=<?= @filemtime(__DIR__ . '/assets/js/busca.js') ?>"></script>
 </body>
 </html>

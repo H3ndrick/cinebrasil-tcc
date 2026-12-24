@@ -18,10 +18,9 @@ async function removerUsuarioComunidade(idComunidade, idUsuario){
     })
     .then(data => {
 
-        if(data.sucess){
+        if(!data.sucess) falhou(data.mensagem);
+        else {
             removerSuave(document.getElementById(`tr-usuario-${idUsuario}`));
         }
-    }).catch(error => {
-        return;
-    });
+    }).catch(() => falhou('Não foi possível remover agora.'));
 }

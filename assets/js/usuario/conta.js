@@ -9,8 +9,9 @@ function mostrarMensagem(texto, ok) {
 async function acaoConta(dados) {
     const formData = new FormData();
     Object.entries(dados).forEach(([chave, valor]) => formData.append(chave, valor));
-    const resposta = await fetch('ws/usuario/wsConta.php', { method: 'POST', body: formData });
-    return resposta.json();
+    // sem rede ou resposta estranha: a mesma forma de erro que o servidor devolve
+    return fetch('ws/usuario/wsConta.php', { method: 'POST', body: formData }).then(r => r.json())
+        .catch(() => ({ success: false, mensagem: 'Não foi possível concluir agora. Tente de novo.' }));
 }
 
 document.getElementById('btnReenviarConfirmacao')?.addEventListener('click', async () => {

@@ -12,8 +12,9 @@
             responderJson(['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.']);
         }
 
-        $capa = salvarImagemUpload($_FILES["capa"] ?? null, "uploads/comunidades/capas") ?? "uploads/comunidades/capas/fotoCapaVazia.png";
-        $banner = salvarImagemUpload($_FILES["banner"] ?? null, "uploads/comunidades/banners") ?? "uploads/comunidades/banners/bannerVazio.png";
+        $imagens = imagensDoFormulario(['capa' => "uploads/comunidades/capas", 'banner' => "uploads/comunidades/banners"]);
+        $capa = $imagens['capa'] ?? "uploads/comunidades/capas/fotoCapaVazia.png";
+        $banner = $imagens['banner'] ?? "uploads/comunidades/banners/bannerVazio.png";
 
         $idComunidade = createComunidade($conn, mb_substr($titulo, 0, 255), mb_substr($descricao, 0, 255), $idUser, $idUser, date("Y-m-d H:i:s"), $capa, $banner);
         if($idComunidade){

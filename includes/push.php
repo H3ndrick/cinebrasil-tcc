@@ -60,6 +60,7 @@ function despacharPush(){
         if (!headers_sent()) { header('Connection: close'); header('Content-Length: ' . strlen($corpo)); }
         echo $corpo;
         flush();
+        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); // PHP-FPM só solta a resposta no fim: sem isto quem votou esperaria o envio
         enviarPush(connect(), array_keys($GLOBALS['pushFila']), $chaves); // conexão nova: a da ação pode já estar fechada
     } catch (Throwable $erro) {
         error_log('push: ' . $erro->getMessage());
@@ -72,30 +73,25 @@ function enviarPush($conn, $ids, $chaves){
         JOIN usuario_token t ON t.id_usuario = p.id_usuario AND t.token = p.token AND t.data_expiracao > NOW()
         WHERE p.id_usuario IN (" . implode(',', array_map('intval', $ids)) . ")");
 
-    $multi = curl_multi_init();
-    $jwts = $envios = [];
-    foreach ($inscricoes as $inscricao) {
-        if (!endpointPushValido($inscricao['endpoint'])) continue;
-        $audiencia = 'https://' . parse_url($inscricao['endpoint'], PHP_URL_HOST);
+    // um por vez na mesma conexão (a hospedagem bloqueia curl_multi_*), com teto de tempo: há servidor que só solta a página no fim
+    $ch = curl_init();
+    $fim = microtime(true) + 5;
+    $jwts = [];
+    foreach ($inscricoes as $i => ['id' => $id, 'endpoint' => $endpoint]) {
+        if (microtime(true) > $fim) {
+            error_log('push: tempo esgotado, ' . (count($inscricoes) - $i) . ' aparelho(s) sem aviso');
+            break;
+        }
+        if (!endpointPushValido($endpoint)) continue;
+        $audiencia = 'https://' . parse_url($endpoint, PHP_URL_HOST);
         $jwts[$audiencia] ??= jwtVapid($audiencia, $chaves['private']);
-        $ch = curl_init($inscricao['endpoint']);
-        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => '', CURLOPT_RETURNTRANSFER => true,
+        curl_setopt_array($ch, [CURLOPT_URL => $endpoint, CURLOPT_POST => true, CURLOPT_POSTFIELDS => '', CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT_MS => 1500, CURLOPT_TIMEOUT_MS => 3000, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
             CURLOPT_HTTPHEADER => ["Authorization: vapid t={$jwts[$audiencia]}, k={$chaves['public']}", 'TTL: 86400', 'Urgency: high', 'Content-Length: 0']]);
-        curl_multi_add_handle($multi, $ch);
-        $envios[$inscricao['id']] = $ch;
-    }
-    do {
-        $status = curl_multi_exec($multi, $ativos);
-        if ($ativos && curl_multi_select($multi, 0.5) === -1) usleep(50000);
-    } while ($ativos && $status === CURLM_OK);
-
-    foreach ($envios as $id => $ch) {
+        curl_exec($ch);
         $codigo = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         // inscrição morta. A recém-criada fica: a FCM responde 410 por alguns segundos até ela se propagar
         if ($codigo === 404 || $codigo === 410) chatSql($conn, "DELETE FROM push_inscricoes WHERE id = ? AND criado_em < NOW() - INTERVAL 1 MINUTE", "i", $id);
-        elseif ($codigo < 200 || $codigo >= 300) error_log("push: HTTP $codigo (inscrição $id)");
-        curl_multi_remove_handle($multi, $ch);
+        elseif ($codigo < 200 || $codigo >= 300) error_log("push: HTTP $codigo " . curl_error($ch) . " (inscrição $id)");
     }
-    curl_multi_close($multi);
 }

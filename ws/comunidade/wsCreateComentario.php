@@ -14,6 +14,8 @@
             $response = ['sucess' => false, 'mensagem' => 'O comentário pode ter no máximo 500 caracteres.'];
         } else if($postPai && !podeVerPost($conn, $postPai, $idUser)){
             $response = ['sucess' => false, 'mensagem' => 'Você não tem acesso a esta publicação.'];
+        } else if($postPai && $postPai["elemento_pai_id"]){
+            $response = ['sucess' => false, 'mensagem' => 'Só dá para comentar em publicações, não em outro comentário.'];
         } else if($postPai && isPostRetido($conn, $postPai["id"])){
             $response = ['sucess' => false, 'mensagem' => 'Esta publicação está em revisão pela moderação.'];
         } else if($comentario === '' || !$postPai){

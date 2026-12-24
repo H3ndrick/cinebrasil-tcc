@@ -12,10 +12,10 @@
     $idUrl = isset($resto[$paramId]) && is_string($resto[$paramId]) && ctype_digit($resto[$paramId]) && in_array($paginaScript, ['filme', 'perfil', 'lista', 'comunidade', 'pessoa', 'postFeed', 'editarLista', 'gerenciarComunidade', 'post', 'comunidadeEdit', 'publicarComunidade']) ? $resto[$paramId] : null;
     if ($idUrl !== null) unset($resto[$paramId]);
     $urlLimpa = $baseHref . ($paginaScript === 'index' ? '' : $paginaScript . ($idUrl !== null ? "/$idUrl" : '')) . ($resto ? '?' . http_build_query($resto) : '');
-    $jaLimpa = !preg_match('/\.php|[?&](id|idPost|idComunidade)=/', $_SERVER['REQUEST_URI']);
+    $jaLimpa = $paginaScript === '404' || !preg_match('/\.php|[?&](id|idPost|idComunidade)=/', $_SERVER['REQUEST_URI']);
     ?>
     <base href="<?= e($baseHref) ?>">
-    <meta name="pagina-php" content="<?= e(basename($_SERVER["SCRIPT_NAME"]) . (empty($_SERVER["QUERY_STRING"]) ? '' : '?' . $_SERVER["QUERY_STRING"])) ?>">
+    <meta name="pagina-php" content="<?= e($paginaScript === '404' ? 'index.php' : basename($_SERVER["SCRIPT_NAME"]) . (empty($_SERVER["QUERY_STRING"]) ? '' : '?' . $_SERVER["QUERY_STRING"])) ?>">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#13141b">
     <?php

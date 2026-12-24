@@ -41,13 +41,22 @@
         case 'mensagens': // abre ou atualiza (depois = id da última que a tela já tem) e marca como lida
             $c = $minha($_GET["id"] ?? 0);
             // convidado de grupo só vê o histórico depois de aceitar
-            $msgs = $c["grupo"] && $c["status"] !== 'aceito' ? [] : array_reverse(getMensagens($conn, $c["id"], (int)($_GET["depois"] ?? 0)));
-            if ($msgs) chatSql($conn, "UPDATE conversa_membros SET lida_ate = GREATEST(lida_ate, ?) WHERE id_conversa = ? AND id_usuario = ?", "iii", end($msgs)["id"], $c["id"], $eu);
-            responderJson(['sucess' => true, 'conversa' => $publica($c), 'mensagens' => $msgs]);
+            $msgs = $c["grupo"] && $c["status"] !== 'aceito' ? [] : getMensagens($conn, $c["id"], (int)($_GET["depois"] ?? 0));
+            // a data só entra no que se pode revelar: aceitar ou desbloquear depois não conta quando foi lida
+            $data = $c["status"] === 'aceito' && !$c["bloqueada"] ? ', visto_em = NOW()' : '';
+            if ($msgs) chatSql($conn, "UPDATE conversa_membros SET lida_ate = ?$data WHERE id_conversa = ? AND id_usuario = ? AND lida_ate < ?", "iiii", end($msgs)["id"], $c["id"], $eu, end($msgs)["id"]);
+            $r = ['sucess' => true, 'conversa' => $publica($c), 'mensagens' => $msgs, 'visto' => vistoConversa($conn, $c, $eu)];
+            // desde = primeira mensagem na tela: devolve as que ainda existem, para a tela tirar as apagadas
+            // (lidas depois das novas: a que chegar no meio só sobra aqui, não some de lá)
+            $desde = (int)($_GET["desde"] ?? 0);
+            if ($desde > 0 && !($c["grupo"] && $c["status"] !== 'aceito')) $r['ids'] = array_column(chatSql($conn, "SELECT id FROM mensagens WHERE id_conversa = ? AND id >= ?", "ii", $c["id"], $desde), 'id');
+            responderJson($r);
 
         case 'enviar':
             $c = $minha($_POST["id"] ?? 0);
-            $texto = trim(str_replace("\r\n", "\n", $_POST["texto"] ?? '')); // o FormData manda a quebra de linha como \r\n: conta 1, como no navegador
+            $texto = $_POST["texto"] ?? '';
+            if (!is_string($texto)) $erro('Texto inválido.');
+            $texto = trim(str_replace("\r\n", "\n", $texto)); // o FormData manda a quebra de linha como \r\n: conta 1, como no navegador
             if (!mb_check_encoding($texto, 'UTF-8')) $erro('Texto inválido.');
             if ($texto === '') $erro('Escreva uma mensagem.');
             if (mb_strlen($texto) > 500) $erro('A mensagem pode ter no máximo 500 caracteres.');
@@ -58,6 +67,11 @@
             $uid = is_string($_POST["uid"] ?? null) && preg_match('/^[0-9a-f-]{36}$/', $_POST["uid"]) ? $_POST["uid"] : null;
             $id = enviarMensagem($conn, $c["id"], $eu, $texto, $uid);
             responderJson(['sucess' => true, 'id' => $id]);
+
+        case 'apagar': // só quem escreveu; some para todos, também em conversa bloqueada ou ainda não aceita
+            $c = $minha($_POST["id"] ?? 0);
+            if (!chatSql($conn, "DELETE FROM mensagens WHERE id = ? AND id_conversa = ? AND id_usuario = ?", "iii", (int)($_POST["mensagem"] ?? 0), $c["id"], $eu)) $erro('Mensagem não encontrada.', 404);
+            responderJson(['sucess' => true]);
 
         case 'iniciar': // conversa privada com alguém (nova vira solicitação para a outra pessoa)
             $outro = (int)($_POST["idUsuario"] ?? 0);

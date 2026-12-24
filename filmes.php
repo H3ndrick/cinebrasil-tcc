@@ -3,7 +3,7 @@ include "includes/functions.php";
 
 // busca antiga (?query=) agora vive na busca geral
 if (isset($_GET["query"])) {
-    header("Location: busca.php?tipo=filmes&q=" . urlencode($_GET["query"]));
+    header("Location: busca.php?tipo=filmes&q=" . urlencode(is_string($_GET["query"]) ? $_GET["query"] : ''));
     exit();
 }
 

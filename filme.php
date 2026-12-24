@@ -6,6 +6,11 @@
     $filme = getFilmeById($conn, $idFilme);
 
     if(!$filme){
+        // id do TMDb de um filme que está aqui com outro id (link antigo do repetido): leva para ele de vez
+        if($original = idFilmeNoSite($conn, $idFilme)){
+            http_response_code(301);
+            irPara("filme/$original");
+        }
         irPara("filmes.php");
         exit();
     }
@@ -92,7 +97,8 @@
                         <button type="button" role="tab" data-ordem="recentes" aria-selected="false">Recentes</button>
                     </div>
                 </div>
-                <div id="container-avaliacoes-filme" class="limitada" data-rotulo="Mostrar mais análises"><?= str_repeat('<div class="esq-card" aria-hidden="true"><i class="esq-bloco esq-foto"></i><span><i class="esq-bloco esq-linha"></i><i class="esq-bloco esq-linha"></i></span></div>', 2) ?></div>
+                <div id="container-avaliacoes-filme" class="limitada" data-rotulo="Mostrar mais análises"></div>
+                <script>document.getElementById('container-avaliacoes-filme').innerHTML = esqueletoTrecho('analise', 2);</script>
             </section>
             </div>
 
@@ -228,7 +234,7 @@
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
                     </div>
                     <div class="modal-body">
-                        <div id="listasUsuarioContainer" class="scrollable-div"><span class="esq-bloco esq-linha" aria-hidden="true"></span><span class="esq-bloco esq-linha" aria-hidden="true"></span></div>
+                        <div id="listasUsuarioContainer" class="scrollable-div"></div>
                         <div class="d-flex gap-2 mt-3">
                             <input type="text" id="novaListaTitulo" class="form-control" placeholder="Nova lista">
                             <button class="btn btn-outline-light" id="btnCriarLista" aria-label="Criar lista"><i class="bi bi-plus-lg"></i></button>

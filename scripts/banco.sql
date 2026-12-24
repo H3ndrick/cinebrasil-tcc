@@ -329,6 +329,7 @@ CREATE TABLE IF NOT EXISTS conversa_membros (
   id_usuario INT NOT NULL,
   status VARCHAR(10) NOT NULL DEFAULT 'pendente',
   lida_ate INT NOT NULL DEFAULT 0,
+  visto_em DATETIME NULL, -- quando leu, enviar não conta (migration 012)
   PRIMARY KEY (id_conversa, id_usuario),
   FOREIGN KEY (id_conversa) REFERENCES conversas(id) ON DELETE CASCADE,
   FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE

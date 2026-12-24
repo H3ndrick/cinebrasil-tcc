@@ -8,14 +8,17 @@ const divErroTituloLista = document.getElementById('tituloNovaListaError');
 
 document.addEventListener("DOMContentLoaded", (e) => {
     // sem relatedTarget é o confirmar() devolvendo o modal: recarregar apagaria as marcações
-    modal.addEventListener('show.bs.modal', e => { if (e.relatedTarget) getListas(); });
+    modal.addEventListener('show.bs.modal', e => {
+        if (!e.relatedTarget) return;
+        listasContainer.innerHTML = esqueletoTrecho('escolha', 4);
+        btnSalvar.disabled = true; // salvar sem as caixas na tela tiraria o filme de todas as listas
+        getListas();
+    });
     btnCriarLista.addEventListener('click', createLista);
     btnSalvar.addEventListener('click', salvarAlteracoes);
 });
 
 function getListas(){
-    //listasContainer.innerHTML = 'Carregando listas...';
-
     fetch(`${baseUrl}lista/wsGetLista.php`, {
         'method' : 'GET'
     }).then(response => {
@@ -25,6 +28,7 @@ function getListas(){
         return response.json();
     })
     .then(data => {
+        btnSalvar.disabled = false;
         if(data.listas.length == 0){
             listasContainer.innerHTML = '<p>Você ainda não tem listas criadas.</p>';
             return;
@@ -42,7 +46,8 @@ function getListas(){
 
         return;
     }).catch(error => {
-        return;
+        listasContainer.innerHTML = '<p class="empty-note">Não foi possível carregar suas listas agora.</p>';
+        btnSalvar.disabled = true;
     });
 
 }

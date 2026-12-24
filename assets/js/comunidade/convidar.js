@@ -28,7 +28,7 @@
         const dados = new FormData();
         dados.append('idComunidade', ID);
         dados.append('usuario', b.dataset.convidar);
-        const r = await (await fetch('ws/comunidade/wsConvidarComunidade.php', { method: 'POST', body: dados })).json();
+        const r = await fetch('ws/comunidade/wsConvidarComunidade.php', { method: 'POST', body: dados }).then(x => x.json()).catch(() => ({ mensagem: 'Não foi possível convidar agora.' }));
         b.outerHTML = r.sucess ? '<span class="convidar-feito"><i class="bi bi-check2"></i> Convidado</span>' : `<span class="text-danger small">${esc(r.mensagem)}</span>`;
     });
     document.getElementById('modalConvidar')?.addEventListener('shown.bs.modal', () => campo.focus());

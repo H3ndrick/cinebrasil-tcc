@@ -31,7 +31,7 @@
             responderJson(['sucess' => false, 'mensagem' => 'Esse e-mail já está associado a outra conta.']);
         }
 
-        $foto = salvarImagemUpload($_FILES["imgUser"] ?? null, "uploads/users/fotoPerfil") ?? "assets/img/fotoPerfilVazia.png";
+        $foto = imagensDoFormulario(['imgUser' => "uploads/users/fotoPerfil"], 512)['imgUser'] ?? "assets/img/fotoPerfilVazia.png";
         $idUsuario = createUsuario($conn, $username, $email, $password, $foto);
 
         if($idUsuario){

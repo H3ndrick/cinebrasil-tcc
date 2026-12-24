@@ -21,7 +21,7 @@ document.getElementById('blocoPedidos')?.addEventListener('click', async e => {
     dados.append('idComunidade', document.getElementById('blocoPedidos').dataset.id);
     dados.append('idUsuario', card.dataset.id);
     dados.append('acao', b.dataset.pedidoCom);
-    const r = await (await fetch('ws/comunidade/wsPedidoComunidade.php', { method: 'POST', body: dados })).json();
+    const r = await fetch('ws/comunidade/wsPedidoComunidade.php', { method: 'POST', body: dados }).then(x => x.json()).catch(() => ({}));
     if (!r.sucess) { falhou(r.mensagem); card.querySelectorAll('button').forEach(x => x.disabled = false); return; }
     if (b.dataset.pedidoCom === 'aceitar') atualizarPartes('#tbody-usuarios-comunidade', '#aba-membros'); // entra na lista de membros
     card.remove();
@@ -45,11 +45,11 @@ document.getElementById('listaRetidos').addEventListener('click', async e => {
     fetch(`ws/comunidade/${excluir ? 'wsDeletePostRetido' : 'wsPermitirPostRetido'}.php`, { method: 'POST', body: formData })
         .then(r => r.json())
         .then(data => {
-            if (!(data.sucess || data.success)) return;
+            if (!(data.sucess || data.success)) return falhou(data.mensagem);
             document.getElementById(`retido-${id}`).remove();
             const restantes = document.querySelectorAll('#listaRetidos .retido').length;
             document.getElementById('qntRetidos').textContent = restantes;
             document.getElementById('semRetidos').hidden = restantes > 0;
         })
-        .catch(() => {});
+        .catch(() => falhou());
 });

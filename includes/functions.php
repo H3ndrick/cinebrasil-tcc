@@ -12,6 +12,19 @@
         header('Referrer-Policy: same-origin');
     }
 
+    // corpo acima do post_max_size: o PHP descarta tudo, e o endpoint reclamaria de um campo vazio
+    if((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > iniBytes('post_max_size')){
+        if(ob_get_length()) ob_clean(); // aviso do próprio PHP, onde os erros aparecem na tela, quebraria o JSON
+        responderJson(['sucess' => false, 'success' => false, 'mensagem' => 'O arquivo é grande demais para enviar. Escolha um menor.']);
+    }
+
+    // limite do php.ini em bytes ("128M" -> 134217728); sem limite devolve PHP_INT_MAX
+    function iniBytes($chave){
+        $valor = (string)ini_get($chave);
+        $bytes = (int)$valor * (['K' => 1024, 'M' => 1048576, 'G' => 1073741824][strtoupper(substr($valor, -1))] ?? 1);
+        return $bytes > 0 ? $bytes : PHP_INT_MAX;
+    }
+
     function connect(){
         $conn = mysqli_connect(config('DB_HOST', 'localhost'), config('DB_USER', 'root'), config('DB_PASS'), config('DB_NAME', 'cinema'), (int)config('DB_PORT', '3306'));
         mysqli_set_charset($conn, "utf8mb4");
@@ -33,16 +46,36 @@
     // GET na API do TMDb; retorna o JSON decodificado ou null
     function tmdbGet($caminho, $params = []){
         $params = $params + ['api_key' => TMDB_API_KEY, 'language' => 'pt-BR']; // quem chama pode trocar o idioma
-        $ch = curl_init("https://api.themoviedb.org/3/$caminho?" . http_build_query($params));
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
+        static $ch; // mesma conexão para todas as consultas da página (a hospedagem bloqueia curl_multi_*, então elas vão em série)
+        static $falhas = 0; // duas falhas de rede seguidas: as outras consultas da página não esperam de novo
+        if($falhas >= 2) return null;
+        $ch ??= curl_init();
+        curl_setopt_array($ch, [CURLOPT_URL => "https://api.themoviedb.org/3/$caminho?" . http_build_query($params), CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_TIMEOUT => 10]);
         $resposta = curl_exec($ch);
-        curl_close($ch);
-        return $resposta ? json_decode($resposta, true) : null;
+        $codigo = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $falhou = $resposta === false || $codigo === 429 || $codigo >= 500; // limite ou erro do TMDb também vem em JSON: não é resposta
+        $falhas = $falhou ? $falhas + 1 : 0;
+        return $falhou ? null : json_decode($resposta, true);
     }
 
     // Filme brasileiro: produzido no Brasil E falado em português. Coprodução gringa com participação brasileira não vale.
     function filmeBrasileiro($f){
         return $f && ($f['original_language'] ?? '') === 'pt' && in_array('BR', array_column($f['production_countries'] ?? [], 'iso_3166_1'));
+    }
+
+    // filmeBrasileiro() pelo id do TMDb (a busca não traz o país); null se o TMDb não respondeu.
+    // Só o "sim" fica em disco: o "não" pode ser um cadastro ainda incompleto lá
+    function brasileiroNoTmdb($id){
+        $arquivo = __DIR__ . '/../storage/tmdb/brasileiros.json';
+        $sim = is_file($arquivo) ? (json_decode(file_get_contents($arquivo), true) ?: []) : [];
+        if(isset($sim[$id])) return true;
+        $f = tmdbGet("movie/$id");
+        if($f === null) return null;
+        if(!filmeBrasileiro($f)) return false;
+        $sim[$id] = 1;
+        @mkdir(dirname($arquivo), 0775, true);
+        file_put_contents($arquivo, json_encode($sim), LOCK_EX);
+        return true;
     }
 
     // Relevância mínima para entrar no catálogo: ao menos 35 avaliações no TMDb, ou lançamento do último ano com alguma popularidade (ainda sem votos).
@@ -226,40 +259,32 @@
     }
 
     // Notícias dos favoritos (RSS do Google Notícias, sem chave): até 6 favoritos mais recentes, 3 notícias de cada, 8 no total.
-    // Cache em disco de 1 h por busca (5 min se veio vazio); sem rede, o bloco simplesmente não aparece.
+    // Cache em disco de 1 h por busca (5 min se veio vazio). Cada visita renova no máximo 2 buscas, em até 2 s; o resto usa o que já está em disco.
     function noticiasDosFavoritos($conn, $idUsuario){
         $termos = array_column(chatSql($conn, "(SELECT CONCAT('\"', f.titulo, '\" filme') AS termo, x.criado_em FROM favoritos_filmes x JOIN filmes f ON f.id = x.id_filme WHERE x.id_usuario = ?)
             UNION ALL (SELECT CONCAT('\"', nome, '\"'), criado_em FROM favoritos_pessoas WHERE id_usuario = ?) ORDER BY criado_em DESC LIMIT 6", "ii", $idUsuario, $idUsuario), 'termo');
         $pasta = __DIR__ . '/../storage/noticias';
-        $busca = $itens = [];
+        $vencidos = $itens = [];
         foreach($termos as $termo){
             $arquivo = "$pasta/" . md5($termo) . '.json';
-            $cache = is_file($arquivo) ? json_decode(file_get_contents($arquivo), true) : null;
-            if(is_array($cache) && filemtime($arquivo) > time() - ($cache ? 3600 : 300)) $itens[$termo] = $cache;
-            else $busca[$termo] = $arquivo;
+            $itens[$termo] = is_file($arquivo) ? (json_decode(file_get_contents($arquivo), true) ?: []) : [];
+            $idade = is_file($arquivo) ? time() - filemtime($arquivo) : PHP_INT_MAX;
+            if($idade > ($itens[$termo] ? 3600 : 300)) $vencidos[$termo] = $idade;
         }
-
-        // buscas em paralelo, no máximo ~4 s no total
-        $multi = curl_multi_init();
-        $curls = [];
-        foreach($busca as $termo => $arquivo){
-            $ch = curl_init('https://news.google.com/rss/search?' . http_build_query(['q' => $termo, 'hl' => 'pt-BR', 'gl' => 'BR', 'ceid' => 'BR:pt-419']));
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 4, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_FOLLOWLOCATION => false, CURLOPT_USERAGENT => 'CineBrasil/1.0']);
-            curl_multi_add_handle($multi, $ch);
-            $curls[$termo] = $ch;
-        }
-        do { curl_multi_exec($multi, $ativos); if($ativos) curl_multi_select($multi, 1); } while($ativos);
+        arsort($vencidos); // os nunca buscados e os mais antigos primeiro: todo favorito tem a sua vez
 
         libxml_use_internal_errors(true);
-        foreach($curls as $termo => $ch){
-            $xml = curl_multi_getcontent($ch);
+        $ch = curl_init();
+        $fim = microtime(true) + 2;
+        foreach(array_slice(array_keys($vencidos), 0, 2) as $termo){
+            $resta = (int)(($fim - microtime(true)) * 1000);
+            if($resta < 1000) break;
+            curl_setopt_array($ch, [CURLOPT_URL => 'https://news.google.com/rss/search?' . http_build_query(['q' => $termo, 'hl' => 'pt-BR', 'gl' => 'BR', 'ceid' => 'BR:pt-419']),
+                CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => $resta, CURLOPT_FOLLOWLOCATION => false, CURLOPT_USERAGENT => 'CineBrasil/1.0']);
+            $xml = (string)curl_exec($ch);
             $ok = curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200 && $xml !== '' && stripos($xml, '<!DOCTYPE') === false && stripos($xml, '<!ENTITY') === false; // sem DTD: nada de XXE
             $rss = $ok ? simplexml_load_string($xml, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA) : false;
-            curl_multi_remove_handle($multi, $ch);
-            $arquivo = $busca[$termo];
-            if($rss === false){ // falhou: mantém o que havia no cache (ou vazio) e só tenta de novo depois do prazo
-                $itens[$termo] = is_file($arquivo) ? (json_decode(file_get_contents($arquivo), true) ?: []) : [];
-            }else{
+            if($rss !== false){ // falhou: regrava o que havia e só tenta de novo depois do prazo
                 $itens[$termo] = [];
                 foreach($rss->channel->item ?? [] as $i){
                     $link = (string)$i->link;
@@ -271,9 +296,8 @@
                 }
             }
             @mkdir($pasta, 0775, true);
-            file_put_contents($arquivo, json_encode($itens[$termo]), LOCK_EX);
+            file_put_contents("$pasta/" . md5($termo) . '.json', json_encode($itens[$termo]), LOCK_EX);
         }
-        curl_multi_close($multi);
 
         $todas = [];
         foreach($itens as $lista) foreach($lista as $n) $todas[$n['link']] = $n;
@@ -302,8 +326,9 @@
         }
 
         $extras = ['append_to_response' => 'credits,watch/providers'];
-        $dados = tmdbGet("movie/" . (int)$filme['id'], $extras);
-        if(mb_strtolower($dados['title'] ?? '') !== mb_strtolower($filme['titulo'])){
+        $idTmdb = idTmdbFilme($filme); // sabendo o id do TMDb não há o que adivinhar pelo título
+        $dados = tmdbGet("movie/" . ($idTmdb ?? (int)$filme['id']), $extras);
+        if(!$idTmdb && mb_strtolower($dados['title'] ?? '') !== mb_strtolower($filme['titulo'])){
             $busca = tmdbGet('search/movie', ['query' => $filme['titulo'], 'year' => substr($filme['dataDeLancamento'], 0, 4)]);
             $idTmdb = $busca['results'][0]['id'] ?? null;
             $dados = $idTmdb ? tmdbGet("movie/$idTmdb", $extras) : null;
@@ -566,17 +591,75 @@
         return $id;
     }
 
-    // Salva upload apenas se for imagem real, com nome aleatório. Retorna o caminho relativo ou null
-    function salvarImagemUpload($arquivo, $pasta){
-        if(empty($arquivo) || ($arquivo["error"] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) return null;
-        if($arquivo["size"] > 5 * 1024 * 1024) return null;
+    const IMAGEM_MAX = 10 * 1024 * 1024;
+    const IMAGEM_TIPOS = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp', IMAGETYPE_GIF => 'gif'];
 
-        $tipos = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp', IMAGETYPE_GIF => 'gif'];
+    // getimagesize() do upload, ou null se não for imagem real dentro do limite
+    function imagemValida($arquivo){
+        if(($arquivo["error"] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || $arquivo["size"] > IMAGEM_MAX) return null;
         $info = @getimagesize($arquivo["tmp_name"]);
-        if(!$info || !isset($tipos[$info[2]])) return null;
+        return $info && isset(IMAGEM_TIPOS[$info[2]]) ? $info : null;
+    }
 
-        $nome = bin2hex(random_bytes(16)) . '.' . $tipos[$info[2]];
-        return move_uploaded_file($arquivo["tmp_name"], __DIR__ . "/../$pasta/$nome") ? "$pasta/$nome" : null;
+    // Salva upload apenas se for imagem real, reduzida a $lado px e com nome aleatório. Retorna o caminho relativo ou null
+    function salvarImagemUpload($arquivo, $pasta, $lado = 1600){
+        if(!($info = imagemValida($arquivo))) return null;
+        $nome = "$pasta/" . bin2hex(random_bytes(16));
+        $ext = comprimirImagem($arquivo["tmp_name"], $info, __DIR__ . "/../$nome", $lado);
+        if($ext === false) return null;
+        if($ext) return "$nome.$ext";
+        $nome .= '.' . IMAGEM_TIPOS[$info[2]];
+        return move_uploaded_file($arquivo["tmp_name"], __DIR__ . "/../$nome") ? $nome : null;
+    }
+
+    // Imagens opcionais de um formulário (campo => pasta). Confere todas antes de salvar a primeira; recusada encerra com o motivo. Campo sem arquivo volta null
+    function imagensDoFormulario($pastas, $lado = 1600){
+        $enviadas = array_filter($pastas, fn($campo) => ($_FILES[$campo]["error"] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE, ARRAY_FILTER_USE_KEY);
+        foreach($enviadas as $campo => $pasta){
+            if(!imagemValida($_FILES[$campo])) responderJson(['sucess' => false, 'mensagem' => 'Imagem não aceita: use JPG, PNG, WEBP ou GIF de até 10 MB.']);
+        }
+        $salvas = array_fill_keys(array_keys($pastas), null);
+        foreach($enviadas as $campo => $pasta){
+            $salvas[$campo] = salvarImagemUpload($_FILES[$campo], $pasta, $lado) ?? responderJson(['sucess' => false, 'mensagem' => 'Não foi possível usar esta imagem. Tente outra.']);
+        }
+        return $salvas;
+    }
+
+    // Reduz a imagem e grava em "$destino.<ext>" (JPEG segue JPEG; PNG e WEBP viram WEBP, que guarda a transparência). Devolve a extensão,
+    // null quando vale ficar com o original (GIF, animação, sem GD/EXIF, foto que não cabe na memória, resultado maior) ou false se o arquivo está corrompido
+    function comprimirImagem($origem, $info, $destino, $lado){
+        [$largura, $altura, $tipo] = $info;
+        $jpeg = $tipo === IMAGETYPE_JPEG;
+        if($tipo === IMAGETYPE_GIF || !function_exists($jpeg ? 'imagejpeg' : 'imagewebp') || ($jpeg && !function_exists('exif_read_data'))) return null;
+        // o GD usa 4 bytes por pixel, e até 8 enquanto abre um PNG; as duas cópias reduzidas entram à parte
+        if($largura * $altura * ($tipo === IMAGETYPE_PNG ? 9 : 5) + $lado * $lado * 8 > iniBytes('memory_limit') - memory_get_usage()) return null;
+        if(!$jpeg){
+            // WEBP animado ou cortado é erro fatal dentro do GD (não dá para capturar); PNG animado perderia a animação
+            $inicio = file_get_contents($origem, false, null, 0, 65536);
+            if($tipo === IMAGETYPE_WEBP && unpack('V', $inicio, 4)[1] + 8 > filesize($origem)) return false;
+            if(preg_match('/ANIM|acTL/', $inicio)) return null;
+        }
+        $img = $jpeg ? @imagecreatefromjpeg($origem) : ($tipo === IMAGETYPE_PNG ? @imagecreatefrompng($origem) : @imagecreatefromwebp($origem));
+        if(!$img) return false;
+        if(!$jpeg && imageistruecolor($img) && imagecolortransparent($img) >= 0) return null; // PNG com uma cor transparente (tRNS): a cópia a perderia
+
+        $escala = min(1, $lado / max($largura, $altura));
+        $nova = imagecreatetruecolor(max(1, (int)round($largura * $escala)), max(1, (int)round($altura * $escala)));
+        imagealphablending($nova, false);
+        imagesavealpha($nova, true);
+        imagecopyresampled($nova, $img, 0, 0, 0, 0, imagesx($nova), imagesy($nova), $largura, $altura);
+        unset($img);
+        if($jpeg){ // regravar apaga o EXIF: a rotação da câmera precisa ir para os pixels
+            $orientacao = (int)(@exif_read_data($origem)['Orientation'] ?? 1);
+            if($giro = [3 => 180, 4 => 180, 5 => -90, 6 => -90, 7 => 90, 8 => 90][$orientacao] ?? 0) $nova = imagerotate($nova, $giro, 0);
+            if(in_array($orientacao, [2, 4, 5, 7])) imageflip($nova, IMG_FLIP_HORIZONTAL);
+        }
+
+        $ext = $jpeg ? 'jpg' : 'webp';
+        $ok = $jpeg ? imagejpeg($nova, "$destino.$ext", 82) : imagewebp($nova, "$destino.$ext", 82);
+        if($ok && ($tamanho = filesize("$destino.$ext")) && $tamanho < filesize($origem)) return $ext;
+        @unlink("$destino.$ext");
+        return null;
     }
 
     function numeroPraMes($mes){
@@ -709,6 +792,7 @@
     function mencoesParaLinks($conn, $html){
         return preg_replace_callback('/@\[(u|f|c|l):(\d+)\]/', function($m) use ($conn) {
             $id = (int)$m[2];
+            if ($m[1] === 'f') $id = idFilmeNoSite($conn, $id) ?? $id;
             [$linha, $href, $nome, $icone] = match ($m[1]) {
                 'u' => [$x = getUsuarioById($conn, $id), "perfil.php?id=$id", $x["username"] ?? '', ''],
                 'f' => [$x = getFilmeById($conn, $id), "filme.php?id=$id", $x["titulo"] ?? '', 'bi-film'],
@@ -727,6 +811,7 @@
         $lista = [];
         $texto = preg_replace_callback('/@\[(u|f|c|l):(\d+)\]/', function($m) use ($conn, &$lista) {
             $id = (int)$m[2];
+            if ($m[1] === 'f') $id = idFilmeNoSite($conn, $id) ?? $id;
             $mencionada = $m[1] === 'l' ? getListaById($conn, $id) : null;
             // lista que eu não posso abrir: o marcador fica como está, então salvar de novo não apaga a menção
             if ($mencionada && !podeVerLista($conn, idUsuarioLogado($conn), $mencionada)) return $m[0];
@@ -941,8 +1026,8 @@
         }
 
         if (preg_match('/^filme\.php\?id=(\d+)#avaliacao-\d+-(\d+)$/', $link, $m) && (int)$m[2] === $eu) {
-            $filme = getFilmeById($conn, $m[1]); $a = getAnaliseById($conn, $m[1], $eu);
-            if (!$filme || !$a || isAvaliacaoRetida($conn, $m[1], $eu)) return '';
+            $idFilme = idFilmeNoSite($conn, (int)$m[1]); $filme = getFilmeById($conn, $idFilme); $a = getAnaliseById($conn, $idFilme, $eu);
+            if (!$filme || !$a || isAvaliacaoRetida($conn, $idFilme, $eu)) return '';
             return $previa('Sua avaliação', $trecho($a["comentario"]), '<span class="notif-previa-filme">' . e($filme["titulo"]) . ' ' . gerarEstrelas($a["nota"]) . '</span>',
                 '<img class="notif-previa-img" src="' . e($filme["capa"]) . '" alt="">');
         }
@@ -1276,7 +1361,8 @@
         $lista = [];
         foreach (chatSql($conn, "SELECT m.id_conversa FROM conversa_membros m JOIN conversas c ON c.id = m.id_conversa WHERE m.id_usuario = ? ORDER BY c.atualizada_em DESC", "i", $idUsuario) as $r) {
             $c = conversaDoUsuario($conn, $r["id_conversa"], $idUsuario);
-            $c["ultima"] = chatSql($conn, "SELECT m.texto, m.criada_em, m.id_usuario, u.username FROM mensagens m LEFT JOIN usuarios u ON u.id = m.id_usuario WHERE m.id_conversa = ? ORDER BY m.id DESC LIMIT 1", "i", $c["id"])[0] ?? null;
+            // convidado de grupo só vê as mensagens depois de aceitar
+            $c["ultima"] = $c["grupo"] && $c["status"] !== 'aceito' ? null : chatSql($conn, "SELECT m.texto, m.criada_em, m.id_usuario, u.username FROM mensagens m LEFT JOIN usuarios u ON u.id = m.id_usuario WHERE m.id_conversa = ? ORDER BY m.id DESC LIMIT 1", "i", $c["id"])[0] ?? null;
             $c["nao_lidas"] = (int)chatSql($conn, "SELECT COUNT(*) n FROM mensagens WHERE id_conversa = ? AND id > ? AND (id_usuario IS NULL OR id_usuario <> ?)", "iii", $c["id"], $c["lida_ate"], $idUsuario)[0]["n"];
             $lista[] = $c;
         }
@@ -1308,9 +1394,22 @@
         return $id;
     }
 
+    // na ordem da conversa. Abrindo: as 200 últimas. Atualizando: as 200 seguintes, e a próxima consulta traz o resto
     function getMensagens($conn, $idConversa, $depoisDe = 0){
-        return chatSql($conn, "SELECT m.id, m.uid, m.texto, m.criada_em, m.id_usuario, u.username, u.foto FROM mensagens m LEFT JOIN usuarios u ON u.id = m.id_usuario
-            WHERE m.id_conversa = ? AND m.id > ? ORDER BY m.id DESC LIMIT 200", "ii", $idConversa, $depoisDe);
+        $msgs = chatSql($conn, "SELECT m.id, m.uid, m.texto, m.criada_em, m.id_usuario, u.username, u.foto FROM mensagens m LEFT JOIN usuarios u ON u.id = m.id_usuario
+            WHERE m.id_conversa = ? AND m.id > ? ORDER BY m.id " . ($depoisDe > 0 ? 'ASC' : 'DESC') . " LIMIT 200", "ii", $idConversa, $depoisDe);
+        return $depoisDe > 0 ? $msgs : array_reverse($msgs);
+    }
+
+    // até onde os outros leram, para o "Visto". Solicitação pendente (de qualquer lado) e conversa bloqueada não revelam leitura
+    function vistoConversa($conn, $c, $idUsuario){
+        if ($c["bloqueada"] || $c["status"] !== 'aceito') return [];
+        // responder avança lida_ate sem mudar visto_em: data anterior à última mensagem não vale para ela
+        return array_map(fn($m) => ['id' => (int)$m["id"], 'username' => $m["username"], 'ate' => (int)$m["ate"], 'ha' => $m["ha"] === null ? null : (int)$m["ha"]],
+            chatSql($conn, "SELECT u.id, u.username, m.lida_ate AS ate,
+                IF(m.visto_em >= (SELECT x.criada_em FROM mensagens x WHERE x.id_conversa = m.id_conversa ORDER BY x.id DESC LIMIT 1), TIMESTAMPDIFF(SECOND, m.visto_em, NOW()), NULL) AS ha
+                FROM conversa_membros m JOIN usuarios u ON u.id = m.id_usuario
+                WHERE m.id_conversa = ? AND m.id_usuario <> ? AND m.status = 'aceito' ORDER BY u.username", "ii", $c["id"], $idUsuario));
     }
 
     function enviarMensagem($conn, $idConversa, $idUsuario, $texto, $uid = null){
@@ -1318,12 +1417,15 @@
         chatSql($conn, "INSERT IGNORE INTO mensagens (id_conversa, id_usuario, texto, uid) VALUES (?, ?, ?, ?)", "iiss", $idConversa, $idUsuario, $texto, $uid);
         $id = mysqli_insert_id($conn);
         if (!$id) return (int)chatSql($conn, "SELECT id FROM mensagens WHERE id_conversa = ? AND id_usuario = ? AND uid = ?", "iis", $idConversa, $idUsuario, $uid)[0]["id"];
-        chatSql($conn, "UPDATE conversas SET atualizada_em = NOW() WHERE id = ?", "i", $idConversa);
+        // primeira mensagem = conversa nunca atualizada: contar mensagens deixaria apagar e reenviar avisar de novo.
+        // Marcar e saber se era a primeira é um passo só: dois envios juntos não avisam duas vezes
+        $primeira = chatSql($conn, "UPDATE conversas SET atualizada_em = criada_em + INTERVAL 1 SECOND WHERE id = ? AND atualizada_em = criada_em", "i", $idConversa);
+        chatSql($conn, "UPDATE conversas SET atualizada_em = GREATEST(NOW(), atualizada_em) WHERE id = ?", "i", $idConversa);
         chatSql($conn, "UPDATE conversa_membros SET lida_ate = ? WHERE id_conversa = ? AND id_usuario = ?", "iii", $id, $idConversa, $idUsuario);
         // push para os outros; solicitação ainda não aceita avisa só na primeira mensagem (contra spam)
         $outros = array_column(chatSql($conn, "SELECT m.id_usuario FROM conversa_membros m JOIN conversas c ON c.id = m.id_conversa
-            WHERE m.id_conversa = ? AND m.id_usuario <> ? AND (m.status = 'aceito' OR (c.grupo = 0 AND (SELECT COUNT(*) FROM mensagens x WHERE x.id_conversa = c.id) = 1))",
-            "ii", $idConversa, $idUsuario), 'id_usuario');
+            WHERE m.id_conversa = ? AND m.id_usuario <> ? AND (m.status = 'aceito' OR (c.grupo = 0 AND ? = 1))",
+            "iii", $idConversa, $idUsuario, $primeira), 'id_usuario');
         agendarPush(...array_values(array_filter(array_diff($outros, idsBloqueioMutuo($conn, $idUsuario)), fn($id) => querNotificacao($conn, $id, 'mensagens'))));
         return $id;
     }
@@ -1724,28 +1826,14 @@
         return $result ? $id : false;
     }
 
-    function filmeJaCadastrado($conn, $idFilme){
-        $command = "SELECT count(*) AS existeFilme FROM filmes WHERE id = ?";
-        $stmt = mysqli_prepare($conn, $command);
-        mysqli_stmt_bind_param($stmt, "i", $idFilme);
-        mysqli_stmt_execute($stmt);
-        $result = mysqli_stmt_get_result($stmt);
-
-        $filme = false;
-
-        if($result){
-            $filmeExiste = mysqli_fetch_assoc($result);
-        }
-
-        if($filmeExiste["existeFilme"] == 1){
-            $filme = true;
-        }
-
-        return $filme;
+    // id do filme que responde por $id: ele mesmo ou, se for o id do TMDb de um filme cadastrado com outro id, o desse filme; null se não há
+    function idFilmeNoSite($conn, $id){
+        $linha = chatSql($conn, "SELECT id FROM filmes WHERE id = ? OR id_tmdb = ? ORDER BY id = ? DESC, id LIMIT 1", "iii", $id, $id, $id)[0] ?? null;
+        return $linha ? (int)$linha["id"] : null;
     }
 
     function getFilmeById($conn, $id){
-        $command = "SELECT id, titulo, dataDeLancamento ,sinopse, capa, foto, direcao, elenco FROM filmes WHERE id = ?";
+        $command = "SELECT id, id_tmdb, titulo, dataDeLancamento ,sinopse, capa, foto, direcao, elenco FROM filmes WHERE id = ?";
         $stmt = mysqli_prepare($conn, $command);
         mysqli_stmt_bind_param($stmt, "i", $id);
         mysqli_stmt_execute($stmt);
@@ -2609,6 +2697,8 @@
         mysqli_begin_transaction($conn);
         try {
             chatSql($conn, "INSERT IGNORE INTO filmes_removidos (id, titulo, removido_por) VALUES (?, ?, ?)", "isi", $idFilme, $filme["titulo"], $eu);
+            // o id do TMDb também, senão abrir o filme por lá o cadastraria de novo
+            chatSql($conn, "INSERT IGNORE INTO filmes_removidos (id, titulo, removido_por) SELECT id_tmdb, titulo, ? FROM filmes WHERE id = ? AND id_tmdb IS NOT NULL", "ii", $eu, $idFilme);
             foreach (["DELETE FROM votos_analises WHERE id_filme = ?", "DELETE FROM avaliacoesretidas WHERE idFilme = ?", "DELETE FROM analises WHERE id_filme = ?",
                 "DELETE FROM lista_filmes WHERE id_filme = ?", "DELETE FROM watchlist WHERE id_filme = ?", "UPDATE feed_posts SET id_filme = NULL WHERE id_filme = ?",
                 "UPDATE sugestoes SET id_filme = NULL WHERE id_filme = ?", "DELETE FROM filmes WHERE id = ?"] as $sql) chatSql($conn, $sql, "i", $idFilme);
@@ -2707,25 +2797,24 @@
         return mysqli_stmt_execute($stmt);
     }
 
-    function excluirComunidade($conn, $idComunidade) {
-        // ordem importa por causa das FKs: votos/retidos -> comentários -> posts -> membros/adms -> comunidade
-        $commands = [
+    // sem transação própria (excluirContaUsuario já abre a dela); erro vira exceção.
+    // ordem importa por causa das FKs: votos/retidos -> posts (soltos do pai antes, por causa das respostas aninhadas) -> membros/adms -> comunidade
+    function apagarDadosComunidade($conn, $idComunidade){
+        foreach ([
             "DELETE v FROM votos_posts v JOIN post p ON p.id = v.id_post WHERE p.comunidade_id = ?",
             "DELETE r FROM postsretidos r JOIN post p ON p.id = r.idPost WHERE p.comunidade_id = ?",
-            "DELETE FROM post WHERE comunidade_id = ? AND elemento_pai_id IS NOT NULL",
+            "UPDATE post SET elemento_pai_id = NULL WHERE comunidade_id = ?",
             "DELETE FROM post WHERE comunidade_id = ?",
             "DELETE FROM comunidade_usuarios WHERE id_comunidade = ?",
             "DELETE FROM comunidade_adm WHERE id_comunidade = ?",
             "DELETE FROM comunidades WHERE id = ?",
-        ];
+        ] as $sql) chatSql($conn, $sql, "i", $idComunidade);
+    }
 
+    function excluirComunidade($conn, $idComunidade) {
         mysqli_begin_transaction($conn);
         try {
-            foreach ($commands as $command) {
-                $stmt = mysqli_prepare($conn, $command);
-                mysqli_stmt_bind_param($stmt, "i", $idComunidade);
-                mysqli_stmt_execute($stmt);
-            }
+            apagarDadosComunidade($conn, $idComunidade);
             return mysqli_commit($conn);
         } catch (mysqli_sql_exception $erro) {
             mysqli_rollback($conn);
@@ -3316,16 +3405,6 @@
         return $stmt->execute();
     }
 
-    function deleteComentariosPost($conn, $idPost){
-        $command = "DELETE FROM post WHERE elemento_pai_id = ?"; 
-
-        $stmt = mysqli_prepare($conn, $command); 
-        mysqli_stmt_bind_param($stmt, "i", $idPost); 
-        $result = mysqli_stmt_execute($stmt); 
-
-        return $result; 
-    }
-
     function deleteVotosPost($conn, $idPost){
         $command = "DELETE FROM votos_posts WHERE id_post = ?"; 
 
@@ -3337,11 +3416,7 @@
     }
 
     function deletarPost($conn, $idPost){
-        foreach (getComentariosByIdElementoPai($conn, $idPost) as $comentario) {
-            deleteVotosPost($conn, $comentario["id"]);
-            permitirPostRetido($conn, $comentario["id"]);
-        }
-        deleteComentariosPost($conn, $idPost); 
+        foreach (getComentariosByIdElementoPai($conn, $idPost) as $comentario) deletarPost($conn, $comentario["id"]);
         deleteVotosPost($conn, $idPost);
         permitirPostRetido($conn, $idPost);
         

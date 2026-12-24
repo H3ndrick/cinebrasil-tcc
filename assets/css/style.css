@@ -1974,8 +1974,14 @@ a { text-decoration: none; transition: color var(--ease); }
 /* busca geral: abas por tipo */
 .busca-campo { margin-top: 0; }
 .busca-campo input { height: 2.9rem; }
+.pagina-404 { max-width: 560px; padding-block: 5rem; text-align: center; }
+.pagina-404 p { margin: .75rem 0 1.75rem; color: var(--muted); }
+.pagina-404 .search-form { width: 100%; margin: 0 0 1.25rem; }
+.pagina-404 nav { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
 .busca-abas { display: flex; flex-wrap: wrap; gap: .4rem; margin: 1rem 0 1.5rem; }
 .busca-abas a { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem 1rem; font-size: var(--fs-md); color: var(--muted); background: rgba(255, 255, 255, .04); border: 1px solid var(--border); border-radius: var(--radius-pill); transition: color var(--ease), background var(--ease); }
+#buscaResultado { transition: opacity .2s ease; }
+#buscaResultado[aria-busy="true"]:not(:has(> .esq-trecho)) { opacity: .45; transition-delay: .15s; } /* resposta rápida nem chega a esmaecer */
 .busca-abas a:hover { color: var(--text); }
 .busca-abas a.ativa { color: #fff; background: var(--primary); border-color: var(--primary); }
 .busca-abas .post-qnt { font-size: var(--fs-xs); opacity: .8; }
@@ -2053,7 +2059,7 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .chat-topo-texto small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-voltar, .chat-sair { display: none; }
 .chat-mensagens { flex: 1; display: flex; flex-direction: column; gap: .35rem; padding: 1rem; overflow-y: auto; }
-.chat-msg { align-self: flex-start; max-width: min(75%, 520px); padding: .5rem .8rem .35rem; background: var(--surface-2); border-radius: 18px 18px 18px 6px; }
+.chat-msg { position: relative; align-self: flex-start; max-width: min(75%, 520px); padding: .5rem .8rem .35rem; background: var(--surface-2); border-radius: 18px 18px 18px 6px; }
 .chat-msg.minha { align-self: flex-end; color: #fff; background: var(--primary); border-radius: 18px 18px 6px 18px; }
 .chat-msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-msg time { display: block; margin-top: .1rem; font-size: var(--fs-xs); text-align: right; opacity: .65; }
@@ -2064,6 +2070,17 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .chat-msg.pendente { opacity: .6; }
 .chat-msg.falhou { background: rgba(228, 95, 95, .35); }
 .chat-reenviar { display: block; margin-left: auto; padding: 0; font-size: var(--fs-xs); color: #fff; text-decoration: underline; background: none; border: 0; }
+/* excluir: à esquerda da bolha; no PC ao passar o mouse ou focar, no celular ao tocar nela (conversas.js) */
+.chat-excluir { position: absolute; top: 50%; right: calc(100% + .15rem); translate: 0 -50%; font-size: var(--fs-md); color: var(--muted); opacity: 0; pointer-events: none; transition: opacity var(--ease), background var(--ease), color var(--ease); }
+.chat-excluir::after { content: ''; position: absolute; inset: 0 -.2rem 0 0; } /* cobre o vão até a bolha: o mouse não perde o botão no caminho */
+.chat-excluir:hover, .chat-excluir:focus-visible { color: var(--danger-texto); }
+.chat-excluir:focus-visible { opacity: 1; pointer-events: auto; }
+@media (hover: hover) { .chat-msg:hover .chat-excluir { opacity: 1; pointer-events: auto; } }
+@media (hover: none) {
+    .chat-excluir { width: 44px; height: 44px; }
+    .chat-msg.tocada .chat-excluir { opacity: 1; pointer-events: auto; }
+}
+.chat-visto { align-self: flex-end; padding-right: .35rem; font-size: var(--fs-xs); color: var(--muted); }
 .chat-envio { display: flex; align-items: flex-end; gap: .5rem; }
 .chat-envio textarea { flex: 1; max-height: 8rem; padding: .6rem 1rem; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-lg); resize: none; field-sizing: content; }
 .chat-envio textarea:focus { outline: 0; border-color: var(--primary); }
@@ -2088,7 +2105,8 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
     /* tela cheia que acompanha o teclado: conversas.js põe a altura e o topo da janela visível em --vv-h e --vv-top.
        Sem o site em volta, a única seta é a do chat (conversa -> lista -> página anterior) */
     body:has(#chat) { padding-bottom: 0; overflow: hidden; }
-    body:has(#chat) :is(.site-header, .tab-bar, .voltar-linha, .site-footer) { display: none; }
+    /* trocando de página vale o contorno da que vai chegar: entrando no chat o site já some, saindo ele já volta */
+    body:is(:has(> .esqueleto .chat), :has(#chat):not(:has(> .esqueleto))) :is(.site-header, .tab-bar, .voltar-linha, .site-footer) { display: none; }
     .chat { position: fixed; top: var(--vv-top, 0px); left: 0; right: 0; z-index: 1040; grid-template-columns: minmax(0, 1fr); height: var(--vv-h, 100dvh); min-height: 0; border: 0; border-radius: 0; }
     .chat-mensagens { overscroll-behavior: contain; }
     .chat-envio textarea { font-size: 16px; } /* abaixo disso o iOS dá zoom ao focar */
@@ -2503,7 +2521,7 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 .auth-card, .auth-card fieldset { min-width: 0; } /* card (item de grid/flex) e fieldset crescem até o conteúdo por padrão e alargavam a página */
 
 /* card "Avaliar" antes da nota: estrelas ocupam a largura toda do card */
-#star-rating-rapido, .estrelas-convite { display: flex; justify-content: space-between; width: 100%; font-size: min(3rem, 15cqi); }
+#star-rating-rapido, .estrelas-convite, .esqueleto .star-rating.esq-estrelas { display: flex; justify-content: space-between; width: 100%; font-size: min(3rem, 15cqi); }
 
 /* ---------- celular ---------- */
 .navbar-toggler { position: relative; }
@@ -2600,45 +2618,52 @@ a.denuncia-conteudo:hover { color: var(--text); border-color: rgba(123, 155, 255
 @keyframes toast-sai { to { opacity: 0; transform: translateY(-1rem) scale(.95); } }
 @keyframes icone-entra { from { opacity: 0; transform: scale(.4); } }
 @keyframes toast-tempo { to { transform: scaleX(0); } }
-/* contorno da próxima página (esqueletos.js), embaixo do cabeçalho e da barra do celular, que continuam no lugar */
-.esqueleto { position: fixed; inset: 0; z-index: 1020; overflow: hidden; background: var(--bg); animation: aparecer-seco .16s ease-out; }
-.esqueleto > .page { padding-top: calc(var(--topo, 4rem) + 2.5rem); }
-body:has(> .esqueleto) .chat { z-index: 0; }
+/* contorno da próxima página (esqueletos.js), embaixo do cabeçalho e da barra do celular, que continuam no lugar.
+   As caixas são as da página real; aqui só se apaga o conteúdo delas e se desliga o que gasta (vidro, animações) */
+.esqueleto { position: fixed; inset: 0; z-index: 1020; overflow: hidden; background: var(--bg); animation: aparecer-seco .22s ease-out; }
+.esqueleto::before { content: ""; display: block; height: var(--topo, 4rem); } /* lugar do cabeçalho */
+.esqueleto:has(.esq-sobre, .hero-info, .home-hero, .feed-pagina)::before { display: none; } /* aqui ele fica sobre a imagem do topo */
+.esqueleto .esq-sobre { top: 4rem; }
+body:has(> .esqueleto) > main .chat { z-index: 0; }
+body:has(> .esqueleto) > main * { view-transition-name: none !important; } /* pôster com nome passaria por cima do contorno na troca */
+:is(.esqueleto, .esq-trecho) *, :is(.esqueleto, .esq-trecho) ::before, :is(.esqueleto, .esq-trecho) ::after { animation: none !important; transition: none !important; backdrop-filter: none !important; view-transition-name: none !important; }
+esq-b, esq-t::before { background: rgba(158, 172, 255, .1) !important; border-color: transparent !important; box-shadow: none !important; }
+esq-t { display: inline-block; max-width: 100%; } /* tem a altura da linha; a barra é só o miolo dela */
+esq-t::before { content: ""; display: inline-block; width: 100%; height: .68em; border-radius: var(--radius-pill); }
+esq-b { display: block; border-radius: var(--radius-sm); }
+esq-b.btn { display: inline-block; }
+.esqueleto :is(.filme-backdrop, .banner-perfil, .home-hero, .auth-visual) { background: linear-gradient(var(--surface-2), var(--bg)); mask: none; }
+.esq-pilula { max-width: 100%; border-radius: var(--radius-pill); }
+.esq-foto { flex: none; border-radius: 50%; }
+.esq-poster { width: 100%; aspect-ratio: 2 / 3; border-radius: var(--radius); }
+.esq-capa { width: 100%; aspect-ratio: 1; border-radius: var(--radius); }
+.esq-comu { overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); border-radius: 28px; }
+.esq-estrelas, .esq-icone { color: rgba(158, 172, 255, .1); }
+.esqueleto li { list-style: none; }
+.esqueleto .tabs-perfil { flex-wrap: nowrap; }
+.esq-gostos { display: flex; flex-wrap: wrap; gap: .4rem; }
+.esq-escrever { height: 3.4rem; }
+.esq-acao { width: 4.4rem; height: 1.75rem; }
+@media (min-width: 576px) { .esq-so-cel { display: none; } }
+@media (max-width: 575.98px) { .esq-escrever { height: 6rem; } .esq-acao { width: 44px; height: 44px; } }
+.esq-pessoa { flex: none; width: 168px; height: 168px; border-radius: 50%; }
+@media (max-width: 640px) { .esq-pessoa { width: 132px; height: 132px; margin-inline: auto; } .pessoa-info > .esq-pilula, .pessoa-info .titulo-linha > .esq-pilula { margin-inline: auto; } }
+.esq-gerenciar { width: min(30rem, 78vw); height: 1.95rem; }
+@media (max-width: 575.98px) { .esq-gerenciar { height: 4.1rem; } }
+esq-b.lista-poster { background: color-mix(in srgb, #353950 calc(100% - var(--i) * 24%), var(--surface-2)) !important; } /* a pilha se sobrepõe: aqui a cor é cheia */
+.esqueleto :is(.esq-tag, .pessoa-funcao) { background: rgba(158, 172, 255, .1); border-color: transparent; }
+/* um só brilho, atravessando devagar a tela (ou o trecho) inteira. Parado ele fica fora da tela */
+.esq-trecho { position: relative; overflow: hidden; pointer-events: none; } /* usa as classes reais: tocar nele não pode acionar a página */
+.esqueleto::after, .esq-trecho::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 30%, rgba(196, 206, 255, .045) 50%, transparent 70%); transform: translateX(-100%); animation: esq-brilho 2.6s var(--esq-fase, 0s) cubic-bezier(.45, .1, .55, .9) infinite; }
+.esq-trecho.chat-mensagens { padding: 0; }
+.esq-trecho.tmdb-resultados { grid-column: 1 / -1; margin: 0; }
+.fileira:not(.carregando) .esq-trecho::after { animation: none; } /* fileira longe da tela: nada a animar */
 @keyframes aparecer-seco { from { opacity: 0; } }
-/* um só brilho para o site todo: páginas, trechos e imagens que estão chegando */
-.esq-bloco, .esperando:not(.comu-body) { background: linear-gradient(100deg, var(--surface-2) 40%, var(--surface-3) 50%, var(--surface-2) 60%) 0 0 / 300% 100%; animation: esq-brilho 1.4s linear infinite; }
-.fileira:not(.carregando) .esq-bloco { animation: none; } /* fileira longe da tela: nada a animar */
-i.esq-bloco { display: block; border-radius: var(--radius); }
+@keyframes esq-brilho { 75%, 100% { transform: translateX(100%); } }
+/* imagem chegando: a superfície espera parada e a imagem aparece por cima */
+.esperando:not(.comu-body) { background: var(--surface-2); }
 img { transition: opacity .35s ease; }
 img.baixando { opacity: 0; }
-.esq-linha { display: block; height: .8rem; margin-bottom: .6rem; border-radius: var(--radius-pill); }
-i.esq-linha { border-radius: var(--radius-pill); }
-i.esq-poster { aspect-ratio: 2 / 3; border-radius: var(--radius-sm); }
-i.esq-pilula { width: 9rem; height: 2.4rem; border-radius: var(--radius-pill); }
-i.esq-campo { height: 2.75rem; margin-bottom: 1.4rem; border-radius: var(--radius-sm); }
-.esq-painel { height: 12rem; margin-bottom: 1rem; }
-i.esq-lista { height: 18rem; }
-i.esq-comunidade { height: 11rem; }
-i.esq-foto { flex: none; width: 42px; height: 42px; border-radius: 50%; }
-i.esq-avatar { flex: none; width: 128px; height: 128px; border-radius: 50%; }
-i.esq-banner { border-radius: 0; opacity: .5; }
-.esq-card { display: flex; gap: .85rem; margin-bottom: .9rem; padding: 1.2rem; border: 1px solid var(--border); border-radius: var(--radius); }
-.esq-card > span { flex: 1; padding-top: .3rem; }
-.esq-membro { padding: .8rem 1.2rem; }
-.esq-pessoa { align-items: center; margin-bottom: 2rem; }
-.esq-abas { display: flex; gap: 1.5rem; margin: 1rem 0 1.5rem; }
-.esq-fileira { margin: 2rem 0; }
-.esq-fileira > div { display: flex; gap: .75rem; margin-top: 1rem; overflow: hidden; }
-.esq-fileira .esq-poster { flex: 0 0 clamp(130px, 13vw, 175px); }
-.esq-form { margin-top: 1.5rem; padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius); }
-.esq-perfil { flex: 1; }
-@media (min-width: 992px) { .esq-feed { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1.5rem; } }
-.esq-chat { display: grid; gap: 1rem; }
-@media (min-width: 768px) { .esq-chat { grid-template-columns: 320px 1fr; } .esq-chat .esq-painel { height: auto; } }
-.esq-bolhas { display: flex; flex-direction: column; gap: .7rem; padding: 1.25rem; }
-.esq-bolhas i { width: 55%; height: 2.6rem; }
-.esq-bolhas i:nth-child(even) { width: 40%; align-self: flex-end; }
-@keyframes esq-brilho { from { background-position: 100% 0; } to { background-position: 0 0; } }
 /* ---------- confirmado do 2FA, pop-ups e cards de confirmação ---------- */
 .auth-card.codigo-ok { display: grid; place-content: center; text-align: center; }
 .codigo-ok svg { width: 96px; height: 96px; margin: 0 auto 1.75rem; overflow: visible; fill: none; stroke: var(--success); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; border-radius: 50%; animation: selo-onda .9s .75s ease-out; }
@@ -2771,6 +2796,8 @@ i.esq-banner { border-radius: 0; opacity: .5; }
 @keyframes pagina-sai { to { translate: -28% 0; opacity: .35; } }
 ::view-transition-old(root) { animation-duration: .14s; }
 ::view-transition-new(root) { animation-duration: .24s; }
+/* o contorno da página já estava na tela: o conteúdo aparece no lugar dele */
+html:active-view-transition-type(chegou)::view-transition-old(root), html:active-view-transition-type(chegou)::view-transition-new(root) { animation-duration: .24s; }
 ::view-transition-group(*) { animation-duration: .34s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
 
 /* botão ocupado: um giro no lugar do texto */

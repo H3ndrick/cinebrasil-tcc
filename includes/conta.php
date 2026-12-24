@@ -242,25 +242,6 @@ function exportarDadosUsuario($conn, $idUsuario){
 }
 
 function excluirContaUsuario($conn, $idUsuario){
-    // comunidades das quais é dono somem; publicações em outras comunidades também
-    $stmt = mysqli_prepare($conn, "SELECT id FROM comunidades WHERE dono_id = ? OR criador_id = ?");
-    mysqli_stmt_bind_param($stmt, "ii", $idUsuario, $idUsuario);
-    mysqli_stmt_execute($stmt);
-    foreach (mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC) as $c) {
-        excluirComunidade($conn, $c["id"]);
-    }
-
-    $stmt = mysqli_prepare($conn, "SELECT id FROM post WHERE usuario_id = ? ORDER BY elemento_pai_id IS NULL");
-    mysqli_stmt_bind_param($stmt, "i", $idUsuario);
-    mysqli_stmt_execute($stmt);
-    foreach (mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC) as $p) {
-        deletarPost($conn, $p["id"]);
-    }
-
-    foreach (getListasByIdUsuario($conn, $idUsuario) as $lista) {
-        deleteLista($conn, $lista["id"]);
-    }
-
     $commands = [
         "DELETE FROM votos_posts WHERE id_usuario = ?",
         "DELETE FROM avaliacoesretidas WHERE idUsuario = ?",
@@ -269,10 +250,25 @@ function excluirContaUsuario($conn, $idUsuario){
         "DELETE FROM comunidade_adm WHERE id_usuario = ?",
         "DELETE FROM comunidade_usuarios WHERE id_usuario = ?",
         "DELETE FROM seguidores WHERE id_usuario_seguidor = ? OR id_usuario_seguindo = ?",
-        "DELETE FROM usuarios WHERE id = ?", // tokens, e-mails e resets saem em cascata
+        "DELETE FROM usuario_token WHERE id_usuario = ?", // em produção esta tabela não tem a FK
+        "DELETE FROM usuarios WHERE id = ?", // o resto (e-mails, resets, chat...) sai em cascata
     ];
+    // tudo ou nada: uma falha no meio não deixa a conta pela metade
     mysqli_begin_transaction($conn);
     try {
+        // comunidade com outro dono continua com ele; só some a que não tem mais ninguém como dono
+        foreach (chatSql($conn, "SELECT id FROM comunidades WHERE dono_id = ? UNION SELECT id_comunidade FROM comunidade_donos WHERE id_usuario = ?", "ii", $idUsuario, $idUsuario) as $c) {
+            $outros = array_values(array_diff(getIdsDonosComunidade($conn, $c["id"]), [$idUsuario]));
+            if (!$outros) apagarDadosComunidade($conn, $c["id"]);
+            elseif (!renunciarPosseComunidade($conn, $c["id"], $idUsuario)) { // dono_id ainda era eu, mas já fora de comunidade_donos
+                chatSql($conn, "UPDATE comunidades SET dono_id = ? WHERE id = ? AND dono_id = ?", "iii", $outros[0], $c["id"], $idUsuario);
+            }
+        }
+        chatSql($conn, "UPDATE comunidades SET criador_id = dono_id WHERE criador_id = ?", "i", $idUsuario); // criador_id não pode ficar vazio
+
+        foreach (chatSql($conn, "SELECT id FROM post WHERE usuario_id = ?", "i", $idUsuario) as $p) deletarPost($conn, $p["id"]);
+        foreach (getListasByIdUsuario($conn, $idUsuario) as $lista) deleteLista($conn, $lista["id"]);
+
         foreach ($commands as $command) {
             $stmt = mysqli_prepare($conn, $command);
             substr_count($command, '?') === 2

@@ -18,7 +18,8 @@ async function removerAdmComunidade(idComunidade, idUsuario, isDono){
     })
     .then(data => {;
 
-        if(data.sucess){
+        if(!data.sucess) falhou(data.mensagem);
+        else {
             document.getElementById(`role-usuario-${idUsuario}`).innerHTML = `
                 <span class="badge rounded-pill tag-usuario">Usuário</span>
             `;
@@ -29,7 +30,5 @@ async function removerAdmComunidade(idComunidade, idUsuario, isDono){
                 + `<a href="#" onclick="tornarAdmComunidade(${idComunidade}, ${idUsuario}, ${isDono})">Tornar Adm</a>`
                 + `<a href="#" onclick="removerUsuarioComunidade(${idComunidade}, ${idUsuario})">Remover usuário</a>`;
         }
-    }).catch(error => {
-        return;
-    });
+    }).catch(() => falhou('Não foi possível remover o Adm agora.'));
 }

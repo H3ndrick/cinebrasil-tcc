@@ -17,7 +17,8 @@
     if ($_SERVER["REQUEST_METHOD"] == "GET") {
         $busca = tmdbGet('search/movie', ['query' => mb_substr(trim($_GET["q"] ?? ''), 0, 100), 'year' => (int)($_GET["ano"] ?? 0) ?: null]);
         $ids = array_column($busca['results'] ?? [], 'id');
-        $temos = $ids ? array_column(chatSql($conn, "SELECT id FROM filmes WHERE id IN (" . implode(',', array_map('intval', $ids)) . ")"), 'id') : [];
+        $lista = implode(',', array_map('intval', $ids)) ?: '0';
+        $temos = array_merge(...array_map('array_values', chatSql($conn, "SELECT id, id_tmdb FROM filmes WHERE id IN ($lista) OR id_tmdb IN ($lista)")));
         responderJson(['filmes' => array_map(fn($f) => [
             'id' => $f['id'], 'titulo' => $f['title'], 'ano' => substr($f['release_date'] ?? '', 0, 4),
             'capa' => $f['poster_path'] ? "https://image.tmdb.org/t/p/w185{$f['poster_path']}" : null,
@@ -43,10 +44,9 @@
             if ($titulo === '' || !DateTime::createFromFormat('Y-m-d', $data)) responderJson(['sucess' => false, 'mensagem' => 'Título e data de lançamento são obrigatórios.']);
             $capa = $filme["capa"];
             $foto = $filme["foto"];
+            $novas = imagensDoFormulario(['capa' => 'uploads/filmes', 'banner' => 'uploads/filmes']);
             foreach (['capa' => &$capa, 'banner' => &$foto] as $campo => &$atual) {
-                if (($_FILES[$campo]["error"] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
-                $novo = salvarImagemUpload($_FILES[$campo], 'uploads/filmes');
-                if (!$novo) responderJson(['sucess' => false, 'mensagem' => 'Imagem inválida (JPG, PNG ou WEBP, até 5 MB).']);
+                if (!($novo = $novas[$campo])) continue;
                 if (str_starts_with($atual, 'uploads/filmes/') && is_file("../../$atual")) @unlink("../../$atual");
                 $atual = $novo;
             }
@@ -68,7 +68,8 @@
         if ($acao === 'tmdb') {
             $id = (int)($_POST["id"] ?? 0);
             chatSql($conn, "DELETE FROM filmes_removidos WHERE id = ?", "i", $id); // admin pode trazer de volta
-            if (!filmeJaCadastrado($conn, $id)) {
+            if ($existente = idFilmeNoSite($conn, $id)) $id = $existente;
+            else {
                 $f = tmdbGet("movie/$id");
                 if (!$f || empty($f["release_date"])) responderJson(['sucess' => false, 'mensagem' => 'Filme não encontrado no TMDb (ou sem data de lançamento).']);
                 $capa = $f["poster_path"] ? "https://image.tmdb.org/t/p/w500" . $f["poster_path"] : "assets/img/capa-filme.png";
@@ -79,9 +80,9 @@
             $titulo = trim($_POST["titulo"] ?? '');
             $data = $_POST["data"] ?? '';
             if ($titulo === '' || !DateTime::createFromFormat('Y-m-d', $data)) responderJson(['sucess' => false, 'mensagem' => 'Título e data de lançamento são obrigatórios.']);
-            $capa = salvarImagemUpload($_FILES["capa"] ?? null, 'uploads/filmes');
-            if (!$capa) responderJson(['sucess' => false, 'mensagem' => 'Envie a capa (JPG, PNG ou WEBP, até 5 MB).']);
-            $foto = salvarImagemUpload($_FILES["banner"] ?? null, 'uploads/filmes') ?? $capa;
+            if (empty($_FILES["capa"]["tmp_name"])) responderJson(['sucess' => false, 'mensagem' => 'Envie a capa (JPG, PNG ou WEBP, até 10 MB).']);
+            ['capa' => $capa, 'banner' => $foto] = imagensDoFormulario(['capa' => 'uploads/filmes', 'banner' => 'uploads/filmes']);
+            $foto ??= $capa;
             $id = max(FILME_MANUAL, (int)chatSql($conn, "SELECT COALESCE(MAX(id), 0) + 1 AS p FROM filmes WHERE id >= ?", "i", FILME_MANUAL)[0]["p"]);
             if (!createFilme($conn, $id, mb_substr($titulo, 0, 255), $data, trim($_POST["sinopse"] ?? '') ?: 'Sinopse indisponível.', $capa, $foto)) responderJson(['sucess' => false, 'mensagem' => 'Não foi possível salvar o filme.']);
             chatSql($conn, "UPDATE filmes SET direcao = ?, elenco = ? WHERE id = ?", "ssi", creditosJson($_POST["direcao"] ?? ''), creditosJson($_POST["elenco"] ?? ''), $id);

@@ -14,7 +14,7 @@
             if ($texto === '' && !$temArquivo) $erro('Escreva alguma coisa ou anexe uma mídia.');
             [$texto, $filme] = prepararMencoes($conn, $texto, $_POST["mencoes"] ?? '[]');
             [$midia, $midiaTipo] = $temArquivo ? salvarMidiaFeed($_FILES["midia"]) : [null, null];
-            if ($temArquivo && !$midia) $erro('Mídia inválida: use imagem (até 5 MB) ou vídeo MP4/WebM (até 25 MB).');
+            if ($temArquivo && !$midia) $erro('Mídia inválida: use imagem (até 10 MB) ou vídeo MP4/WebM (até 25 MB).');
             chatSql($conn, "INSERT INTO feed_posts (id_usuario, texto, id_filme, midia, midia_tipo) VALUES (?, ?, ?, ?, ?)", "isiss", $eu, $texto, $filme, $midia, $midiaTipo);
             $item = getFeedPost($conn, mysqli_insert_id($conn));
             notificarMencoes($conn, $texto, $eu, "postFeed.php?id={$item["id"]}", 'num post');

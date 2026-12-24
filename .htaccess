@@ -17,3 +17,10 @@ RewriteRule ^post/([0-9]+)/?$ post.php?idPost=$1 [L,QSA]
 RewriteRule ^(comunidadeEdit|publicarComunidade)/([0-9]+)/?$ $1.php?idComunidade=$2 [L,QSA]
 RewriteCond %{REQUEST_FILENAME}.php -f
 RewriteRule ^([A-Za-z0-9]+)/?$ $1.php [L,QSA]
+
+# Endereço que não existe: página 404 do site. Relativa de propósito (o ErrorDocument pede o caminho completo, que muda entre local e produção).
+# Arquivo que falta (.js, .css, imagem...) e ws/ ficam com o erro do servidor: quem pede não é uma pessoa lendo a tela
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_URI} \.php$|/[^./]*$ [NC]
+RewriteRule !^(ws|proc|assets|uploads|includes|config|storage|scripts|_agents_workspace)(/|$)|(^|/)\. 404.php [NC,L]

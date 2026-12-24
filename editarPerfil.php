@@ -153,7 +153,7 @@
                 <div class="setting-row">
                     <div>
                         <strong class="text-danger">Excluir conta</strong>
-                        <p class="text-white-50 mb-0">Apaga sua conta, avaliações, listas, publicações e as comunidades das quais você é dono. Não pode ser desfeito.</p>
+                        <p class="text-white-50 mb-0">Apaga sua conta, avaliações, listas, publicações e as comunidades das quais você é o único dono. Não pode ser desfeito.</p>
                     </div>
                     <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalExcluirConta">Excluir</button>
                 </div>

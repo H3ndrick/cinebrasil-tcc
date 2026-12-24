@@ -112,7 +112,7 @@
     // erro de rede do navegador vem em inglês ("Failed to fetch"): vira texto nosso
     window.falhou = mensagem => {
         tirarEsqueleto();
-        toast('erro', !mensagem || /failed to fetch|networkerror|load failed/i.test(mensagem) ? 'Não foi possível concluir agora. Confira a conexão.' : mensagem, 5500);
+        toast('erro', !mensagem || /failed to fetch|networkerror|load failed|json/i.test(mensagem) ? 'Não foi possível concluir agora. Confira a conexão.' : mensagem, 5500);
     };
 
     // ---------- esqueleto entre páginas ----------
@@ -122,7 +122,10 @@
         clearTimeout(desistir);
         document.querySelectorAll('.esqueleto').forEach(el => el.remove());
     };
-    // só para outra página do site; a demora de 120ms evita piscar quando ela vem na hora
+    // a página que chega pergunta (esqueletos.js) se o contorno dela já estava na tela
+    const avisarProxima = () => { try { if (document.querySelector('.esqueleto')) sessionStorage.setItem('esqueleto', '1'); } catch { /* sem armazenamento: entra como sempre */ } };
+    addEventListener('onpageswap' in window ? 'pageswap' : 'pagehide', avisarProxima);
+    // só para outra página do site; a demora de 200ms evita piscar quando ela vem na hora
     window.navegando = destino => {
         const url = new URL(destino, document.baseURI);
         if (url.origin !== location.origin || (url.hash && url.pathname === location.pathname && url.search === location.search)) return;
@@ -131,11 +134,15 @@
             const tela = document.createElement('div');
             tela.className = 'esqueleto';
             tela.setAttribute('aria-hidden', 'true');
+            tela.style.cssText = esqueletoFase();
+            // o menu aberto do celular fecha; só depois dá para medir a altura do cabeçalho
             const cabecalho = document.getElementById('siteHeader');
-            tela.style.setProperty('--topo', (cabecalho?.offsetHeight || 0) + 'px');
+            cabecalho?.querySelector('.navbar-collapse.show')?.classList.remove('show');
+            cabecalho?.querySelector('.navbar-toggler')?.setAttribute('aria-expanded', 'false');
             tela.innerHTML = esqueletoDe(url);
             document.body.append(tela);
-        }, 120);
+            tela.style.setProperty('--topo', (cabecalho?.offsetHeight || 0) + 'px'); // depois de entrar: no celular o contorno decide se o cabeçalho aparece (chat)
+        }, 200);
         desistir = setTimeout(tirarEsqueleto, 12000); // download ou navegação cancelada: não prende a tela
     };
     // voltar pelo histórico pode trazer a página congelada (bfcache) com a tela por cima
@@ -160,7 +167,12 @@
         }
         navegando(a.href);
     });
-    addEventListener('submit', e => { if (!e.defaultPrevented && !e.target.target) navegando(e.target.action); });
+    addEventListener('submit', e => {
+        if (e.defaultPrevented || e.target.target) return;
+        const destino = new URL(e.target.getAttribute('action') || location.href, document.baseURI);
+        if (e.target.method === 'get') destino.search = new URLSearchParams(new FormData(e.target));
+        navegando(destino);
+    });
 
     // o pôster clicado se transforma no pôster da página do filme (view transition entre páginas, style.css).
     // O nome entra só na hora da troca: dois elementos com o mesmo nome cancelariam a transição
@@ -168,7 +180,7 @@
     addEventListener('click', e => { poster = e.target.closest?.('.poster-container, .feed-filme, .review-poster')?.querySelector('img'); }, true);
     addEventListener('pageswap', async e => {
         const destino = e.activation?.entry?.url;
-        if (!e.viewTransition || !poster || !destino || !/\/filme(\.php|\/)/.test(new URL(destino).pathname)) return;
+        if (!e.viewTransition || !poster || !destino || document.querySelector('.esqueleto') || !/\/filme(\.php|\/)/.test(new URL(destino).pathname)) return;
         const img = poster;
         img.style.viewTransitionName = 'poster';
         await e.viewTransition.finished.catch(() => {});

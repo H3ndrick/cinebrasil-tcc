@@ -27,9 +27,11 @@ self.addEventListener('push', e => e.waitUntil(avisar()));
 self.addEventListener('notificationclick', e => {
     e.notification.close();
     const url = new URL(e.notification.data?.url || 'index.php', registration.scope).href;
-    e.waitUntil(clients.matchAll({ type: 'window' }).then(janelas => {
-        const aberta = janelas.find(j => j.url === url);
-        return aberta ? aberta.focus() : clients.openWindow(url);
+    // reaproveita a janela do site já aberta (a usada por último vem primeiro) e a leva até o destino
+    e.waitUntil(clients.matchAll({ type: 'window' }).then(async ([aberta]) => {
+        if (!aberta) return clients.openWindow(url);
+        await aberta.focus();
+        await aberta.navigate(url).catch(() => clients.openWindow(url));
     }));
 });
 

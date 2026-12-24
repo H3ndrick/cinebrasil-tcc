@@ -33,7 +33,11 @@ document.querySelectorAll('.creditos-campo').forEach(campo => {
         espera = setTimeout(async () => {
             const q = busca.value.trim();
             if (q.length < 2) return resultados.innerHTML = '';
-            const r = await (await fetch(`ws/filme/wsAdminFilme.php?pessoa=${encodeURIComponent(q)}`)).json();
+            const tirar = resultados.children.length ? () => {} : esqueletoEspera(resultados, 'achado', 3, 'tmdb-resultados');
+            let r;
+            try { r = await (await fetch(`ws/filme/wsAdminFilme.php?pessoa=${encodeURIComponent(q)}`)).json(); }
+            catch { return resultados.innerHTML = '<li class="convidar-vazio">Não foi possível buscar agora.</li>'; }
+            finally { tirar(); }
             resultados.innerHTML = (r.pessoas || []).map(p => `
                 <li>
                     ${p.foto ? `<img src="${esc(p.foto)}" alt="">` : '<span class="tmdb-sem-capa"><i class="bi bi-person"></i></span>'}

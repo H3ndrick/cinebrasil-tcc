@@ -17,9 +17,10 @@ function validarImagem(input, errorDiv) {
     if (files.length === 0) return true;
 
     for (let file of files) {
-        const validExt = /\.(jpe?g|png|webp|gif|bmp|tiff)$/i.test(file.name);
-        if (!validExt) {
-            errorDiv.textContent = `Arquivo inválido: ${file.name}. Apenas arquivos de imagem são permitidos.`;
+        const erro = !/\.(jpe?g|png|webp|gif)$/i.test(file.name) ? `Arquivo inválido: ${file.name}. Use JPG, PNG ou WEBP.`
+            : file.size > 10 * 1024 * 1024 ? 'A imagem pode ter no máximo 10 MB.' : '';
+        if (erro) {
+            errorDiv.textContent = erro;
             input.value = '';
             return false;
         }
@@ -63,9 +64,8 @@ btnEditar.addEventListener('click', async e => {
         return response.json();
     })
     .then(data => {
-        if (data.sucess) {
-            sucesso('Comunidade salva!', () => location.replace(`comunidade.php?id=${formData.get('idComunidade')}`));
-        }
+        if (!data.sucess) return falhou(data.mensagem);
+        sucesso('Comunidade salva!', () => location.replace(`comunidade.php?id=${formData.get('idComunidade')}`));
     })
-    .catch(error => console.error(error));
+    .catch(() => falhou('Não foi possível salvar a comunidade agora. Tente de novo.'));
 });

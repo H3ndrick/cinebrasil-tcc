@@ -53,8 +53,8 @@
                 </ul>
 
                 <form class="search-form" action="busca.php" method="GET" role="search">
-                    <?php if ($paginaAtual === 'busca.php'): ?><input type="hidden" name="tipo" value="<?= e($_GET['tipo'] ?? 'filmes') ?>"><?php endif; ?>
-                    <input type="search" name="q" placeholder="Buscar" maxlength="100" autocomplete="off" aria-label="Buscar filmes, usuários, listas e comunidades" value="<?= e($_GET['q'] ?? '') ?>" required>
+                    <?php if ($paginaAtual === 'busca.php'): ?><input type="hidden" name="tipo" value="<?= e(is_string($_GET['tipo'] ?? null) ? $_GET['tipo'] : 'filmes') ?>"><?php endif; ?>
+                    <input type="search" name="q" placeholder="Buscar" maxlength="100" autocomplete="off" aria-label="Buscar filmes, usuários, listas e comunidades" value="<?= e(is_string($_GET['q'] ?? null) ? $_GET['q'] : '') ?>" required>
                     <button type="submit" aria-label="Pesquisar"><i class="bi bi-search"></i></button>
                 </form>
 

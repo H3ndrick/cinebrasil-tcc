@@ -74,7 +74,7 @@ function getAnalisesFilme() {
         .then(data => {
             analisesFilme = data.analises.map(a => ({ ...a, up: Number(a.up), down: Number(a.down), meu_voto: Number(a.meu_voto) }));
             totalAnalises = data.resumo.total;
-            const primeira = document.querySelector('#container-avaliacoes-filme .esq-card');
+            const primeira = document.querySelector('#container-avaliacoes-filme .esq-trecho');
             renderizarAnalises();
             if (primeira) surgir(document.getElementById('container-avaliacoes-filme').children);
 
@@ -92,7 +92,7 @@ function getAnalisesFilme() {
         })
         .catch(() => {
             const caixa = document.getElementById('container-avaliacoes-filme');
-            if (caixa.querySelector('.esq-card')) caixa.innerHTML = '<p class="empty-note">Não foi possível carregar as análises agora.</p>';
+            if (caixa.querySelector('.esq-trecho')) caixa.innerHTML = '<p class="empty-note">Não foi possível carregar as análises agora.</p>';
         });
 }
 

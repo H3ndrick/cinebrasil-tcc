@@ -40,6 +40,7 @@ async function confirmar({ titulo, texto = '', botao = 'Confirmar', icone = 'bi-
     ok.className = `btn ${{ perigo: 'btn-danger', sucesso: 'btn-success', aviso: 'btn-warning', primario: 'btn-primary' }[tipo]}`;
 
     const instancia = bootstrap.Modal.getOrCreateInstance(modal);
+    const foco = document.activeElement;
     const resposta = await new Promise(resolve => {
         let confirmado = false;
         ok.onclick = () => { confirmado = true; instancia.hide(); };
@@ -47,5 +48,6 @@ async function confirmar({ titulo, texto = '', botao = 'Confirmar', icone = 'bi-
         instancia.show();
     });
     if (aberto) await alternar('show', 'shown.bs.modal');
+    else foco?.focus({ preventScroll: true }); // teclado: volta para o botão que abriu
     return resposta;
 }

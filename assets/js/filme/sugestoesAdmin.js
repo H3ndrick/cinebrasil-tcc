@@ -66,7 +66,11 @@ let espera;
 async function buscar() {
     const q = campoBusca.value.trim();
     if (!q) return resultados.innerHTML = '';
-    const r = await (await fetch(`ws/filme/wsAdminFilme.php?q=${encodeURIComponent(q)}`)).json();
+    const tirar = resultados.children.length ? () => {} : esqueletoEspera(resultados, 'achado', 3, 'tmdb-resultados');
+    let r;
+    try { r = await (await fetch(`ws/filme/wsAdminFilme.php?q=${encodeURIComponent(q)}`)).json(); }
+    catch { return resultados.innerHTML = '<li class="convidar-vazio">Não foi possível buscar agora.</li>'; }
+    finally { tirar(); }
     resultados.innerHTML = (r.filmes || []).map(f => `
         <li>
             ${f.capa ? `<img src="${esc(f.capa)}" alt="">` : '<span class="tmdb-sem-capa"><i class="bi bi-film"></i></span>'}

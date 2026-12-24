@@ -42,9 +42,10 @@ function validaFoto() {
     }
 
     for (let file of files) {
-        const validExt = /\.(jpe?g|png|webp|gif|bmp|tiff)$/i.test(file.name);
-        if (!validExt) {
-            fotoError.textContent = `Arquivo inválido: ${file.name}. Apenas arquivos de imagem são permitidos.`;
+        const erro = !/\.(jpe?g|png|webp|gif)$/i.test(file.name) ? `Arquivo inválido: ${file.name}. Use JPG, PNG, WEBP ou GIF.`
+            : file.size > 10 * 1024 * 1024 ? 'A foto pode ter no máximo 10 MB.' : '';
+        if (erro) {
+            fotoError.textContent = erro;
             fotoInput.value = '';
             return false;
         }
@@ -58,7 +59,9 @@ const fotoOriginal = previewFoto.src;
 
 fotoInput.addEventListener('change', () => {
     const file = fotoInput.files[0];
-    if (file && validaFoto()) { previewFoto.src = URL.createObjectURL(file); btnCancelarFoto.hidden = false; }
+    const aceita = file && validaFoto(); // recusada: o campo foi limpo, então a prévia volta para a foto atual
+    previewFoto.src = aceita ? URL.createObjectURL(file) : fotoOriginal;
+    btnCancelarFoto.hidden = !aceita;
 });
 
 btnCancelarFoto.addEventListener('click', () => {
@@ -103,6 +106,5 @@ async function atualizar(){
         } else{
             document.getElementById('erroCadastro').innerText = data.mensagem;
         }
-    }).catch(error => {
-    });
+    }).catch(() => falhou('Não foi possível salvar o perfil agora. Tente de novo.'));
 }
