@@ -35,4 +35,4 @@ Siga o formato de `ws/lista/wsDeleteLista.php`:
 
 ## Validação
 - `C:/xampp/app/php/php.exe -l <arquivo>` em todo PHP alterado (o PHP do XAMPP não está no PATH).
-- Não há testes automatizados: a verificação de tela é manual ou pelo papel `browser-automation` do tools.md, em `http://localhost/cinebrasil-tcc/`.
+- `C:/xampp/app/php/php.exe scripts/testar_site.php` testa o site no ar no banco `cinema_teste` (o CI roda o mesmo em cada PR). A verificação de tela é manual ou pelo papel `browser-automation` do tools.md, em `http://localhost/cinebrasil-tcc/`.

@@ -110,10 +110,15 @@ cinebrasil-tcc/
 ├── includes/    funções compartilhadas, cabeçalho e rodapé
 ├── config/      conexão com o banco, e-mail e chaves de API
 ├── assets/      CSS, JavaScript e imagens
-├── scripts/     script SQL do banco e dados de exemplo
+├── scripts/     script SQL do banco, dados de exemplo e testes
+├── docs/        CI/CD e system design, etapa por etapa
 ├── uploads/     arquivos enviados pelos usuários
 └── storage/     cache do TMDb, logs e e-mails de teste
 ```
+
+## CI/CD e system design
+
+O projeto também serve para estudar CI/CD, Docker, cache, busca, Kafka e Kubernetes. Cada etapa está explicada em [docs/](docs/README.md).
 
 ## Como rodar o projeto
 

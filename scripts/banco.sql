@@ -129,12 +129,12 @@ CREATE TABLE IF NOT EXISTS post(
     CONSTRAINT FK_ELEMENTO_PAI FOREIGN KEY (elemento_pai_id) REFERENCES post(id)
 );
 
-CREATE TABLE IF NOT EXISTS postsRetidos(
+CREATE TABLE IF NOT EXISTS postsretidos(
     idPost int not null PRIMARY KEY,
     CONSTRAINT FK_POST_RETIDO_ID FOREIGN KEY (idPost) REFERENCES post(id)
 );
 
-CREATE TABLE IF NOT EXISTS avaliacoesRetidas(
+CREATE TABLE IF NOT EXISTS avaliacoesretidas(
     idFilme int not null,
     idUsuario int not null,
     PRIMARY KEY(idFilme, idUsuario),
