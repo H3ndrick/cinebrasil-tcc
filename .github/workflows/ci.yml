@@ -1,0 +1,49 @@
+# Integração contínua: roda em todo PR e em todo push para develop e main. Explicação em docs/01-ci.md
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      mariadb:
+        image: mariadb:11.8 # mesma versão da produção
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 1
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+
+    env:
+      DB_HOST: 127.0.0.1 # "localhost" faria o PHP procurar um socket em vez da porta do container
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4' # mesma versão da produção
+          extensions: mysqli, gd, exif, curl, mbstring, openssl, fileinfo, dom
+          ini-values: disable_functions="curl_multi_init,curl_multi_exec" # a hospedagem bloqueia
+          coverage: none
+
+      - name: Sintaxe do PHP
+        run: git ls-files -z '*.php' | xargs -0 -n1 php -l
+
+      - name: Autoteste de imagens
+        run: php scripts/testar_imagem.php
+
+      - name: Autoteste das notificações push
+        run: php scripts/gerar_vapid.php && php scripts/testar_vapid.php
+
+      - name: Teste do site no ar
+        run: php scripts/testar_site.php
