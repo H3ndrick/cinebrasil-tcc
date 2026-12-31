@@ -5,11 +5,13 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 const BANCO = 'cinema_teste', SITE = 'http://127.0.0.1:8099', SENHA = 'Teste123';
-putenv('DB_NAME=' . BANCO); // vale também para o servidor, que herda o ambiente
+// valem também para o servidor, que herda o ambiente
+putenv('DB_NAME=' . BANCO);
+putenv('SMTP_HOST=127.0.0.1'); // porta sem ninguém ouvindo: nenhum e-mail sai de verdade, mesmo com SMTP no env.php
+putenv('SMTP_PORT=1');
 require __DIR__ . '/../config/config.php';
 
 $raiz = dirname(__DIR__);
-$modoTeste = "$raiz/storage/test-mode"; // com este arquivo o mailer.php não envia e-mail de verdade
 $log = "$raiz/storage/php_errors.log";
 if (!is_dir("$raiz/storage")) mkdir("$raiz/storage", 0775, true);
 $tamanhoLog = is_file($log) ? filesize($log) : 0;
@@ -30,13 +32,16 @@ $pede = function($caminho, $post = null, $token = '') {
     return [curl_getinfo($ch, CURLINFO_RESPONSE_CODE), (string)$corpo, $novo];
 };
 
+// no Windows um segundo servidor sobe na mesma porta sem erro, e quem responderia é o antigo
+if (@fsockopen('127.0.0.1', 8099, $n, $m, 1)) { fwrite(STDERR, "FALHOU: a porta 8099 já está em uso\n"); exit(1); }
+
 $servidor = null;
 $falha = null;
 try {
     // só as linhas DROP, CREATE e USE do começo citam o nome do banco
     [$inicio, $resto] = explode("CREATE TABLE", file_get_contents(__DIR__ . '/banco.sql'), 2);
     $inicio = preg_replace('/\bcinema\b/', BANCO, $inicio, -1, $trocas);
-    if ($trocas !== 3) throw new RuntimeException('o começo do banco.sql mudou: confira a troca do nome do banco');
+    if ($trocas !== 3 || preg_match('/^\s*(USE\s|(DROP|CREATE)\s+(SCHEMA|DATABASE)\b)/mi', $resto)) throw new RuntimeException('o banco.sql cita o nome do banco fora do começo: confira antes de rodar');
     $conn = mysqli_connect(config('DB_HOST', 'localhost'), config('DB_USER', 'root'), config('DB_PASS'), '', (int)config('DB_PORT', '3306'));
     mysqli_set_charset($conn, 'utf8mb4');
     mysqli_multi_query($conn, "{$inicio}CREATE TABLE$resto");
@@ -48,8 +53,8 @@ try {
         ('ana_teste', 'ana@example.com', '$senha', 'assets/img/profile.png', NOW()), ('bia_teste', 'bia@example.com', '$senha', 'assets/img/profile.png', NOW())");
     $ana = mysqli_insert_id($conn);
 
-    touch($modoTeste);
-    $servidor = proc_open([PHP_BINARY, '-S', substr(SITE, 7), '-t', $raiz], [1 => ['file', "$raiz/storage/servidor-teste.log", 'w'], 2 => ['redirect', 1]], $canos);
+    $servidor = proc_open([PHP_BINARY, '-d', 'display_errors=0', '-S', substr(SITE, 7), '-t', $raiz], [1 => ['file', "$raiz/storage/servidor-teste.log", 'w'], 2 => ['redirect', 1]], $canos);
+    // display_errors=0: com ele ligado (padrão do XAMPP), página com erro de sintaxe responde 200
     for ($i = 0; $i < 50 && $pede('termos.php')[0] === 0; $i++) usleep(100000);
 
     foreach (['index.php', 'login.php', 'filmes.php', 'filme.php?id=2', 'listas.php', 'comunidades.php', 'perfil.php?id=' . $ana] as $pagina)
@@ -83,7 +88,6 @@ try {
     $falha = $erro->getMessage();
 } finally {
     if ($servidor) proc_terminate($servidor);
-    @unlink($modoTeste);
 }
 
 if ($falha !== null) {
