@@ -9,8 +9,9 @@ function mostrarMensagem(texto, ok) {
 async function acaoConta(dados) {
     const formData = new FormData();
     Object.entries(dados).forEach(([chave, valor]) => formData.append(chave, valor));
-    const resposta = await fetch('ws/usuario/wsConta.php', { method: 'POST', body: formData });
-    return resposta.json();
+    // sem rede ou resposta estranha: a mesma forma de erro que o servidor devolve
+    return fetch('ws/usuario/wsConta.php', { method: 'POST', body: formData }).then(r => r.json())
+        .catch(() => ({ success: false, mensagem: 'Não foi possível concluir agora. Tente de novo.' }));
 }
 
 document.getElementById('btnReenviarConfirmacao')?.addEventListener('click', async () => {
@@ -36,7 +37,7 @@ document.getElementById('formSenha').addEventListener('submit', async (e) => {
         return;
     }
     modalSenha.hide();
-    window.location.reload();
+    recarregar();
 });
 
 document.getElementById('formExcluirConta')?.addEventListener('submit', async (e) => {
@@ -48,3 +49,31 @@ document.getElementById('formExcluirConta')?.addEventListener('submit', async (e
     }
     window.location.href = 'index.php';
 });
+
+// Notificações: cada interruptor salva na hora; com a chave geral desligada os outros ficam travados.
+// Os envios entram numa fila: o estado do formulário é lido quando a vez chega, então o último clique sempre vence
+const formNotificacoes = document.getElementById('formNotificacoes');
+let filaNotificacoes = Promise.resolve();
+formNotificacoes.addEventListener('change', () => {
+    const ativas = formNotificacoes.elements.ativas.checked;
+    formNotificacoes.querySelectorAll('input:not([name=ativas])').forEach(i => { i.disabled = !ativas; });
+    filaNotificacoes = filaNotificacoes.then(async () => {
+        const dados = new FormData();
+        dados.append('acao', 'notificacoes');
+        formNotificacoes.querySelectorAll('input').forEach(i => dados.append(i.name, i.checked ? '1' : '0'));
+        try {
+            const data = await (await fetch('ws/usuario/wsConta.php', { method: 'POST', body: dados })).json();
+            data.success ? sucesso(data.mensagem) : falhou(data.mensagem);
+        } catch {
+            falhou('Não foi possível salvar agora. Tente de novo.');
+        }
+    });
+});
+
+// cada aba tem endereço próprio (editarPerfil.php#conta, #notificacoes, #privacidade); a de perfil é a padrão
+const botaoAba = document.querySelector(`[data-bs-target="#aba${location.hash.slice(1, 2).toUpperCase()}${location.hash.slice(2).replace(/\W/g, '')}"]`);
+if (botaoAba) bootstrap.Tab.getOrCreateInstance(botaoAba).show();
+document.querySelectorAll('[data-bs-toggle="tab"]').forEach(b => b.addEventListener('shown.bs.tab', () => {
+    const aba = b.dataset.bsTarget.slice(4).toLowerCase();
+    history.replaceState(null, '', location.pathname + location.search + (aba === 'perfil' ? '' : `#${aba}`));
+}));

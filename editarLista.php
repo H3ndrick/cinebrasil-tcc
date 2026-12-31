@@ -6,12 +6,12 @@
     $lista = getListaById($conn, (int)($_GET["id"] ?? 0));
 
     if(!$lista || $lista["idCriadorLista"] != $idUsuarioLogado){
-        header("Location: listas.php");
+        irPara("listas.php");
         exit();
     }
     // a watchlist é imutável: só os filmes mudam (pela própria página da lista)
     if($lista["watchlist_de"]){
-        header("Location: lista.php?id=" . (int)$lista["id"]);
+        irPara("lista.php?id=" . (int)$lista["id"]);
         exit();
     }
 
@@ -21,9 +21,7 @@
 ?>
     <main class="container page page-centro">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-pencil"></i> Editar lista</h1>
-            </div>
+            <h1 class="page-title">Editar lista</h1>
         </div>
 
         <div class="criar-unico">

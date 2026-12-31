@@ -8,7 +8,7 @@
     $isDono = $comunidade && isDonoComunidade($conn, $idComunidade, $idLogado);
 
     if(!$comunidade || (!$isDono && !isAdmComunidade($conn, $idComunidade, $idLogado))){
-        header("Location: index.php");
+        irPara("index.php");
         exit();
     }
 
@@ -24,6 +24,11 @@
     }
     usort($membros, fn($x, $y) => strcmp($x['papel'], $y['papel']));
     $membros = array_merge(array_map(fn($id) => ['usuario' => getUsuarioById($conn, $id), 'papel' => 'dono'], $idsDonos), $membros);
+    $qntMembros = count($membros);
+    // o admin principal do site aparece na lista mesmo sem ser membro
+    if (!in_array(1, array_map(fn($m) => (int)$m['usuario']['id'], $membros), true) && ($principal = getUsuarioById($conn, 1))) {
+        $membros[] = ['usuario' => $principal, 'papel' => 'admsite'];
+    }
     $retidos = getPostsRetidosComunidade($conn, $idComunidade);
     $pedidos = getPedidosComunidade($conn, $idComunidade);
 
@@ -35,9 +40,7 @@
 ?>
     <main class="container page">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-sliders"></i> Gerenciar comunidade</h1>
-            </div>
+            <h1 class="page-title">Gerenciar comunidade</h1>
             <a href="comunidade.php?id=<?= $idComunidade ?>" class="comu-chip">
                 <img src="<?= e($comunidade["capa"]) ?>" alt="">
                 <span><small>Comunidade</small><?= e($comunidade["titulo"]) ?></span>
@@ -48,7 +51,7 @@
         <div class="gerenciar-layout">
             <div>
             <div class="analises-abas gerenciar-abas" role="tablist" aria-label="Seções">
-                <button type="button" role="tab" id="aba-membros" aria-controls="painel-membros" aria-selected="true"><i class="bi bi-people"></i> Membros <span class="post-qnt"><?= count($membros) ?></span></button>
+                <button type="button" role="tab" id="aba-membros" aria-controls="painel-membros" aria-selected="true"><i class="bi bi-people"></i> Membros <span class="post-qnt"><?= $qntMembros ?></span></button>
                 <button type="button" role="tab" id="aba-pedidos" aria-controls="painel-pedidos" aria-selected="false"><i class="bi bi-door-open"></i> Pedidos <?php if ($pedidos): ?><span class="aba-alerta" id="qntPedidos"><?= count($pedidos) ?></span><?php else: ?><span class="post-qnt">0</span><?php endif; ?></button>
                 <button type="button" role="tab" id="aba-convidar" aria-controls="painel-convidar" aria-selected="false"><i class="bi bi-person-plus"></i> Convidar</button>
                 <button type="button" role="tab" id="aba-retidos" aria-controls="painel-retidos" aria-selected="false" class="aba-retidos"><i class="bi bi-flag-fill"></i> Retidos <span class="post-qnt" id="qntRetidos"><?= count($retidos) ?></span></button>
@@ -64,7 +67,7 @@
                         if ($papel === 'dono') {
                             // dono não é removido por ninguém; só ele mesmo renuncia, e só se houver outro dono
                             $acoes = $id === $idLogado && count($idsDonos) > 1 ? '<a href="#" onclick="renunciarPosse(' . $idComunidade . ')">Renunciar</a>' : '';
-                        } elseif ($id === $idLogado) {
+                        } elseif ($id === $idLogado || $papel === 'admsite') {
                             $acoes = '';
                         } elseif ($papel === 'adm') {
                             $acoes = $tornarDono . '<a href="#" onclick="removerAdmComunidade(' . $args . ', ' . $isDonoJs . ')">Remover Adm</a>';
@@ -72,14 +75,14 @@
                             $acoes = $tornarDono . '<a href="#" onclick="tornarAdmComunidade(' . $args . ', ' . $isDonoJs . ')">Tornar Adm</a>'
                                 . '<a href="#" onclick="removerUsuarioComunidade(' . $args . ')">Remover usuário</a>';
                         }
-                        echo membroHtml($membro, 'tag-' . $papel, ['dono' => 'Dono', 'adm' => 'Adm', 'usuario' => 'Usuário'][$papel], $acoes);
+                        echo membroHtml($membro, 'tag-' . $papel, ['dono' => 'Dono', 'adm' => 'Adm', 'usuario' => 'Usuário', 'admsite' => 'Admin do site'][$papel], $acoes);
                     endforeach; ?>
                 </div>
             </section>
             </div>
 
             <div id="painel-pedidos" role="tabpanel" aria-labelledby="aba-pedidos" hidden>
-                <section class="painel gerenciar-bloco" id="blocoPedidos">
+                <section class="painel gerenciar-bloco" id="blocoPedidos" data-id="<?= (int)$idComunidade ?>">
                     <div class="painel-titulo"><span><i class="bi bi-door-open"></i> Pedidos para entrar</span></div>
                     <div class="pedidos-grid">
                         <?php foreach ($pedidos as $p): ?>
@@ -99,7 +102,7 @@
 
             <div id="painel-convidar" role="tabpanel" aria-labelledby="aba-convidar" hidden>
             <section class="painel gerenciar-bloco">
-                <form class="convidar-busca" role="search"><i class="bi bi-search"></i><input type="search" id="convidarUsuario" class="form-control" placeholder="Buscar pelo nome de usuário" autocomplete="off"></form>
+                <form class="convidar-busca" role="search"><i class="bi bi-search"></i><input type="search" id="convidarUsuario" class="form-control" maxlength="100" placeholder="Buscar pelo nome de usuário" autocomplete="off"></form>
                 <ul class="convidar-lista" id="convidarLista" data-comunidade="<?= $idComunidade ?>" aria-live="polite"></ul>
             </section>
             </div>

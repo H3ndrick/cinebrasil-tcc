@@ -1,4 +1,7 @@
-function removerUsuarioComunidade(idComunidade, idUsuario){
+async function removerUsuarioComunidade(idComunidade, idUsuario){
+    const nome = document.querySelector(`#tr-usuario-${idUsuario} .membro-nome`)?.textContent ?? 'este membro';
+    if (!await confirmar({ titulo: `Remover ${nome} da comunidade?`, texto: 'A pessoa deixa de ser membro.', botao: 'Remover', icone: 'bi-person-x', tipo: 'perigo' })) return;
+
     let formData = new FormData();
     formData.append('idComunidade', idComunidade);
     formData.append('idUsuario', idUsuario);
@@ -15,10 +18,9 @@ function removerUsuarioComunidade(idComunidade, idUsuario){
     })
     .then(data => {
 
-        if(data.sucess){
-            document.getElementById('tbody-usuarios-comunidade').removeChild(document.getElementById(`tr-usuario-${idUsuario}`));
+        if(!data.sucess) falhou(data.mensagem);
+        else {
+            removerSuave(document.getElementById(`tr-usuario-${idUsuario}`));
         }
-    }).catch(error => {
-        return;
-    });
+    }).catch(() => falhou('Não foi possível remover agora.'));
 }

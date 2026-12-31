@@ -18,16 +18,14 @@
     $reportesResolvidos = chatSql($conn, "SELECT id_filme, filme_titulo, acao, MAX(resolvido_em) AS quando, COUNT(*) AS n FROM reportes_filme WHERE status = 'resolvido' GROUP BY id_filme, filme_titulo, acao ORDER BY quando DESC LIMIT 10");
     $motivosReporte = motivosReporteFilme();
     $aba = ['adicionar' => 1, 'reportes' => 2][$_GET["aba"] ?? ''] ?? 0;
-    $scripts = ['assets/js/main.js', 'assets/js/filme/sugestoesAdmin.js'];
+    $scripts = ['assets/js/main.js', 'assets/js/filme/creditos.js', 'assets/js/filme/sugestoesAdmin.js'];
 
     include "includes/head.php";
     include "includes/header.php";
 ?>
     <main class="container page">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-lightbulb"></i> Sugestões e catálogo</h1>
-            </div>
+            <h1 class="page-title">Sugestões e catálogo</h1>
         </div>
 
         <section class="painel retidos-central">
@@ -85,7 +83,7 @@
 
                             <h2 class="secao-rotulo">Do TMDb</h2>
                             <form class="convidar-busca" id="formBuscaTmdb" role="search">
-                                <i class="bi bi-search"></i><input type="search" id="buscaTmdb" class="form-control" placeholder="Título do filme" autocomplete="off">
+                                <i class="bi bi-search"></i><input type="search" id="buscaTmdb" class="form-control" maxlength="100" placeholder="Título do filme" autocomplete="off">
                             </form>
                             <ul class="tmdb-resultados" id="resultadosTmdb" aria-live="polite"></ul>
 
@@ -95,6 +93,8 @@
                                     <div class="col-md-8"><label class="form-label" for="manualTitulo">Título</label><input class="form-control" id="manualTitulo" name="titulo" maxlength="255" required></div>
                                     <div class="col-md-4"><label class="form-label" for="manualData">Lançamento</label><input class="form-control" type="date" id="manualData" name="data" required></div>
                                     <div class="col-12"><label class="form-label" for="manualSinopse">Sinopse</label><textarea class="form-control" id="manualSinopse" name="sinopse" rows="3"></textarea></div>
+                                    <div class="col-md-6"><?= campoCreditos('Direção', 'direcao', '', false, 'manualDirecao') ?></div>
+                                    <div class="col-md-6"><?= campoCreditos('Elenco', 'elenco', '', true, 'manualElenco') ?></div>
                                     <div class="col-md-6"><label class="form-label" for="manualCapa">Capa (pôster)</label><input class="form-control" type="file" id="manualCapa" name="capa" accept=".jpg,.jpeg,.png,.webp" required></div>
                                     <div class="col-md-6"><label class="form-label" for="manualBanner">Banner (opcional)</label><input class="form-control" type="file" id="manualBanner" name="banner" accept=".jpg,.jpeg,.png,.webp"></div>
                                 </div>

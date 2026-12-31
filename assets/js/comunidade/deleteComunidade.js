@@ -12,9 +12,7 @@ function deleteComunidade(idComunidade){
         return response.json(); 
     })
     .then(data => {
-        window.location.href = `comunidades.php`;    
-        return;
-    }).catch(error => {
-        return;
-    });
+        if (!data.success) return falhou(data.mensagem);
+        window.location.href = `comunidades.php`;
+    }).catch(() => falhou('Não foi possível excluir a comunidade agora.'));
 }

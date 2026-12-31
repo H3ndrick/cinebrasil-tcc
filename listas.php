@@ -8,8 +8,10 @@
 ?>
     <main class="container page">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-collection"></i> Listas</h1>
+            <h1 class="page-title">Listas</h1>
+            <div class="analises-abas" role="tablist" aria-label="Ordenar" data-alvo=".listas-grid">
+                <button type="button" role="tab" data-ordem="relevantes" aria-selected="true">Mais relevantes</button>
+                <button type="button" role="tab" data-ordem="recentes" aria-selected="false">Recentes</button>
             </div>
         </div>
 
@@ -21,4 +23,4 @@
             <p class="empty-note">Nenhuma lista criada ainda.</p>
         <?php endif; ?>
     </main>
-<?php include "includes/fim.php"; ?>
+<?php $scripts = ['assets/js/comunidade/ordenar.js']; include "includes/fim.php"; ?>

@@ -24,7 +24,7 @@ document.getElementById('listaSugestoes').addEventListener('click', async e => {
         dados.append('acao', 'dispensar');
         dados.append('id', card.dataset.id);
         const r = await enviar('ws/feed/wsSugestao.php', dados);
-        if (!r.sucess) return alert(r.mensagem);
+        if (!r.sucess) return falhou(r.mensagem);
         card.remove();
         atualizarContagem();
     }
@@ -53,7 +53,7 @@ document.getElementById('listaReportes').addEventListener('click', async e => {
     dados.append('acao', excluir ? 'excluir' : 'ok');
     dados.append(excluir ? 'id' : 'idFilme', card.dataset.id);
     const r = await enviar(excluir ? 'ws/filme/wsAdminFilme.php' : 'ws/filme/wsReportarFilme.php', dados);
-    if (!r.sucess) return alert(r.mensagem);
+    if (!r.sucess) return falhou(r.mensagem);
     card.remove();
     const resto = document.querySelectorAll('.reporte-card').length;
     document.getElementById('qntReportes').textContent = resto;
@@ -66,7 +66,11 @@ let espera;
 async function buscar() {
     const q = campoBusca.value.trim();
     if (!q) return resultados.innerHTML = '';
-    const r = await (await fetch(`ws/filme/wsAdminFilme.php?q=${encodeURIComponent(q)}`)).json();
+    const tirar = resultados.children.length ? () => {} : esqueletoEspera(resultados, 'achado', 3, 'tmdb-resultados');
+    let r;
+    try { r = await (await fetch(`ws/filme/wsAdminFilme.php?q=${encodeURIComponent(q)}`)).json(); }
+    catch { return resultados.innerHTML = '<li class="convidar-vazio">Não foi possível buscar agora.</li>'; }
+    finally { tirar(); }
     resultados.innerHTML = (r.filmes || []).map(f => `
         <li>
             ${f.capa ? `<img src="${esc(f.capa)}" alt="">` : '<span class="tmdb-sem-capa"><i class="bi bi-film"></i></span>'}
@@ -94,7 +98,7 @@ resultados.addEventListener('click', async e => {
     dados.append('id', b.dataset.tmdb);
     if (sugestaoAtual) dados.append('sugestao', sugestaoAtual);
     const r = await enviar('ws/filme/wsAdminFilme.php', dados);
-    if (!await adicionado(r)) { alert(r.mensagem); b.disabled = false; }
+    if (!await adicionado(r)) { falhou(r.mensagem); b.disabled = false; }
 });
 
 document.getElementById('formManual').addEventListener('submit', async e => {

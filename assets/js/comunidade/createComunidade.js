@@ -20,9 +20,14 @@ function validarImagem(input, errorDiv) {
         return true;
     }
 
-    const formatosPermitidos = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp', 'image/gif', 'image/bmp', 'image/tiff'];
+    const formatosPermitidos = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp', 'image/gif'];
     if (!formatosPermitidos.includes(file.type)) {
         errorDiv.textContent = 'Formato inválido. Envie uma imagem JPG, PNG ou WEBP.';
+        input.value = '';
+        return false;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+        errorDiv.textContent = 'A imagem pode ter no máximo 10 MB.';
         input.value = '';
         return false;
     }
@@ -30,6 +35,10 @@ function validarImagem(input, errorDiv) {
     errorDiv.textContent = '';
     return true;
 }
+
+// confere já na escolha: ao recusar, o campo é limpo antes de a prévia (previewComunidade.js) ser desenhada
+capaInput.addEventListener('change', () => validarImagem(capaInput, capaError));
+bannerInput.addEventListener('change', () => validarImagem(bannerInput, bannerError));
 
 // ===== Botões de cancelar (mantêm botão visível) =====
 btnCancelarCapa.addEventListener('click', () => {
@@ -78,13 +87,12 @@ function cadastrarComunidade(){
     })
     .then(data => {
         if (data.sucess) {
-            window.location.href = `comunidade.php?id=${data.idComunidade}`;
+            sucesso('Comunidade criada!', () => location.assign(`comunidade.php?id=${data.idComunidade}`));
         } else {
             erroCadastro.textContent = data.mensagem || 'Erro ao criar comunidade.';
         }
     })
-    .catch(error => {
-        console.error(error);
+    .catch(() => {
         erroCadastro.textContent = 'Erro no envio do formulário.';
     });
 }

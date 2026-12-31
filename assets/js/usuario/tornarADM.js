@@ -20,13 +20,12 @@ async function tornarAdm(id){
     })
     .then(data => {
 
-        if(data.sucess){
+        if(!data.sucess) falhou(data.mensagem);
+        else {
             document.getElementById(`role-usuario-${id}`).innerHTML = `
                 <span class="badge rounded-pill tag-adm">Adm</span>
             `;
             document.getElementById(`gerenciar-usuario-${id}`).innerHTML = `<a href="#" class="" onclick="removerAdm(${id})">Remover Adm</a>`;
         }
-    }).catch(error => {
-        return;
-    });
+    }).catch(() => falhou('Não foi possível tornar Adm agora.'));
 }

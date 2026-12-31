@@ -38,6 +38,7 @@ function criarPost(){
 
     fetch(`${baseUrl}comunidade/wsCreatePost.php`, {
         'method' : 'POST',
+        'keepalive' : true, // sair da página logo depois de enviar não cancela
         'body' : formData
     }).then(response => {
         if(!response.ok){
@@ -46,9 +47,9 @@ function criarPost(){
         return response.json();
     })
     .then(data => {
-        window.location.href = `comunidade.php?id=${data.idComunidade}`;
-        return;
+        if (!data.sucess) return document.getElementById('erroConteudo').innerText = data.mensagem;
+        sucesso('Publicado!', () => location.replace(`comunidade.php?id=${data.idComunidade}`));
     }).catch(error => {
-        return;
+        document.getElementById('erroConteudo').innerText = 'Não foi possível publicar. Tente de novo.';
     });
 }

@@ -1,4 +1,7 @@
-function removerAdmComunidade(idComunidade, idUsuario, isDono){
+async function removerAdmComunidade(idComunidade, idUsuario, isDono){
+    const nome = document.querySelector(`#tr-usuario-${idUsuario} .membro-nome`)?.textContent ?? 'este membro';
+    if (!await confirmar({ titulo: `Remover o cargo de Adm de ${nome}?`, texto: 'Continua na comunidade, sem poderes de moderação.', botao: 'Remover Adm', icone: 'bi-shield-x', tipo: 'perigo' })) return;
+
     let formData = new FormData();
     formData.append('idComunidade', idComunidade);
     formData.append('idUsuario', idUsuario);
@@ -15,7 +18,8 @@ function removerAdmComunidade(idComunidade, idUsuario, isDono){
     })
     .then(data => {;
 
-        if(data.sucess){
+        if(!data.sucess) falhou(data.mensagem);
+        else {
             document.getElementById(`role-usuario-${idUsuario}`).innerHTML = `
                 <span class="badge rounded-pill tag-usuario">Usuário</span>
             `;
@@ -26,7 +30,5 @@ function removerAdmComunidade(idComunidade, idUsuario, isDono){
                 + `<a href="#" onclick="tornarAdmComunidade(${idComunidade}, ${idUsuario}, ${isDono})">Tornar Adm</a>`
                 + `<a href="#" onclick="removerUsuarioComunidade(${idComunidade}, ${idUsuario})">Remover usuário</a>`;
         }
-    }).catch(error => {
-        return;
-    });
+    }).catch(() => falhou('Não foi possível remover o Adm agora.'));
 }

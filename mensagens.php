@@ -13,6 +13,7 @@
         <div class="chat" id="chat" data-eu="<?= (int)$idLogado ?>" data-com="<?= (int)($_GET["com"] ?? 0) ?>" data-abrir="<?= (int)($_GET["c"] ?? 0) ?>">
             <aside class="chat-lateral">
                 <div class="chat-lateral-topo">
+                    <a href="index.php" class="btn-icone chat-sair" aria-label="Sair das mensagens" title="Voltar"><i class="bi bi-arrow-left"></i></a>
                     <h1 class="chat-titulo">Mensagens</h1>
                     <button type="button" class="btn-icone" data-bs-toggle="modal" data-bs-target="#modalNovaConversa" data-modo="privada" title="Nova mensagem" aria-label="Nova mensagem"><i class="bi bi-pencil-square"></i></button>
                     <button type="button" class="btn-icone" data-bs-toggle="modal" data-bs-target="#modalNovaConversa" data-modo="grupo" title="Novo grupo" aria-label="Novo grupo"><i class="bi bi-people"></i></button>
@@ -45,7 +46,7 @@
                     </div>
                     <div class="chat-escolhidos so-grupo" id="chatEscolhidos"></div>
                     <label for="buscaPessoa" class="form-label">Para</label>
-                    <input type="search" id="buscaPessoa" class="form-control" placeholder="Nome de usuário" autocomplete="off">
+                    <input type="search" id="buscaPessoa" class="form-control" maxlength="100" placeholder="Nome de usuário" autocomplete="off">
                     <ul class="chat-busca" id="chatBusca"></ul>
                     <div class="error mt-2" id="novaConversaErro" role="alert"></div>
                 </div>

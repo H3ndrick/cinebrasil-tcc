@@ -6,7 +6,7 @@
         $conn = connect();
         $eu = exigirLogin($conn);
         $idComunidade = (int)($_GET["idComunidade"] ?? 0);
-        $q = trim($_GET["q"] ?? '');
+        $q = mb_substr(trim($_GET["q"] ?? ''), 0, 100);
         if (!podeModerarComunidade($conn, $idComunidade, $eu)) responderJson(['sucess' => false, 'mensagem' => 'Só o dono e os admins podem convidar.'], 403);
         if ($q === '') responderJson(['sucess' => true, 'usuarios' => []]);
         $bloqueio = idsBloqueioMutuo($conn, $eu);

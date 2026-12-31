@@ -17,8 +17,9 @@
             responderJson(['sucess' => false, 'mensagem' => 'Preencha todos os campos obrigatórios.']);
         }
 
-        $capa = salvarImagemUpload($_FILES["capa"] ?? null, "uploads/comunidades/capas") ?? $comunidade["capa"];
-        $banner = salvarImagemUpload($_FILES["banner"] ?? null, "uploads/comunidades/banners") ?? $comunidade["banner"];
+        $imagens = imagensDoFormulario(['capa' => "uploads/comunidades/capas", 'banner' => "uploads/comunidades/banners"]);
+        $capa = $imagens['capa'] ?? $comunidade["capa"];
+        $banner = $imagens['banner'] ?? $comunidade["banner"];
 
         $ok = updateComunidade($conn, $comunidade["id"], mb_substr($titulo, 0, 255), mb_substr($descricao, 0, 255), $capa, $banner);
         if ($ok) chatSql($conn, "UPDATE comunidades SET privada = ? WHERE id = ?", "ii", !empty($_POST["privada"]) ? 1 : 0, $comunidade["id"]);

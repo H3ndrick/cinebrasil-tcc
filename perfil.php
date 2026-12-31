@@ -2,15 +2,17 @@
 include "includes/functions.php";
 
 $conn = connect();
-$idLogado = exigirLoginPagina($conn);
+// o perfil dos outros é aberto a visitante; sem ?id= é o meu, que exige conta
+$idLogado = isset($_GET["id"]) ? idUsuarioLogado($conn) : exigirLoginPagina($conn);
 $idUser = isset($_GET["id"]) ? (int)$_GET["id"] : $idLogado;
 $user = getUsuarioById($conn, $idUser);
 
 if(!$user){
-    header("Location: index.php");
+    irPara("index.php");
     exit();
 }
 
+$tituloPagina = $user["username"];
 $proprio = $idUser == $idLogado;
 $euBloqueei = !$proprio && bloqueou($conn, $idLogado, $idUser);
 $meBloqueou = !$proprio && bloqueou($conn, $idUser, $idLogado);
@@ -50,7 +52,7 @@ if ($meBloqueou && !isAdm($conn, $idLogado)) {
         dados.append('idUsuario', <?= (int)$idUser ?>);
         dados.append('acao', acao);
         const r = await (await fetch('ws/usuario/wsBloquear.php', { method: 'POST', body: dados })).json();
-        r.sucess ? location.reload() : alert(r.mensagem);
+        r.sucess ? recarregar() : falhou(r.mensagem);
     });
     </script>
     <?php $scripts = ['assets/js/denunciar.js'];
@@ -58,11 +60,14 @@ if ($meBloqueou && !isAdm($conn, $idLogado)) {
     exit();
 }
 
-// "Atividade" (posts do feed) só aparece, e como primeira aba, para quem já postou
-$atividade = getFeedDoUsuario($conn, $idUser);
-$abas = $atividade ? ['atividade', 'avaliacoes', 'comunidades', 'listas'] : ['avaliacoes', 'comunidades', 'listas'];
+// "Postagens" são só as do feed (as de comunidade ficam nas comunidades); quem nunca postou abre em Avaliações
+$postagens = getFeedDoUsuario($conn, $idUser);
+$abas = ['postagens', 'avaliacoes', 'comunidades', 'listas'];
+// "Favoritos" é a quinta aba: só aparece no nav depois de aberta pelo menu ⋯; para os outros, só com o interruptor do dono ligado
+$verFavoritos = !$meBloqueou && !$euBloqueei && podeVerPerfil($conn, $idLogado, $idUser) && podeVerFavoritos($conn, $idLogado, $idUser);
+if ($verFavoritos) $abas[] = 'favoritos';
 $categorias = array_merge($abas, ['seguidores', 'seguindo']); // as abas na ordem do trilho; seguidores/seguindo abrem o modal
-$categoria = in_array($_GET["categoria"] ?? '', $categorias) ? $_GET["categoria"] : $abas[0];
+$categoria = in_array($_GET["categoria"] ?? '', $categorias) ? $_GET["categoria"] : ($postagens ? 'postagens' : 'avaliacoes');
 
 include "includes/head.php";
 ?>
@@ -74,14 +79,14 @@ include "includes/head.php";
     $podeVer = podeVerPerfil($conn, $idLogado, $idUser);
     $followersCount = getFollowersCount($conn, $idUser);
     $followingCount = getFollowingCount($conn, $idUser);
-    $usuarioLogado = getUsuarioById($conn, $idLogado);
+    $usuarioLogado = $idLogado ? getUsuarioById($conn, $idLogado) : null;
     ?>
 
     <main class="">
-        <section class="banner-perfil" style="background-image: linear-gradient(to bottom, transparent, var(--bg)), url('<?= e(bannerPerfil($user["banner"], $idUser)) ?>')">
+        <section class="banner-perfil" style="background-image: linear-gradient(to bottom, transparent, var(--bg) 98%), url('<?= e(bannerPerfil($user["banner"], $idUser)) ?>')">
         </section>
         <section class="container hero-info">
-            <img src="<?= e($user["foto"]) ?>" alt="Foto de <?= e($user["username"]) ?>" class="hero-avatar rounded-circle<?= fotoAdm($idUser) ?>" draggable="false">
+            <img src="<?= e($user["foto"]) ?>" alt="Foto de <?= e($user["username"]) ?>" class="hero-avatar rounded-circle" draggable="false">
 
             <div class="hero-text">
                 <h1 class="hero-title"><?= e($user["username"]) . seloHtml($idUser) ?></h1>
@@ -117,13 +122,12 @@ include "includes/head.php";
                         <button type="button" class="btn btn-pilula btn-neutro btn-mais" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Opções da conta"><i class="bi bi-three-dots"></i></button>
                         <?php $qtdBloqueados = count(getBloqueados($conn, $idLogado)); ?>
                         <ul class="dropdown-menu dropdown-menu-end menu-perfil">
-                            <li><a class="menu-perfil-item" href="editarPerfil.php"><span class="menu-perfil-icone"><i class="bi bi-pencil"></i></span> Editar perfil</a></li>
+                            <?= itemMenuHtml('link-45deg', 'Compartilhar perfil', ['compartilhar' => "perfil.php?id=$idUser"]) ?>
+                            <?= itemMenuHtml('heart', 'Favoritos', ['abrir-aba' => 'favoritos-perfil']) ?>
                             <?php if ($user["privado"] || !empty($qtdPedidosSeguir)): // conta pública não recebe pedidos ?>
                                 <li><button type="button" class="menu-perfil-item" data-bs-toggle="modal" data-bs-target="#modalPedidos"><span class="menu-perfil-icone"><i class="bi bi-person-plus"></i></span> Pedidos para seguir<?php if (!empty($qtdPedidosSeguir)): ?><span class="menu-perfil-qnt"><?= $qtdPedidosSeguir ?></span><?php endif; ?></button></li>
                             <?php endif; ?>
                             <li><button type="button" class="menu-perfil-item" data-bs-toggle="modal" data-bs-target="#modalBloqueados"><span class="menu-perfil-icone"><i class="bi bi-slash-circle"></i></span> Bloqueados<?php if ($qtdBloqueados): ?><span class="menu-perfil-qnt"><?= $qtdBloqueados ?></span><?php endif; ?></button></li>
-                            <li class="menu-perfil-sep"></li>
-                            <li><a class="menu-perfil-item perigo" href="proc/procLogout.php"><span class="menu-perfil-icone"><i class="bi bi-box-arrow-right"></i></span> Sair</a></li>
                         </ul>
                     </div>
                 <?php endif; ?>
@@ -131,6 +135,8 @@ include "includes/head.php";
                     <div class="dropdown">
                         <button type="button" class="btn btn-pilula btn-neutro btn-mais" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Mais opções"><i class="bi bi-three-dots"></i></button>
                         <ul class="dropdown-menu dropdown-menu-end menu-perfil">
+                            <?= itemMenuHtml('link-45deg', 'Compartilhar perfil', ['compartilhar' => "perfil.php?id=$idUser"]) ?>
+                            <?php if ($verFavoritos) echo itemMenuHtml('heart', 'Favoritos', ['abrir-aba' => 'favoritos-perfil']); ?>
                             <?php if (!$euBloqueei && isFollowing($conn, $idUser, $idLogado)): ?>
                                 <li><button type="button" class="menu-perfil-item" data-remover-seguidor="<?= $idUser ?>"><span class="menu-perfil-icone"><i class="bi bi-person-x"></i></span> Remover seguidor</button></li>
                             <?php endif; ?>
@@ -157,15 +163,16 @@ include "includes/head.php";
                 <div class="perfil-indisponivel">
                     <i class="bi bi-lock"></i>
                     <h2>Esta conta é privada</h2>
-                    <p><?= $pedidoFeito ? 'Seu pedido foi enviado. Quando ' . e($user["username"]) . ' aceitar, você verá as avaliações, listas e atividade.' : 'Siga ' . e($user["username"]) . ' para ver as avaliações, listas e atividade.' ?></p>
+                    <p><?= $pedidoFeito ? 'Seu pedido foi enviado. Quando ' . e($user["username"]) . ' aceitar, você verá as avaliações, listas e postagens.' : 'Siga ' . e($user["username"]) . ' para ver as avaliações, listas e postagens.' ?></p>
                 </div>
             </section>
         <?php else: ?>
         <nav class="container tabs-perfil" id="abasPerfil" aria-label="Seções do perfil">
-            <?php if ($atividade): ?><a class="categoria-perfil<?= $categoria == 'atividade' ? ' ativa' : '' ?>" id="atividade-perfil">Atividade</a><?php endif; ?>
+            <a class="categoria-perfil<?= $categoria == 'postagens' ? ' ativa' : '' ?>" id="postagens-perfil">Postagens</a>
             <a class="categoria-perfil<?= $categoria == 'avaliacoes' ? ' ativa' : '' ?>" id="avaliacoes-perfil">Avaliações</a>
             <a class="categoria-perfil<?= $categoria == 'comunidades' ? ' ativa' : '' ?>" id="comunidades-perfil">Comunidades</a>
             <a class="categoria-perfil<?= $categoria == 'listas' ? ' ativa' : '' ?>" id="listas-perfil">Listas</a>
+            <?php if ($verFavoritos): ?><a class="categoria-perfil<?= $categoria == 'favoritos' ? ' ativa' : '' ?>" id="favoritos-perfil"<?= $categoria == 'favoritos' ? '' : ' hidden' ?>>Favoritos</a><?php endif; ?>
             <span class="tabs-indicador" aria-hidden="true"></span>
         </nav>
 
@@ -173,14 +180,14 @@ include "includes/head.php";
         <div class="perfil-janela" id="janelaPerfil" data-aba="<?= (int)array_search($categoria, $abas) ?>">
         <div class="perfil-trilho">
 
-        <?php if ($atividade): ?>
-        <section class="page-section" id="atividade">
-            <div class="feed-lista feed-perfil" id="feedLista"><?php foreach ($atividade as $item) echo feedItemHtml($conn, $item, $idLogado); ?></div>
+        <section class="page-section" id="postagens">
+            <?php if (count($postagens) > 1) echo abasOrdemHtml('#feedLista', 'Mais relevantes'); ?>
+            <div class="feed-lista feed-perfil" id="feedLista"><?php foreach ($postagens as $item) echo feedItemHtml($conn, $item, $idLogado); ?></div>
+            <p class="empty-note"><?= e($user["username"]) ?> ainda não postou nada no feed.</p>
         </section>
-        <?php endif; ?>
 
         <section class="page-section perfil-avaliacoes" id="linha-do-tempo">
-            <?php $num = meusNumeros($conn, $idUser); $maior = max($num['dist']) ?: 1; ?>
+            <?php $num = meusNumeros($conn, $idUser, $verFavoritos); $maior = max($num['dist']) ?: 1; ?>
             <aside class="perfil-stats" aria-label="<?= $proprio ? 'Seu cinema' : 'Cinema de ' . e($user["username"]) ?>">
                 <div class="perfil-stats-topo">
                     <div><strong><?= $num['avaliacoes'] ?></strong><small><?= $num['avaliacoes'] == 1 ? 'avaliação' : 'avaliações' ?></small></div>
@@ -195,25 +202,28 @@ include "includes/head.php";
                 <?php endif; ?>
                 <ul>
                     <?php if ($num['genero']): ?><li><i class="bi bi-film"></i><span>Gênero favorito</span><b><?= e($num['genero']) ?></b></li><?php endif; ?>
-                    <?php if ($num['melhor']): ?><li><i class="bi bi-trophy"></i><span>Mais bem avaliado</span><b><a href="filme.php?id=<?= (int)$num['melhor']['id'] ?>" title="<?= e($num['melhor']['titulo']) ?>"><?= e($num['melhor']['titulo']) ?></a></b></li><?php endif; ?>
                     <li><i class="bi bi-chat-square-text"></i><span>Publicações</span><b><?= $num['posts'] ?></b></li>
-                    <li><i class="bi bi-arrow-down-up"></i><span>Saldo de votos</span><b><?= $num['saldo'] > 0 ? '+' : '' ?><?= $num['saldo'] ?></b></li>
                 </ul>
+                <?php $atividade = atividadePorDia($conn, $idUser);
+                echo calendarioAtividadeHtml($atividade, inicioConta($conn, $idUser, $atividade)); ?>
             </aside>
-            <div class="review-list">
+            <div class="review-list" id="listaAvaliacoes">
                     <?php
                     $analises = getAnalisesByIdUsuario($conn, $idUser);
+                    if (count($analises) > 1) echo abasOrdemHtml('#listaAvaliacoes', 'Melhores avaliados', 'align-self-start');
+                    $admLogado = isAdm($conn, $idLogado);
                     if (sizeof($analises) > 0) {
                         foreach ($analises as $i => $analise) {
                             $filme = getFilmeById($conn, $analise["id_filme"]);
                             echo '
-                                        <article class="review-card" style="background-image: url(\''.e($filme["foto"]).'\')">
+                                        <article class="review-card" style="background-image: url(\''.e($filme["foto"]).'\')" data-href="filme.php?id='.(int)$filme["id"].'#avaliacao-'.(int)$filme["id"].'-'.$idUser.'" data-data="'.e($analise["criado_em"]).'" data-relevancia="'.(float)$analise["nota"].'">
                                             <a href="filme.php?id='.e($filme["id"]).'" class="review-poster"><img src="'.e($filme["capa"]).'" alt="Pôster de '.e($filme["titulo"]).'"></a>
                                             <div class="review-body">
                                                 <h3><a href="filme.php?id='.e($filme["id"]).'">'.e($filme["titulo"]).'</a></h3>
                                                 ' . gerarEstrelas($analise["nota"]) . '
-                                                <p>' . textoComMencoes($conn, $analise["comentario"]) . '</p>
+                                                <p class="recolhivel">' . textoComMencoes($conn, $analise["comentario"]) . '</p>
                                             </div>
+                                            ' . menuAvaliacaoHtml($conn, $filme, $idUser, $user["username"], $analise, $idLogado, $admLogado) . '
                                         </article>
                                     ';
                         }
@@ -258,9 +268,12 @@ include "includes/head.php";
 
         <section class="page-section" id="minhas-listas">
             <h2 class="secao-rotulo listas-titulo"><?= $idUser == $idLogado ? 'Minhas listas' : 'Listas de ' . e($user["username"]) ?></h2>
-            <?php $listas = array_filter(getListasByIdUsuario($conn, $idUser), fn($l) => podeVerLista($conn, $idLogado, $l)); ?>
+            <?php $listas = array_filter(getListasByIdUsuario($conn, $idUser), fn($l) => podeVerLista($conn, $idLogado, $l));
+            $listasSalvas = array_filter(array_map(fn($l) => getListaById($conn, $l["id_lista"]), getListasSalvas($conn, $idUser)), fn($l) => $l && podeVerLista($conn, $idLogado, $l));
+            // um filtro só, para as duas grades
+            if (count($listas) > 1 || count($listasSalvas) > 1) echo abasOrdemHtml('#minhas-listas .listas-grid', 'Mais relevantes'); ?>
             <?php if ($listas || $idUser == $idLogado): ?>
-                <div class="listas-grid">
+                <div class="listas-grid" id="listasProprias">
                     <?php if ($idUser == $idLogado) echo cardCriarListaHtml(); ?>
                     <?php foreach ($listas as $lista) echo cardListaHtml($conn, $lista); ?>
                 </div>
@@ -269,7 +282,6 @@ include "includes/head.php";
             <?php endif; ?>
 
             <h2 class="secao-rotulo listas-titulo listas-salvas-titulo">Listas salvas</h2>
-            <?php $listasSalvas = array_filter(array_map(fn($l) => getListaById($conn, $l["id_lista"]), getListasSalvas($conn, $idUser)), fn($l) => $l && podeVerLista($conn, $idLogado, $l)); ?>
             <?php if ($listasSalvas): ?>
                 <div class="listas-grid">
                     <?php foreach ($listasSalvas as $lista) echo cardListaHtml($conn, $lista); ?>
@@ -278,6 +290,36 @@ include "includes/head.php";
                 <p class="empty-note">Nenhuma lista salva.</p>
             <?php endif; ?>
         </section>
+
+        <?php if ($verFavoritos): $favoritos = favoritosDoUsuario($conn, $idUser); ?>
+        <section class="page-section" id="favoritos">
+            <?php if ($proprio): ?>
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" id="favoritosPublicos" data-favoritos-publicos<?= favoritosPublicos($conn, $idUser) ? ' checked' : '' ?>>
+                    <label class="form-check-label" for="favoritosPublicos">Mostrar meus favoritos para outras pessoas</label>
+                </div>
+            <?php endif; ?>
+            <h2 class="secao-rotulo">Filmes</h2>
+            <?php if ($favoritos['filmes']): ?>
+                <div class="poster-grid mb-4"><?php foreach ($favoritos['filmes'] as $f) echo cardFilme($f); ?></div>
+            <?php else: ?>
+                <p class="empty-note"><?= $proprio ? 'Você ainda não favoritou' : e($user["username"]) . ' ainda não favoritou' ?> nenhum filme.</p>
+            <?php endif; ?>
+            <h2 class="secao-rotulo">Artistas</h2>
+            <?php if ($favoritos['pessoas']): ?>
+                <ul class="elenco favoritos-artistas">
+                    <?php foreach ($favoritos['pessoas'] as $p): ?>
+                        <li><a href="pessoa.php?id=<?= (int)$p['id'] ?>">
+                            <?php if ($p['foto']): ?><img src="<?= e($p['foto']) ?>" alt="" loading="lazy"><?php else: ?><span class="elenco-sem-foto"><i class="bi bi-person"></i></span><?php endif; ?>
+                            <strong><?= e($p['nome']) ?></strong>
+                        </a></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php else: ?>
+                <p class="empty-note"><?= $proprio ? 'Você ainda não favoritou' : e($user["username"]) . ' ainda não favoritou' ?> nenhum artista.</p>
+            <?php endif; ?>
+        </section>
+        <?php endif; ?>
 
         </div>
         </div>
@@ -289,7 +331,7 @@ include "includes/head.php";
     $seguidores = array_filter(array_map(fn($r) => getUsuarioById($conn, $r["id_usuario_seguidor"]), getFollowersIds($conn, $idUser)));
     $seguindo = array_filter(array_map(fn($r) => getUsuarioById($conn, $r["id_usuario_seguindo"]), getFollowingIds($conn, $idUser)));
     ?>
-    <?php if (!$euBloqueei): ?>
+    <?php if (!$euBloqueei && $podeVer): ?>
     <!-- seguidores/seguindo: fora do trilho dos tópicos, com o próprio scroll entre as duas abas -->
     <div class="modal fade" id="modalConexoes" tabindex="-1" aria-labelledby="modalConexoesTitulo" aria-hidden="true" data-aba="<?= $categoria == 'seguindo' ? 1 : 0 ?>">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
@@ -348,7 +390,7 @@ include "includes/head.php";
         dados.append('idUsuario', b.dataset.id);
         dados.append('acao', b.dataset.pedidoSeguir);
         const r = await (await fetch('ws/usuario/wsPedidoSeguir.php', { method: 'POST', body: dados })).json();
-        if (!r.sucess) { alert(r.mensagem); card.querySelectorAll('button').forEach(x => x.disabled = false); return; }
+        if (!r.sucess) { falhou(r.mensagem); card.querySelectorAll('button').forEach(x => x.disabled = false); return; }
         card.remove();
         if (b.dataset.pedidoSeguir === 'aceitar') { const s = document.getElementById('qtdSeguidores'); s.textContent = +s.textContent + 1; }
         const resto = document.querySelectorAll('#meus-pedidos .usuario-card').length;
@@ -374,7 +416,7 @@ include "includes/head.php";
     <!-- denúncia: motivo obrigatório, detalhes opcionais (obrigatórios em "Outro motivo") -->
     <?= modalDenunciaHtml() ?>
     <?php endif; ?>
-    <template id="cardEu"><?= cardUsuarioHtml($conn, $usuarioLogado, $idLogado) ?></template>
+    <?php if ($idLogado): ?><template id="cardEu"><?= cardUsuarioHtml($conn, $usuarioLogado, $idLogado) ?></template><?php endif; ?>
 
     <?php
         include ('includes/footer.php'); 
@@ -386,8 +428,12 @@ include "includes/head.php";
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
 <script src="assets/js/confirmar.js?v=<?= @filemtime(__DIR__ . '/assets/js/confirmar.js') ?>"></script>
+<script src="assets/js/cards.js?v=<?= @filemtime(__DIR__ . '/assets/js/cards.js') ?>"></script>
 <script src="assets/js/denunciar.js?v=<?= @filemtime(__DIR__ . '/assets/js/denunciar.js') ?>"></script>
 <script src="assets/js/feed/feed.js?v=<?= @filemtime(__DIR__ . '/assets/js/feed/feed.js') ?>"></script>
+<script src="assets/js/comunidade/ordenar.js?v=<?= @filemtime(__DIR__ . '/assets/js/comunidade/ordenar.js') ?>"></script>
+<script src="assets/js/usuario/calendario.js?v=<?= @filemtime(__DIR__ . '/assets/js/usuario/calendario.js') ?>"></script>
+<script src="assets/js/favoritos.js?v=<?= @filemtime(__DIR__ . '/assets/js/favoritos.js') ?>"></script>
 
 <script>
     // seguir/deixar de seguir: vale para o botão do topo e para os cards dos modais
@@ -439,7 +485,7 @@ include "includes/head.php";
             }
             // a mesma pessoa pode aparecer no topo e nas duas listas
             document.querySelectorAll(`[data-seguir="${id}"]`).forEach(x => estadoSeguir(x, seguir ? '1' : '0'));
-            if (id === ID_PERFIL && !seguir && <?= $user["privado"] && !$proprio ? 'true' : 'false' ?>) return location.reload(); // deixou de seguir conta privada: fecha o perfil
+            if (id === ID_PERFIL && !seguir && <?= $user["privado"] && !$proprio ? 'true' : 'false' ?>) return recarregar(); // deixou de seguir conta privada: fecha o perfil
             if (id === ID_PERFIL) {
                 document.getElementById('qtdSeguidores').textContent = r.followers;
                 const grid = document.getElementById('gridSeguidores');
@@ -453,13 +499,13 @@ include "includes/head.php";
                 const gridSeguindo = document.getElementById('gridSeguindo');
                 const naLista = gridSeguindo.querySelector(`[data-usuario="${id}"]`);
                 if (!seguir && naLista) {
-                    naLista.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 180 }).onfinish = () => naLista.remove();
+                    removerSuave(naLista);
                 } else if (seguir && !naLista) {
                     gridSeguindo.prepend(b.closest('.usuario-card').cloneNode(true));
                 }
             }
         } catch {
-            alert('Não foi possível atualizar agora. Tente de novo.');
+            falhou('Não foi possível atualizar agora. Tente de novo.');
         } finally {
             b.disabled = false;
         }
@@ -484,9 +530,9 @@ include "includes/head.php";
                 : await confirmar({ titulo: `Remover ${nome} dos seus seguidores?`, texto: `${nome} não será avisado e pode voltar a seguir você.`, botao: 'Remover', icone: 'bi-person-x', tipo: 'perigo' });
             if (!ok) return;
             const r = await postar('ws/usuario/wsRemoverSeguidor.php', { idUsuario: remover.dataset.removerSeguidor });
-            if (!r.sucess) return alert(r.mensagem);
-            if (!card) return location.reload();
-            card.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 180 }).onfinish = () => card.remove();
+            if (!r.sucess) return falhou(r.mensagem);
+            if (!card) return recarregar();
+            removerSuave(card);
             document.getElementById('qtdSeguidores').textContent = r.seguidores;
             return;
         }
@@ -496,7 +542,7 @@ include "includes/head.php";
             const ok = await confirmar({ titulo: `Bloquear ${NOME_PERFIL}?`, texto: `${NOME_PERFIL} não vai mais ver seu perfil, suas avaliações, listas e publicações, e vocês deixam de se seguir. Você pode desbloquear quando quiser.`, botao: 'Bloquear', icone: 'bi-slash-circle', tipo: 'perigo' });
             if (!ok) return;
             const r = await postar('ws/usuario/wsBloquear.php', { idUsuario: bloquear.dataset.bloquear, acao: 'bloquear' });
-            return r.sucess ? location.reload() : alert(r.mensagem);
+            return r.sucess ? recarregar() : falhou(r.mensagem);
         }
 
         const desbloquear = e.target.closest('[data-desbloquear]');
@@ -506,14 +552,14 @@ include "includes/head.php";
             const ok = await confirmar({ titulo: `Desbloquear ${nome}?`, texto: `${nome} volta a ver seu perfil e seu conteúdo. Vocês não voltam a se seguir automaticamente.`, botao: 'Desbloquear', icone: 'bi-unlock', tipo: 'primario' });
             if (!ok) return;
             const r = await postar('ws/usuario/wsBloquear.php', { idUsuario: desbloquear.dataset.desbloquear, acao: 'desbloquear' });
-            if (!r.sucess) return alert(r.mensagem);
+            if (!r.sucess) return falhou(r.mensagem);
             // na aba Bloqueados o card só sai da lista; no perfil da pessoa a página volta ao normal
-            if (!card) return location.reload();
-            card.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.96)' }], { duration: 180 }).onfinish = () => card.remove();
+            if (!card) return recarregar();
+            removerSuave(card);
         }
     });
 
-    <?php if (in_array($categoria, ['seguidores', 'seguindo'])): ?>
+    <?php if ($podeVer && !$euBloqueei && in_array($categoria, ['seguidores', 'seguindo'])): ?>
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalConexoes')).show();
     <?php endif; ?>
 </script>

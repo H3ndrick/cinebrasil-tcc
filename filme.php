@@ -6,7 +6,12 @@
     $filme = getFilmeById($conn, $idFilme);
 
     if(!$filme){
-        header("Location: filmes.php");
+        // id do TMDb de um filme que está aqui com outro id (link antigo do repetido): leva para ele de vez
+        if($original = idFilmeNoSite($conn, $idFilme)){
+            http_response_code(301);
+            irPara("filme/$original");
+        }
+        irPara("filmes.php");
         exit();
     }
 
@@ -14,6 +19,7 @@
     $idUsuario = $idLogado ? ["id_usuario" => $idLogado] : null;
     $isAdm = isAdm($conn, $idLogado);
 
+    $tituloPagina = $filme["titulo"];
     include "includes/head.php";
 ?>
     <?php
@@ -23,13 +29,11 @@
         $naWatchlist = $idLogado && naWatchlist($conn, $idLogado, $idFilme);
         $scripts = [
             'assets/js/filme/createAnalise.js',
-            'assets/js/filme/deleteAnalise.js',
             'assets/js/filme/getAnalisesFilme.js',
-            'assets/js/centralAnalises/centralAnaliseAvaliacao.js',
+            'assets/js/favoritos.js',
         ];
         if ($idLogado) array_push($scripts, 'assets/js/filme/gerenciarLista.js', 'assets/js/filme/watchlist.js', 'assets/js/denunciar.js');
     ?>
-    <input type="hidden" id="isAdmInput" value="<?= $isAdm ? '1' : '' ?>">
     <input type="hidden" id="idUsuarioLogado" value="<?= (int)$idLogado ?>">
     <input type="hidden" id="inputIdFilme" value="<?= $idFilme ?>">
     <?php include "includes/header.php"; ?>
@@ -46,7 +50,7 @@
             <div class="filme-meio">
             <header class="filme-titulo">
                 <h1><?= e($filme["titulo"]) ?></h1>
-                <p class="filme-meta">Lançado em <?= (int)$dia ?> de <?= numeroPraMes($mes) ?> de <?= e($ano) ?></p>
+                <p class="filme-meta">Lançado em <?= (int)$dia ?> de <?= mb_strtolower(numeroPraMes($mes)) ?> de <?= e($ano) ?><?php if (!empty($detalhes['duracao'])): ?> · <?= intdiv($detalhes['duracao'], 60) ? intdiv($detalhes['duracao'], 60) . ' h ' : '' ?><?= $detalhes['duracao'] % 60 ? $detalhes['duracao'] % 60 . ' min' : '' ?><?php endif; ?></p>
                 <?php if ($detalhes['generos']): ?>
                     <ul class="filme-generos">
                         <?php foreach ($detalhes['generos'] as $g): if (isset(GENEROS[$g])): ?><li><a href="filmes.php#genero-<?= (int)$g ?>"><?= e(GENEROS[$g]) ?></a></li><?php endif; endforeach; ?>
@@ -62,9 +66,12 @@
                 <section class="filme-creditos">
                     <?php foreach (['Direção' => $detalhes['direcao'], 'Elenco' => $detalhes['elenco']] as $rotulo => $pessoas): if (!$pessoas) continue; ?>
                         <h2 class="secao-rotulo"><?= $rotulo ?></h2>
+                        <div class="carrossel">
+                        <button type="button" class="carrossel-seta anterior" aria-label="Anteriores"><i class="bi bi-chevron-left"></i></button>
                         <ul class="elenco">
                             <?php foreach ($pessoas as $pessoa): ?>
                                 <li>
+                                    <a<?= $pessoa['id'] ? ' href="' . e(urlPessoa($pessoa['id'], $pessoa['nome'])) . '"' : '' ?>>
                                     <?php if ($pessoa['foto']): ?>
                                         <img src="<?= e($pessoa['foto']) ?>" alt="" loading="lazy">
                                     <?php else: ?>
@@ -72,9 +79,12 @@
                                     <?php endif; ?>
                                     <strong><?= e($pessoa['nome']) ?></strong>
                                     <?php if ($pessoa['personagem']): ?><small><?= e($pessoa['personagem']) ?></small><?php endif; ?>
+                                    </a>
                                 </li>
                             <?php endforeach; ?>
                         </ul>
+                        <button type="button" class="carrossel-seta proxima" aria-label="Próximos"><i class="bi bi-chevron-right"></i></button>
+                        </div>
                     <?php endforeach; ?>
                 </section>
             <?php endif; ?>
@@ -87,7 +97,8 @@
                         <button type="button" role="tab" data-ordem="recentes" aria-selected="false">Recentes</button>
                     </div>
                 </div>
-                <div id="container-avaliacoes-filme"></div>
+                <div id="container-avaliacoes-filme" class="limitada" data-rotulo="Mostrar mais análises"></div>
+                <script>document.getElementById('container-avaliacoes-filme').innerHTML = esqueletoTrecho('analise', 2);</script>
             </section>
             </div>
 
@@ -104,14 +115,17 @@
                         </div>
                         <div class="estrelas-grandes"><?= gerarEstrelas($minhaAnalise["nota"]) ?></div>
                         <?php if ($minhaAnalise["comentario"] !== ''): ?>
-                            <p class="minha-analise-texto"><?= textoComMencoes($conn, $minhaAnalise["comentario"]) ?></p>
+                            <p class="minha-analise-texto recolhivel"><?= textoComMencoes($conn, $minhaAnalise["comentario"]) ?></p>
                         <?php endif; ?>
                         <?php if ($minhaRetida): ?>
                             <p class="painel-aviso"><i class="bi bi-hourglass-split"></i> Em revisão pela moderação</p>
                         <?php else: ?>
                             <div class="minha-acoes">
                                 <button type="button" data-bs-toggle="modal" data-bs-target="#modalAvaliarFilme"><i class="bi bi-pencil"></i> Editar</button>
-                                <button type="button" class="perigo" data-bs-toggle="modal" data-bs-target="#modalExcluirAnalise"><i class="bi bi-trash3"></i> Excluir</button>
+                                <?php $dados = dadosImagemAvaliacao($conn, $filme, getUsuarioById($conn, $idLogado)["username"], $minhaAnalise)
+                                    + ['link' => "filme.php?id=$idFilme#avaliacao-$idFilme-$idLogado"]; ?>
+                                <button type="button"<?php foreach ($dados as $nome => $valor) echo ' data-' . $nome . '="' . e($valor) . '"'; ?>><i class="bi bi-share"></i> Compartilhar</button>
+                                <button type="button" class="perigo" data-excluir="analise" data-id="<?= $idFilme ?>" data-autor="<?= (int)$idLogado ?>"><i class="bi bi-trash3"></i> Excluir</button>
                             </div>
                         <?php endif; ?>
                     <?php else: ?>
@@ -121,21 +135,29 @@
                     <?php endif; ?>
                 </div>
 
-                <?php if ($idLogado): ?>
-                    <div class="acoes-filme">
+                <div class="acoes-filme">
+                    <?= botaoFavoritoHtml('filme', $idFilme, $idLogado && ehFavorito($conn, $idLogado, 'filme', $idFilme), 'acao-filme') ?>
+                    <?php if ($idLogado): ?>
                         <button type="button" class="acao-filme<?= $naWatchlist ? ' ativo' : '' ?>" id="btnWatchlist" data-id-filme="<?= $idFilme ?>" aria-pressed="<?= $naWatchlist ? 'true' : 'false' ?>">
                             <i class="bi <?= $naWatchlist ? 'bi-bookmark-check-fill' : 'bi-bookmark-plus' ?>"></i><span><?= $naWatchlist ? 'Na watchlist' : 'Watchlist' ?></span>
                         </button>
                         <button type="button" class="acao-filme" data-bs-toggle="modal" data-bs-target="#modalAdicionarLista">
-                            <i class="bi bi-collection"></i><span>Adicionar à lista</span>
+                            <i class="bi bi-collection"></i><span>Lista</span>
                         </button>
+                    <?php endif; ?>
+                </div>
+                <?php if ($idLogado && $isAdm): ?>
+                    <div class="painel painel-adm">
+                        <div class="painel-titulo"><span><i class="bi bi-shield-check"></i> Administração</span></div>
+                        <ul class="adm-acoes">
+                            <li><button type="button" data-bs-toggle="modal" data-bs-target="#modalEditarFilme"><i class="bi bi-pencil"></i><span>Editar filme</span><i class="bi bi-chevron-right"></i></button></li>
+                            <li><button type="button" data-bs-toggle="modal" data-bs-target="#modalReportarFilme"><i class="bi bi-exclamation-triangle"></i><span>Reportar problema</span><i class="bi bi-chevron-right"></i></button></li>
+                            <li><button type="button" class="perigo" id="btnExcluirFilme"><i class="bi bi-trash3"></i><span>Excluir filme</span><i class="bi bi-chevron-right"></i></button></li>
+                        </ul>
                     </div>
+                <?php elseif ($idLogado): ?>
                     <div class="filme-gestao">
                         <button type="button" class="filme-gestao-btn" data-bs-toggle="modal" data-bs-target="#modalReportarFilme"><i class="bi bi-exclamation-triangle"></i> Reportar problema</button>
-                        <?php if ($isAdm): ?>
-                            <button type="button" class="filme-gestao-btn" data-bs-toggle="modal" data-bs-target="#modalEditarFilme"><i class="bi bi-pencil"></i> Editar</button>
-                            <button type="button" class="filme-gestao-btn perigo" id="btnExcluirFilme"><i class="bi bi-trash3"></i> Excluir</button>
-                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
 
@@ -204,24 +226,6 @@
             </div>
         </div>
 
-        <div class="modal fade" id="modalExcluirAnalise" tabindex="-1" aria-labelledby="modalExcluirAnaliseLabel" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered modal-sm">
-                <form class="modal-content" id="formExcluirAnalise">
-                    <div class="modal-body excluir-corpo">
-                        <span class="excluir-icone"><i class="bi bi-trash3"></i></span>
-                        <h5 id="modalExcluirAnaliseLabel">Excluir sua avaliação?</h5>
-                        <p>A nota e o comentário serão removidos. Essa ação não pode ser desfeita.</p>
-                        <input type="hidden" name="idFilme" value="<?= $idFilme ?>">
-                        <input type="hidden" name="idUsuario" value="<?= (int)$idLogado ?>">
-                    </div>
-                    <div class="modal-footer excluir-rodape">
-                        <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="button" class="btn btn-danger" onclick="deleteAnalise()">Excluir</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
         <div class="modal fade" id="modalAdicionarLista" tabindex="-1" aria-labelledby="modalAdicionarListaLabel" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
@@ -230,7 +234,7 @@
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
                     </div>
                     <div class="modal-body">
-                        <div id="listasUsuarioContainer" class="scrollable-div"><p class="mb-0 text-white-50">Carregando listas...</p></div>
+                        <div id="listasUsuarioContainer" class="scrollable-div"></div>
                         <div class="d-flex gap-2 mt-3">
                             <input type="text" id="novaListaTitulo" class="form-control" placeholder="Nova lista">
                             <button class="btn btn-outline-light" id="btnCriarLista" aria-label="Criar lista"><i class="bi bi-plus-lg"></i></button>
@@ -283,6 +287,8 @@
                         <div class="col-md-8"><label class="form-label" for="edTitulo">Título</label><input class="form-control" id="edTitulo" name="titulo" maxlength="255" value="<?= e($filme["titulo"]) ?>" required></div>
                         <div class="col-md-4"><label class="form-label" for="edData">Lançamento</label><input class="form-control" type="date" id="edData" name="data" value="<?= e($filme["dataDeLancamento"]) ?>" required></div>
                         <div class="col-12"><label class="form-label" for="edSinopse">Sinopse</label><textarea class="form-control" id="edSinopse" name="sinopse" rows="4"><?= e($filme["sinopse"]) ?></textarea></div>
+                        <div class="col-md-6"><?= campoCreditos('Direção', 'direcao', $filme["direcao"] ?: json_encode($detalhes['direcao'], JSON_UNESCAPED_UNICODE), false, 'edDirecao') ?></div>
+                        <div class="col-md-6"><?= campoCreditos('Elenco', 'elenco', $filme["elenco"] ?: json_encode($detalhes['elenco'], JSON_UNESCAPED_UNICODE), true, 'edElenco') ?></div>
                         <div class="col-md-6"><label class="form-label" for="edCapa">Nova capa</label><input class="form-control" type="file" id="edCapa" name="capa" accept=".jpg,.jpeg,.png,.webp"></div>
                         <div class="col-md-6"><label class="form-label" for="edBanner">Novo banner</label><input class="form-control" type="file" id="edBanner" name="banner" accept=".jpg,.jpeg,.png,.webp"></div>
                     </div>
@@ -311,13 +317,14 @@
         });
         document.getElementById('formEditarFilme')?.addEventListener('submit', async e => {
             e.preventDefault();
+            if (!await confirmar({ titulo: 'Salvar as alterações do filme?', botao: 'Salvar', icone: 'bi-check2' })) return;
             const botao = e.target.querySelector('[type="submit"]');
             botao.disabled = true;
             const dados = new FormData(e.target);
             dados.append('_ws', 'wsAdminFilme.php'); dados.append('id', ID); dados.append('acao', 'editar');
             const r = await enviar(dados);
             if (!r.sucess) { botao.disabled = false; return document.getElementById('edErro').textContent = r.mensagem; }
-            location.reload();
+            recarregar();
         });
         if (location.hash === '#editar' && document.getElementById('modalEditarFilme')) bootstrap.Modal.getOrCreateInstance('#modalEditarFilme').show();
         document.getElementById('btnExcluirFilme')?.addEventListener('click', async () => {
@@ -325,9 +332,10 @@
             const dados = new FormData();
             dados.append('_ws', 'wsAdminFilme.php'); dados.append('id', ID); dados.append('acao', 'excluir');
             const r = await enviar(dados);
-            r.sucess ? location.href = 'filmes.php' : alert(r.mensagem);
+            r.sucess ? location.href = 'filmes.php' : falhou(r.mensagem);
         });
     })();
     </script>
 <?php endif; ?>
-<?php include "includes/fim.php"; ?>
+<?php $scripts[] = 'assets/js/carrossel.js';
+if ($isAdmHeader) $scripts[] = 'assets/js/filme/creditos.js'; include "includes/fim.php"; ?>

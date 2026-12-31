@@ -19,7 +19,8 @@ document.querySelectorAll('.membros[data-filtro]').forEach(lista => {
     if (lista.hasAttribute('data-busca')) {
         busca = document.createElement('label');
         busca.className = 'membros-busca';
-        busca.innerHTML = '<i class="bi bi-search"></i><input type="search" placeholder="Buscar por nome de usuário" aria-label="Buscar por nome de usuário" autocomplete="off">';
+        const rotulo = lista.querySelector('.membro-info small') ? 'Buscar por nome de usuário ou e-mail' : 'Buscar por nome de usuário'; // e-mail só existe na lista do admin
+        busca.innerHTML = `<i class="bi bi-search"></i><input type="search" maxlength="100" placeholder="${rotulo}" aria-label="${rotulo}" autocomplete="off">`;
         barra.before(busca);
         busca = busca.querySelector('input');
         busca.addEventListener('input', () => atualizar());
@@ -27,13 +28,15 @@ document.querySelectorAll('.membros[data-filtro]').forEach(lista => {
 
     let ativo = 'todos';
     const temPapel = (linha, papel) => papel === 'todos' || !!linha.querySelector(`.tag-${papel}`);
-    const casaBusca = linha => !busca || linha.querySelector('.membro-nome').textContent.toLowerCase().includes(busca.value.trim().toLowerCase());
+    // a linha só tem <small> (e-mail) na lista de administradores do site
+    const casaBusca = linha => !busca || [...linha.querySelectorAll('.membro-nome, .membro-info small')].some(el => el.textContent.toLowerCase().includes(busca.value.trim().toLowerCase()));
 
     function atualizar() {
         const linhas = [...lista.querySelectorAll('.membro')];
         barra.querySelectorAll('button').forEach(botao => {
             const papel = botao.dataset.papel;
-            const qnt = linhas.filter(l => temPapel(l, papel) && casaBusca(l)).length;
+            // o admin do site listado sem ser membro não entra na contagem
+            const qnt = linhas.filter(l => temPapel(l, papel) && casaBusca(l) && !l.querySelector('.tag-admsite')).length;
             botao.querySelector('span').textContent = qnt;
             botao.hidden = papel !== 'todos' && !linhas.some(l => temPapel(l, papel));
             botao.setAttribute('aria-pressed', papel === ativo);

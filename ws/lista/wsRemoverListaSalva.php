@@ -7,9 +7,10 @@
         $lista = getListaById($conn, (int)($_POST["idLista"] ?? 0));
 
         $result = $lista && removerListaSalva($conn, $lista["id"], $idUser);
+        $salvos = $result ? salvamentosLista($conn, $lista["id"]) : null;
         disconnect($conn);
 
         responderJson($result
-            ? ['sucess' => true, 'mensagem' => 'Lista atualizada com sucesso!', 'idLista' => $lista["id"]]
+            ? ['sucess' => true, 'mensagem' => 'Lista atualizada com sucesso!', 'idLista' => $lista["id"], 'salvos' => $salvos]
             : ['sucess' => false, 'mensagem' => 'Algo deu errado com a lista.']);
     }

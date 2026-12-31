@@ -13,6 +13,11 @@
             responderJson(['sucess' => false, 'mensagem' => 'Você não tem permissão para excluir essa análise.'], 403);
         }
 
+        // excluir libera a retenção: se o autor pudesse, apagaria e republicaria para fugir da moderação
+        if(!isAdm($conn, $idUser) && isAvaliacaoRetida($conn, $idFilme, $idUsuario)){
+            responderJson(['sucess' => false, 'mensagem' => 'Esta avaliação está em revisão pela moderação e não pode ser excluída agora.'], 403);
+        }
+
         $excluiuAnalise = deleteAnalise($conn, $idFilme, $idUsuario);
         disconnect($conn);
 

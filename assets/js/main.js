@@ -20,6 +20,7 @@ function abasDeslizantes(nav, janela) {
     if (i === atual) return;
     atual = i;
     secoes.forEach((s, j) => { s.inert = j !== i; });
+    tabs[i].hidden = false; // aba escondida (Favoritos) aparece ao ser aberta, até por arrasto
     tabs.forEach((l, j) => l.classList.toggle('ativa', j === i));
     altura.disconnect();
     altura.observe(secoes[i]);
@@ -88,7 +89,16 @@ function abasDeslizantes(nav, janela) {
 }
 
 const janelaPerfil = document.getElementById('janelaPerfil');
-if (janelaPerfil) abasDeslizantes(document.getElementById('abasPerfil'), janelaPerfil).pular(+janelaPerfil.dataset.aba || 0);
+if (janelaPerfil) {
+  const abasPerfil = abasDeslizantes(document.getElementById('abasPerfil'), janelaPerfil);
+  abasPerfil.pular(+janelaPerfil.dataset.aba || 0);
+  // "Favoritos" só entra no nav quando o menu ⋯ a abre
+  document.querySelectorAll('[data-abrir-aba]').forEach(b => b.addEventListener('click', () => {
+    const aba = document.getElementById(b.dataset.abrirAba);
+    aba.hidden = false;
+    abasPerfil.ir([...document.querySelectorAll('#abasPerfil .categoria-perfil')].indexOf(aba));
+  }));
+}
 
 // modal de seguidores/seguindo: só mede depois de visível; abre na aba do botão clicado
 const modalConexoes = document.getElementById('modalConexoes');

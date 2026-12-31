@@ -6,7 +6,7 @@
     $idComunidade = (int)($_GET["idComunidade"] ?? 0);
     $comunidade = getComunidadeById($conn, $idComunidade);
     if(!$comunidade || !isMembro($conn, $idComunidade, $idUsuario)){
-        header("Location: comunidades.php");
+        irPara("comunidades.php");
         exit();
     }
 
@@ -16,9 +16,7 @@
 ?>
     <main class="container page page-centro">
         <div class="page-head">
-            <div>
-                <h1 class="page-eyebrow"><i class="bi bi-pencil-square"></i> Nova publicação</h1>
-            </div>
+            <h1 class="page-title">Nova publicação</h1>
             <a href="comunidade.php?id=<?= $idComunidade ?>" class="comu-chip">
                 <img src="<?= e($comunidade["capa"]) ?>" alt="">
                 <span><small>Comunidade</small><?= e($comunidade["titulo"]) ?></span>
@@ -59,7 +57,7 @@
                     </div>
                     <div id="editor" data-mencoes-quill data-comunidade="<?= (int)$idComunidade ?>"></div>
                 </div>
-                <div class="error" id="erroConteudo"></div>
+                <div class="d-flex align-items-start gap-2"><div class="error" id="erroConteudo"></div><span class="feed-contador" id="contadorPost">500</span></div>
 
                 <div class="criar-acoes">
                     <a href="comunidade.php?id=<?= $idComunidade ?>" class="comu-btn">Cancelar</a>

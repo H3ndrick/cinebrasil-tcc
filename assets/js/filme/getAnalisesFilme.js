@@ -1,6 +1,7 @@
 document.addEventListener('DOMContentLoaded', getAnalisesFilme);
 
 let analisesFilme = [];
+let totalAnalises = 0; // total real (inclui conta privada), para o estado vazio
 let ordemAnalises = 'relevantes';
 const idLogadoAnalises = Number(document.getElementById('idUsuarioLogado').value) || 0;
 
@@ -36,30 +37,30 @@ function htmlVotos(a) {
 
 function renderizarAnalises() {
     const container = document.getElementById('container-avaliacoes-filme');
-    const isAdm = document.getElementById('isAdmInput').value;
-
     if (!analisesFilme.length) {
-        container.innerHTML = '<p class="empty-note">Ninguém avaliou este filme ainda.</p>';
+        // a nota de conta privada conta no total, só o cartão some: não dá para dizer que ninguém avaliou
+        container.innerHTML = totalAnalises
+            ? '<p class="empty-note">As avaliações deste filme não estão visíveis para você.</p>'
+            : '<p class="empty-note">Ninguém avaliou este filme ainda.</p>';
         return;
     }
 
     container.innerHTML = [...analisesFilme].sort(ordenacoes[ordemAnalises]).map(a => `
         <article class="analise-item" id="avaliacao-${a.id_filme}-${a.id_usuario}">
-            <a href="perfil.php?id=${a.id_usuario}" class="analise-avatar-link"><img src="${esc(a.foto)}" alt="" class="analise-avatar${a.adm ? ' foto-adm' : ''}"></a>
+            <a href="perfil.php?id=${a.id_usuario}" class="analise-avatar-link"><img src="${esc(a.foto)}" alt="" class="analise-avatar"></a>
             <div class="analise-corpo">
                 <header>
-                    <a href="perfil.php?id=${a.id_usuario}">${esc(a.username)}${a.selo}</a>
+                    <a href="perfil.php?id=${a.id_usuario}"${a.id_usuario === idLogadoAnalises ? ' class="meu"' : ''}>${esc(a.username)}${a.selo}</a>
                     <time datetime="${esc(a.criado_em)}">${quandoFoi(a.criado_em)}</time>
                     ${a.id_usuario === idLogadoAnalises ? '<span class="analise-tag">Sua análise</span>' : ''}
                 </header>
                 ${gerarEstrelas(parseFloat(a.nota))}
-                ${a.comentario ? `<p>${a.comentario_html}</p>` : ''}
+                ${a.comentario ? `<p class="recolhivel">${a.comentario_html}</p>` : ''}
                 <footer>
                     ${htmlVotos(a)}
-                    ${isAdm ? `<button type="button" class="analise-acao" onclick="reterAvaliacao(${a.id_filme}, ${a.id_usuario})"><i class="bi bi-eye-slash"></i> Reter</button>` : ''}
-                    ${idLogadoAnalises && a.id_usuario !== idLogadoAnalises ? `<button type="button" class="analise-acao" data-denunciar="analise" data-id-filme="${a.id_filme}" data-id-autor="${a.id_usuario}" data-nome="${esc(a.username)}"><i class="bi bi-flag"></i> Denunciar</button>` : ''}
                 </footer>
             </div>
+            ${a.menu}
         </article>
     `).join('');
 }
@@ -72,18 +73,16 @@ function getAnalisesFilme() {
         .then(resposta => resposta.json())
         .then(data => {
             analisesFilme = data.analises.map(a => ({ ...a, up: Number(a.up), down: Number(a.down), meu_voto: Number(a.meu_voto) }));
+            totalAnalises = data.resumo.total;
+            const primeira = document.querySelector('#container-avaliacoes-filme .esq-trecho');
             renderizarAnalises();
+            if (primeira) surgir(document.getElementById('container-avaliacoes-filme').children);
 
-            // vindo de uma notificação (#avaliacao-filme-autor): rola até a avaliação e destaca
-            const alvo = location.hash.startsWith('#avaliacao-') && document.getElementById(location.hash.slice(1));
-            if (alvo) { alvo.scrollIntoView({ block: 'center' }); alvo.classList.add('destacado'); }
+            revelarAlvo(); // cards.js: link direto (#avaliacao-filme-autor) rola até a avaliação e destaca
 
-            const total = analisesFilme.length;
-            const contagem = Array(10).fill(0); // 0,5 … 5 estrelas
-            let soma = 0;
-            analisesFilme.forEach(a => { const nota = parseFloat(a.nota); soma += nota; contagem[nota * 2 - 1]++; });
-
-            document.getElementById('mediaAvaliacoes').textContent = total ? (soma / total).toFixed(1) : '–';
+            // o resumo vem do servidor e conta também as avaliações de conta privada, que não aparecem na lista
+            const { total, media, contagem } = data.resumo; // contagem: 0,5 … 5 estrelas
+            document.getElementById('mediaAvaliacoes').textContent = total ? media.toFixed(1) : '–';
             document.getElementById('qntAnalisesTexto').textContent = total === 1 ? '1 análise' : `${total} análises`;
 
             const maior = Math.max(...contagem, 1);
@@ -91,21 +90,23 @@ function getAnalisesFilme() {
                 `<span style="height:${Math.max(4, n / maior * 100)}%" title="${n} × ${((i + 1) / 2).toFixed(1)}★"></span>`
             ).join('');
         })
-        .catch(() => {});
+        .catch(() => {
+            const caixa = document.getElementById('container-avaliacoes-filme');
+            if (caixa.querySelector('.esq-trecho')) caixa.innerHTML = '<p class="empty-note">Não foi possível carregar as análises agora.</p>';
+        });
 }
 
 // abas: mais relevantes / recentes
 document.querySelectorAll('.analises-abas button').forEach(aba => aba.addEventListener('click', () => {
     ordemAnalises = aba.dataset.ordem;
     document.querySelectorAll('.analises-abas button').forEach(b => b.setAttribute('aria-selected', b === aba));
-    renderizarAnalises();
+    animar(renderizarAnalises);
 }));
 
 // votos: atualiza na hora e desfaz se o servidor recusar
 document.getElementById('container-avaliacoes-filme').addEventListener('click', e => {
     const botao = e.target.closest('.voto');
     if (!botao || botao.disabled) return;
-    if (!idLogadoAnalises) { window.location.href = 'login.php'; return; }
 
     const caixa = botao.closest('.votos');
     const analise = analisesFilme.find(a => a.id_filme == caixa.dataset.filme && a.id_usuario == caixa.dataset.autor);

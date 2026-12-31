@@ -6,7 +6,8 @@
     $lista = getListaById($conn, $idLista);
 
     if(!$lista){
-        header("Location: listas.php");
+        exigirLoginPagina($conn); // visitante vai ao login, igual para lista privada: nada é revelado
+        irPara("listas.php");
         exit();
     }
 
@@ -17,13 +18,15 @@
     // quem bloqueou o visitante não aparece para ele
     // lista privada ou de conta privada que não sigo também não abre
     if (($idUserAtual && bloqueou($conn, $lista["idCriadorLista"], $idUserAtual)) || !podeVerLista($conn, $idUserAtual, $lista)) {
-        header("Location: listas.php");
+        exigirLoginPagina($conn); // pode ser o dono ou um seguidor deslogado: entra e volta
+        irPara("listas.php");
         exit();
     }
     $isCriador = $idUserAtual && $criadorLista["id"] == $idUserAtual;
     $isWatchlist = (bool)$lista["watchlist_de"]; // não pode ser excluída
     $isSalva = $idUserAtual && in_array($idLista, array_column(getListasSalvas($conn, $idUserAtual), "id_lista"));
     $qnt = count($idFilmes);
+    $salvos = salvamentosLista($conn, $idLista);
     $banner = $idFilmes ? (getFilmeById($conn, $idFilmes[0]["id_filme"])["foto"] ?? '') : '';
 
     $scripts = [];
@@ -31,6 +34,7 @@
     if ($isCriador) array_push($scripts, 'assets/js/lista/seletorFilmes.js', 'assets/js/lista/adicionarFilmes.js', 'assets/js/lista/removerFilme.js');
     if ($isCriador && !$isWatchlist) $scripts[] = 'assets/js/lista/deleteLista.js';
 
+    $tituloPagina = $lista["titulo"];
     include "includes/head.php";
     include "includes/header.php";
 ?>
@@ -41,11 +45,12 @@
         <div class="container lista-pagina">
         <section class="lista-hero">
             <div class="lista-hero-info">
-                <?php if (!$isWatchlist || $lista["privada"]): ?><span class="page-eyebrow lista-eyebrow"><i class="bi bi-<?= $lista["privada"] ? 'lock-fill' : 'collection' ?>"></i> <?= $lista["privada"] ? ($isWatchlist ? 'Watchlist privada' : 'Lista privada') : 'Lista' ?></span><?php endif; ?>
+                <?php if ($lista["privada"]): ?><span class="lista-selo"><i class="bi bi-lock-fill"></i> <?= $isWatchlist ? 'Watchlist privada' : 'Lista privada' ?></span><?php endif; ?>
                 <h1 class="lista-titulo"><?= e($lista["titulo"]) ?></h1>
                 <p class="lista-hero-meta">
                     <a href="perfil.php?id=<?= (int)$criadorLista["id"] ?>" class="lista-autor"><img src="<?= e($criadorLista["foto"]) ?>" alt=""><?= e($criadorLista["username"]) ?></a>
                     <span>·</span> <span id="qntFilmesLista"><?= $qnt ?> <?= $qnt == 1 ? 'filme' : 'filmes' ?></span>
+                    <span>·</span> <span id="qntSalvosLista"><?= $salvos ?> <?= $salvos === 1 ? 'Salvo' : 'Salvos' ?></span>
                 </p>
                 <?php if ($lista["descricao"] !== ''): ?><p class="lista-descricao"><?= e($lista["descricao"]) ?></p><?php endif; ?>
 
@@ -64,12 +69,16 @@
                         <?php if ($isWatchlist): // watchlist: nome e descrição fixos, só dá para trocar a privacidade ?>
                             <button type="button" class="btn btn-pilula btn-neutro" id="btnPrivacidadeLista" data-privada="<?= (int)$lista["privada"] ?>"><i class="bi bi-<?= $lista["privada"] ? 'unlock' : 'lock' ?>"></i> <?= $lista["privada"] ? 'Tornar pública' : 'Tornar privada' ?></button>
                             <script>
-                            document.getElementById('btnPrivacidadeLista').addEventListener('click', async e => {
+                            document.addEventListener('click', async e => { // delegado: o botão é trocado sem recarregar
+                                const botao = e.target.closest('#btnPrivacidadeLista');
+                                if (!botao) return;
                                 const dados = new FormData();
                                 dados.append('idLista', <?= $idLista ?>);
-                                dados.append('privada', e.currentTarget.dataset.privada === '1' ? '0' : '1');
+                                dados.append('privada', botao.dataset.privada === '1' ? '0' : '1');
                                 const r = await (await fetch('ws/lista/wsPrivacidadeLista.php', { method: 'POST', body: dados })).json();
-                                r.sucess ? location.reload() : alert(r.mensagem);
+                                if (!r.sucess) return falhou(r.mensagem);
+                                await atualizarPartes('.lista-hero-info');
+                                sucesso(botao.dataset.privada === '1' ? 'Agora a lista é pública' : 'Agora a lista é privada');
                             });
                             </script>
                         <?php else: ?>
@@ -81,8 +90,7 @@
             </div>
         </section>
 
-        <section class="page-section">
-            <h2 class="secao-rotulo">Filmes</h2>
+        <section class="page-section" id="listaFilmes">
             <?php if ($idFilmes): ?>
                 <div class="poster-grid">
                     <?php foreach ($idFilmes as $item): $filme = getFilmeById($conn, $item["id_filme"]); ?>

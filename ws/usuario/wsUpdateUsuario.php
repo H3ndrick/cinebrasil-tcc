@@ -17,7 +17,7 @@
         }
 
         // a foto atual vem do banco, nunca do formulário
-        $foto = salvarImagemUpload($_FILES["imgUser"] ?? null, "uploads/users/fotoPerfil") ?? $usuario["foto"];
+        $foto = imagensDoFormulario(['imgUser' => "uploads/users/fotoPerfil"], 512)['imgUser'] ?? $usuario["foto"];
         // só aceita um dos banners pré-definidos
         $banner = isset(bannersDisponiveis($id)[$_POST["banner"] ?? '']) ? $_POST["banner"] : $usuario["banner"];
         $ok = updateUsuario($conn, $id, $username, $foto, $bio, $banner);

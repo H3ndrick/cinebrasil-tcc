@@ -20,7 +20,8 @@ async function tornarAdmComunidade(idComunidade, idUsuario, isDono){
     })
     .then(data => {
 
-        if(data.sucess){
+        if(!data.sucess) falhou(data.mensagem);
+        else {
             document.getElementById(`role-usuario-${idUsuario}`).innerHTML = `
                 <span class="badge rounded-pill tag-adm">Adm</span>
             `;
@@ -28,7 +29,5 @@ async function tornarAdmComunidade(idComunidade, idUsuario, isDono){
                 (isDono ? `<a href="#" onclick="tornarDono(${idComunidade}, ${idUsuario})">Tornar dono</a>` : '')
                 + `<a href="#" onclick="removerAdmComunidade(${idComunidade}, ${idUsuario}, ${isDono})">Remover Adm</a>`;
         }
-    }).catch(error => {
-        return;
-    });
+    }).catch(() => falhou('Não foi possível tornar Adm agora.'));
 }

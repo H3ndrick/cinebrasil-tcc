@@ -1,10 +1,26 @@
 Options -Indexes
 
-# Bloqueia acesso direto a configurações, logs, scripts SQL e arquivos ocultos
-RedirectMatch 404 ^.*/(config|storage|scripts)/.*$
+# Bloqueia acesso direto a configurações, logs, scripts SQL e pastas ocultas (.git, .claude).
+# O Windows ignora maiúsculas, ponto/espaço no fim e aceita nomes curtos (GIT~1): a regra cobre tudo isso
+RedirectMatch 404 "(?i)/((config|storage|scripts|_agents_workspace)[. ]*|(_agent|claude|git)~[0-9]+|\.(?!well-known(/|$))[^/]*)(/|:|$)"
 <FilesMatch "\.(sql|md|log|ini|bak)$|^\.">
     Require all denied
 </FilesMatch>
 
 AddType application/manifest+json .webmanifest
 
+# Links limpos em todo o site: /filme/598, /perfil/7, /listas (sem .php nem ?id=). O número é o que vale; o que vier depois dele (slug) é enfeite.
+# O head.php troca o endereço mostrado (history.replaceState) nas páginas abertas pelo endereço antigo, então os links do código seguem iguais.
+RewriteEngine On
+RewriteRule ^(filme|perfil|lista|comunidade|pessoa|postFeed|editarLista|gerenciarComunidade)/([0-9]+)(-[^/]*)?/?$ $1.php?id=$2 [L,QSA]
+RewriteRule ^post/([0-9]+)/?$ post.php?idPost=$1 [L,QSA]
+RewriteRule ^(comunidadeEdit|publicarComunidade)/([0-9]+)/?$ $1.php?idComunidade=$2 [L,QSA]
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^([A-Za-z0-9]+)/?$ $1.php [L,QSA]
+
+# Endereço que não existe: página 404 do site. Relativa de propósito (o ErrorDocument pede o caminho completo, que muda entre local e produção).
+# Arquivo que falta (.js, .css, imagem...) e ws/ ficam com o erro do servidor: quem pede não é uma pessoa lendo a tela
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_URI} \.php$|/[^./]*$ [NC]
+RewriteRule !^(ws|proc|assets|uploads|includes|config|storage|scripts|_agents_workspace)(/|$)|(^|/)\. 404.php [NC,L]

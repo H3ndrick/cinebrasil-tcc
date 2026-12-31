@@ -2,12 +2,12 @@
     include "includes/functions.php";
 
     $conn = connect();
-    $idUsuario = exigirLoginPagina($conn);
+    $idUsuario = idUsuarioLogado($conn); // leitura aberta; o privado continua só para membros
     $idComunidade = (int)($_GET["id"] ?? 0);
     $comunidade = getComunidadeById($conn, $idComunidade);
 
     if(!$comunidade){
-        header("Location: comunidades.php");
+        irPara("comunidades.php");
         exit();
     }
 
@@ -22,6 +22,7 @@
     $bloqueadoPor = idsQueMeBloquearam($conn, $idUsuario); // publicações de quem me bloqueou somem
     $posts = array_values(array_filter(getAllPostsByIdComunidade($conn, $idComunidade), fn($p) => !isPostRetido($conn, $p["id"]) && !in_array((int)$p["usuario_id"], $bloqueadoPor, true) && podeVerPerfil($conn, $idUsuario, $p["usuario_id"])));
     $qntMembros = (int)getQntUsuariosComunidade($conn, $idComunidade)["qntUsers"];
+    $qntPublicacoes = getQntPostsComunidade($conn, $idComunidade, $idUsuario); // inclui as de conta privada
     [$ano, $mes, $dia] = explode('-', substr($comunidade["criado_em"], 0, 10));
 
     if ($podeGerenciar) {
@@ -30,6 +31,7 @@
     }
     $scripts = ['assets/js/comunidade/convidar.js', 'assets/js/comunidade/main.js', 'assets/js/comunidade/votosPost.js', 'assets/js/comunidade/ordenar.js', 'assets/js/comunidade/entrarComunidade.js', 'assets/js/comunidade/sairComunidade.js', 'assets/js/denunciar.js'];
 
+    $tituloPagina = $comunidade["titulo"];
     include "includes/head.php";
     include "includes/header.php";
 ?>
@@ -49,7 +51,7 @@
                     </div>
                     <div class="comu-stats">
                         <div><strong><?= $qntMembros ?></strong><span><?= $qntMembros === 1 ? 'membro' : 'membros' ?></span></div>
-                        <div><strong><?= count($posts) ?></strong><span><?= count($posts) === 1 ? 'publicação' : 'publicações' ?></span></div>
+                        <div><strong><?= $qntPublicacoes ?></strong><span><?= $qntPublicacoes === 1 ? 'publicação' : 'publicações' ?></span></div>
                     </div>
                     <ul class="comu-info">
                         <li><i class="bi bi-person-circle"></i> Criada por <a href="perfil.php?id=<?= (int)($criador["id"] ?? 0) ?>"><?= e($criador["username"] ?? 'usuário removido') ?></a></li>
@@ -59,8 +61,8 @@
 
             <div class="filme-meio">
                 <header class="filme-titulo">
-                    <h1><?= e($comunidade["titulo"]) ?></h1>
-                    <p class="filme-meta"><i class="bi bi-people"></i> <?= $qntMembros ?> <?= $qntMembros === 1 ? 'membro' : 'membros' ?> · <?= count($posts) ?> <?= count($posts) === 1 ? 'publicação' : 'publicações' ?></p>
+                    <div class="comu-titulo-linha"><h1><?= e($comunidade["titulo"]) ?></h1><?= menuHtml("comunidade.php?id=$idComunidade") ?></div>
+                    <p class="filme-meta"><i class="bi bi-people"></i> <?= $qntMembros ?> <?= $qntMembros === 1 ? 'membro' : 'membros' ?> · <?= $qntPublicacoes ?> <?= $qntPublicacoes === 1 ? 'publicação' : 'publicações' ?></p>
                 </header>
 
                 <div class="filme-sinopse">
@@ -82,6 +84,8 @@
                             <p class="empty-note"><i class="bi bi-lock"></i> Comunidade privada</p>
                         <?php elseif ($posts): ?>
                             <?php foreach ($posts as $post) exibirPost($conn, $post, $idUsuario, $isAdm || $podeGerenciar); ?>
+                        <?php elseif ($qntPublicacoes): ?>
+                            <p class="empty-note">As publicações desta comunidade não estão visíveis para você.</p>
                         <?php else: ?>
                             <p class="empty-note">Nenhuma publicação nesta comunidade ainda.</p>
                         <?php endif; ?>
@@ -125,15 +129,6 @@
                         <?php else: ?>
                             <button type="button" class="btn btn-primary comu-publicar" data-pedido-comunidade="pedir"><i class="bi bi-lock-fill"></i> Pedir para entrar</button>
                         <?php endif; ?>
-                        <script>
-                        document.querySelector('[data-pedido-comunidade]').addEventListener('click', async e => {
-                            const dados = new FormData();
-                            dados.append('idComunidade', <?= $idComunidade ?>);
-                            dados.append('acao', e.currentTarget.dataset.pedidoComunidade);
-                            const r = await (await fetch('ws/comunidade/wsPedidoComunidade.php', { method: 'POST', body: dados })).json();
-                            r.sucess ? location.reload() : alert(r.mensagem);
-                        });
-                        </script>
                     <?php else: ?>
                         <button type="button" class="btn btn-primary comu-publicar" id="btnEntrarComunidade"><i class="bi bi-person-plus"></i> <?= $convidado ? 'Aceitar convite' : 'Entrar na comunidade' ?></button>
                     <?php endif; ?>
@@ -153,7 +148,7 @@
                 </div>
                 <div class="modal-body">
                     <label for="convidarUsuario" class="form-label">Buscar pessoas</label>
-                    <input type="search" class="form-control" id="convidarUsuario" placeholder="Digite o nome de usuário" autocomplete="off">
+                    <input type="search" class="form-control" id="convidarUsuario" maxlength="100" placeholder="Digite o nome de usuário" autocomplete="off">
                     <ul class="convidar-lista" id="convidarLista" data-comunidade="<?= $idComunidade ?>" aria-live="polite"></ul>
                 </div>
             </form>

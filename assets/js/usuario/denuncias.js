@@ -35,6 +35,6 @@ document.addEventListener('click', async (e) => {
         url.searchParams.set('aba', tipo === 'feed' ? 'post' : tipo);
         location.href = url;
     } catch (erro) {
-        alert(erro.message || 'Não foi possível resolver agora.');
+        falhou(erro.message || 'Não foi possível resolver agora.');
     }
 });

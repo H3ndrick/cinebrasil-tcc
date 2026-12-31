@@ -20,8 +20,10 @@ CREATE TABLE IF NOT EXISTS usuarios(
     banner VARCHAR(30) NULL,
     suspenso_ate DATETIME NULL, -- suspensão de 3 dias aplicada por um admin
     banido_em DATETIME NULL,    -- banimento: perde o acesso, os registros continuam no site
+    google_sub VARCHAR(64) NULL, -- id estável da conta Google vinculada (login com Google)
     UNIQUE KEY uk_usuarios_email (email),
-    UNIQUE KEY uk_usuarios_username (username)
+    UNIQUE KEY uk_usuarios_username (username),
+    UNIQUE KEY uk_usuarios_google_sub (google_sub)
 );
 
 -- Tokens guardados só como SHA-256: quem ler o banco não consegue usar os links
@@ -49,7 +51,11 @@ CREATE TABLE IF NOT EXISTS filmes(
     dataDeLancamento date not null,
     sinopse text not null,
     capa varchar(255) not null,
-    foto varchar(255) not null
+    foto varchar(255) not null,
+    direcao text NULL,
+    elenco text NULL,
+    id_tmdb int NULL,
+    INDEX idx_filmes_id_tmdb (id_tmdb)
 );
 
 CREATE TABLE IF NOT EXISTS analises(
@@ -323,6 +329,7 @@ CREATE TABLE IF NOT EXISTS conversa_membros (
   id_usuario INT NOT NULL,
   status VARCHAR(10) NOT NULL DEFAULT 'pendente',
   lida_ate INT NOT NULL DEFAULT 0,
+  visto_em DATETIME NULL, -- quando leu, enviar não conta (migration 012)
   PRIMARY KEY (id_conversa, id_usuario),
   FOREIGN KEY (id_conversa) REFERENCES conversas(id) ON DELETE CASCADE,
   FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
@@ -377,6 +384,7 @@ INSERT IGNORE INTO feed_votos (id_post, id_usuario, voto) SELECT id_post, id_usu
 DROP TABLE feed_curtidas;
 ALTER TABLE feed_posts ADD COLUMN midia VARCHAR(255) NULL AFTER id_filme, ADD COLUMN midia_tipo VARCHAR(10) NULL AFTER midia;
 
+ALTER TABLE feed_posts ADD COLUMN retido_em DATETIME NULL;
 ALTER TABLE feed_posts MODIFY texto VARCHAR(1000) NOT NULL; -- menções viram @[tipo:id] e podem ficar maiores que o texto digitado
 
 -- notificações: alguém me seguiu, me mencionou (feed, avaliação, comunidade) ou entrou numa comunidade que eu administro
@@ -487,3 +495,67 @@ CREATE TABLE IF NOT EXISTS filmes_removidos (
 -- selo de conta oficial (verificada)
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS verificado TINYINT(1) NOT NULL DEFAULT 0;
 UPDATE usuarios SET verificado = 1, email_verificado_em = COALESCE(email_verificado_em, NOW()) WHERE id = 1;
+
+-- inscrições de Web Push (um aparelho por linha)
+CREATE TABLE IF NOT EXISTS push_inscricoes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario INT NOT NULL,
+    token VARCHAR(255) NOT NULL,          -- sessão que ativou: sem sessão válida não há envio
+    endpoint VARCHAR(1000) NOT NULL,
+    endpoint_hash CHAR(64) NOT NULL UNIQUE,
+    ultima_msg INT NOT NULL DEFAULT 0,    -- até onde o aparelho já foi avisado
+    ultima_notif DATETIME NOT NULL,
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX (id_usuario),
+    CONSTRAINT FK_PUSH_USUARIO FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+-- identificador da mensagem gerado no aparelho: reenviar não duplica (migration 005)
+ALTER TABLE mensagens
+    ADD COLUMN IF NOT EXISTS uid CHAR(36) NULL,
+    ADD UNIQUE INDEX IF NOT EXISTS uq_mensagem_uid (id_conversa, id_usuario, uid);
+
+-- preferências de notificação: sem linha = tudo ligado (migration 006)
+CREATE TABLE IF NOT EXISTS notificacao_preferencias (
+    id_usuario INT NOT NULL PRIMARY KEY,
+    ativas TINYINT(1) NOT NULL DEFAULT 1,       -- chave geral: desligada, nada é gravado nem enviado por push
+    mensagens TINYINT(1) NOT NULL DEFAULT 1,
+    seguidores TINYINT(1) NOT NULL DEFAULT 1,   -- seguidores, pedidos e convites
+    mencoes TINYINT(1) NOT NULL DEFAULT 1,
+    votos TINYINT(1) NOT NULL DEFAULT 1,
+    comentarios TINYINT(1) NOT NULL DEFAULT 1,
+    listas TINYINT(1) NOT NULL DEFAULT 1,
+    CONSTRAINT FK_NOTIFPREF_USUARIO FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+-- consulta de "essa notificação já existe?" (voto, comentário, lista salva): só cria índice
+ALTER TABLE notificacoes ADD INDEX IF NOT EXISTS idx_notif_dedup (id_usuario, id_autor, tipo, link(100));
+
+-- data de criação de contas e listas: linhas antigas ficam NULL, novas recebem a data (migration 008)
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS criado_em DATETIME NULL;
+ALTER TABLE usuarios MODIFY criado_em DATETIME NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE listas ADD COLUMN IF NOT EXISTS criado_em DATETIME NULL;
+ALTER TABLE listas MODIFY criado_em DATETIME NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- favoritos (coração) em filmes e artistas; aba visível a outros só se favoritos_publicos = 1 (migration 010)
+CREATE TABLE IF NOT EXISTS favoritos_filmes (
+    id_usuario INT NOT NULL,
+    id_filme INT NOT NULL,
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_usuario, id_filme),
+    CONSTRAINT FK_FAVFILME_USUARIO FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE,
+    CONSTRAINT FK_FAVFILME_FILME FOREIGN KEY (id_filme) REFERENCES filmes(id) ON DELETE CASCADE
+);
+
+-- artista é do TMDb: guarda nome e foto do momento em que foi favoritado
+CREATE TABLE IF NOT EXISTS favoritos_pessoas (
+    id_usuario INT NOT NULL,
+    id_pessoa INT NOT NULL,
+    nome VARCHAR(255) NOT NULL,
+    foto VARCHAR(255) NULL,
+    criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_usuario, id_pessoa),
+    CONSTRAINT FK_FAVPESSOA_USUARIO FOREIGN KEY (id_usuario) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS favoritos_publicos TINYINT(1) NOT NULL DEFAULT 0;

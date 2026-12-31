@@ -125,14 +125,20 @@ cinebrasil-tcc/
 
 2. Coloque a pasta dentro de `htdocs` do XAMPP (ou da pasta equivalente no WAMP) e inicie o Apache e o MySQL.
 
-3. Importe o arquivo `scripts/banco.sql` no MySQL. Ele apaga e recria o banco `cinema` do zero. Se o seu banco foi criado antes da versão com confirmação de e-mail, rode também os arquivos da pasta `scripts/migrations`.
+3. Prepare o banco:
+   - instalação nova: importe `scripts/banco.sql` no MySQL. Ele apaga e recria o banco `cinema` do zero;
+   - banco que já existe: não importe o `banco.sql`. Rode os arquivos de `scripts/migrations` que ainda faltam; a `004_push.sql` cria a tabela das notificações (selecione o banco antes de rodar).
 
 4. Copie `config/env.example.php` para `config/env.php` e preencha:
    - `DB_*`: dados de conexão com o banco (no XAMPP, usuário `root` sem senha);
    - `APP_URL`: endereço do site, usado nos links dos e-mails, por exemplo `http://localhost/cinebrasil-tcc`;
    - `SMTP_*`: credenciais do Brevo para o envio de e-mails;
-   - `TMDB_API_KEY`: chave da API do TMDb.
+   - `TMDB_API_KEY`: chave da API do TMDb;
+   - `GOOGLE_CLIENT_ID` (opcional): ID do cliente OAuth do Google para "Continuar com o Google" no login e no cadastro; vazio = o botão não aparece.
+     Teste sempre com o Client ID real antes de publicar: nos testes locais só a validação do servidor foi exercitada (certificado injetado). No Google Cloud Console, cadastre em "Origens JavaScript autorizadas" `http://localhost` e o endereço de produção (sem caminho); URI de redirecionamento não é usado. Com o Client ID configurado, as páginas do Google enviam `Referrer-Policy: strict-origin-when-cross-origin` (`includes/google.php`). Não use `no-referrer`, e se um dia usar `Cross-Origin-Opener-Policy`, mantenha `same-origin-allow-popups`.
 
    O arquivo `config/env.php` não vai para o Git. Sem SMTP configurado, os e-mails são gravados em `storage/mail.log`, o que basta para testar localmente.
 
-5. Abra no navegador: http://localhost/cinebrasil-tcc
+5. Para as notificações no aparelho, gere as chaves uma vez com `php scripts/gerar_vapid.php` (no XAMPP, `C:\xampp\php\php.exe`). Elas ficam em `storage/vapid.php`; sem elas, as notificações ficam desligadas.
+
+6. Abra no navegador: http://localhost/cinebrasil-tcc

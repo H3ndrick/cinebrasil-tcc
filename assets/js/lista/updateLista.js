@@ -5,7 +5,9 @@ btnEditar.addEventListener('click', () => {
     atualizar();
 });
 
-function atualizar(){
+async function atualizar(){
+    if (!await confirmar({ titulo: 'Salvar as alterações da lista?', botao: 'Salvar', icone: 'bi-check2' })) return;
+
     let form = document.getElementById('formEditarLista');
     let formData = new FormData(form);
 
@@ -22,7 +24,7 @@ function atualizar(){
     .then(data => {
 
         if(data.sucess){
-            window.location.href = `lista.php?id=${data.id}`;
+            sucesso('Lista salva!', () => location.replace(`lista.php?id=${data.id}`));
         } else{
             document.getElementById('erroCadastro').innerText = data.mensagem;
         }

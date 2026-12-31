@@ -6,13 +6,14 @@
         $idUser = exigirLogin($conn);
         $post = getPostById($conn, (int)($_POST["idPost"] ?? 0));
 
-        if(!$post || !podeVerPost($conn, $post, $idUser)){
+        if(!$post || !podeVerPost($conn, $post, $idUser) || isPostRetido($conn, $post["id"])){ // retido: só leitura
             $voto = false;
         } else if(!votouPost($conn, $post["id"], $idUser)){
             $voto = criarVoto($conn, $post["id"], $idUser, true, false);
         } else{
             $voto = upVote($conn, $post["id"], $idUser);
         }
+        if($voto) notificarVotoPostComunidade($conn, $post, $idUser);
 
         disconnect($conn);
 

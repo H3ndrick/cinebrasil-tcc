@@ -2,6 +2,7 @@ const baseUrl = 'ws/';
 
 // O servidor busca título, sinopse e imagens no TMDb; basta o id
 function cadastrarFilme(idFilme) {
+    navegando('filme.php'); // o servidor busca o filme no TMDb antes de responder: o esqueleto já aparece
     const formData = new FormData();
     formData.append('id', idFilme);
 
@@ -9,7 +10,7 @@ function cadastrarFilme(idFilme) {
         .then(response => response.json())
         .then(data => {
             if (data.idFilme) window.location.href = `filme.php?id=${data.idFilme}`;
-            else alert(data.mensagem || 'Não foi possível abrir este filme.');
+            else falhou(data.mensagem || 'Não foi possível abrir este filme.');
         })
-        .catch(() => alert('Não foi possível abrir este filme.'));
+        .catch(() => falhou('Não foi possível abrir este filme.'));
 }

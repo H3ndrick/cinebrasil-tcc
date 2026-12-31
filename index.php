@@ -16,9 +16,9 @@
     }
 
     $recursos = [
-        ['listas.php', 'assets/img/landing-page/capas-landing.png', '', 'Criar listas', 'Organize seus filmes favoritos em listas personalizadas.'],
-        ['comunidades.php', 'assets/img/landing-page/icon-group.png', 'feature-img', 'Participar de comunidades', 'Converse com outros fãs sobre o que você assistiu.'],
-        ['filmes.php', 'assets/img/landing-page/icon-text.png', 'feature-img', 'Fazer análises', 'Dê sua nota e escreva o que achou.'],
+        ['listas.php', 'assets/img/landing-page/capas-landing.png', '', 'Criar listas', 'Organize seus filmes favoritos em listas personalizadas.', 'Ver listas'],
+        ['comunidades.php', 'assets/img/landing-page/icon-group.png', 'feature-img', 'Participar de comunidades', 'Converse com outros fãs sobre o que você assistiu.', 'Ver comunidades'],
+        ['filmes.php', 'assets/img/landing-page/icon-text.png', 'feature-img', 'Fazer análises', 'Dê sua nota e escreva o que achou.', 'Ver filmes'],
     ];
 ?>
 <?php if ($idLogadoHeader): ?>
@@ -46,8 +46,8 @@
                         </div>
                         <div class="feed-previa" id="feedPrevia" hidden></div>
                         <div class="feed-novo-rodape">
-                            <label class="feed-acao" title="Imagem ou vídeo"><input type="file" id="feedMidia" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" hidden><i class="bi bi-image"></i> Mídia</label>
-                            <button type="button" class="feed-acao" id="feedArroba" title="Mencionar"><i class="bi bi-at"></i> Mencionar</button>
+                            <label class="feed-acao" title="Imagem ou vídeo"><input type="file" id="feedMidia" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" hidden><i class="bi bi-image"></i><span class="feed-novo-rotulo">Mídia</span></label>
+                            <button type="button" class="feed-acao" id="feedArroba" title="Mencionar" aria-label="Mencionar"><i class="bi bi-at"></i><span class="feed-novo-rotulo">Mencionar</span></button>
                             <span class="feed-contador" id="feedContador">500</span>
                             <button type="submit" class="btn btn-primary btn-sm px-3" id="feedPublicar">Publicar</button>
                         </div>
@@ -60,27 +60,14 @@
                 </div>
                 <?php if (!$feed): ?>
                     <p class="empty-note" id="feedVazio">Seu feed está vazio. Siga pessoas e entre em comunidades para ver o que elas publicam.</p>
-                <?php elseif (count($feed) >= 25): ?>
-                    <button type="button" class="btn btn-outline-light btn-sm d-block mx-auto mt-3" id="feedMais">Carregar mais</button>
+                <?php else: // escondido se veio tudo; o feed.js mostra de novo no celular, que exibe menos ?>
+                    <button type="button" class="btn btn-outline-light btn-sm d-block mx-auto mt-3<?= count($feed) < FEED_PAGINA ? ' hidden' : '' ?>" id="feedMais">Exibir mais</button>
                 <?php endif; ?>
             </div>
 
             <aside class="feed-lateral">
-                <?php $watch = getWatchlist($conn, $idLogadoHeader); shuffle($watch); $watch = array_slice($watch, 0, 12); ?>
-                <?php if ($watch): ?>
-                <section class="feed-bloco">
-                    <h2>Que tal hoje?</h2>
-                    <div class="feed-sorteio" id="feedSorteio" data-filmes="<?= e(json_encode(array_map(fn($f) => ['id' => (int)$f['id'], 'titulo' => $f['titulo'], 'capa' => $f['capa']], $watch))) ?>">
-                        <a href="filme.php?id=<?= (int)$watch[0]['id'] ?>"><img src="<?= e($watch[0]['capa']) ?>" alt=""><strong><?= e($watch[0]['titulo']) ?></strong></a>
-                        <?php if (count($watch) > 1): ?><button type="button" class="feed-acao" id="feedSortear"><i class="bi bi-shuffle"></i> Sortear outro da watchlist</button><?php endif; ?>
-                    </div>
-                </section>
-                <?php endif; ?>
-
                 <?php
-                [$alta, $dias] = emAlta($conn);
                 $rankings = [
-                    'mencoes' => ['Menções', $alta, fn($f) => (int)$f['n'] . ($f['n'] > 1 ? ' menções ' : ' menção ') . ($dias === 7 ? 'esta semana' : 'este mês')],
                     'avaliados' => ['Avaliações', rankingAvaliacoes($conn, false), fn($f) => (int)$f['n'] . ($f['n'] > 1 ? ' avaliações' : ' avaliação') . ' · ★ ' . $f['media']],
                     'nota' => ['Nota', rankingAvaliacoes($conn, true), fn($f) => '★ ' . $f['media'] . ' de média · ' . (int)$f['n'] . ' avaliações'],
                 ];
@@ -120,6 +107,17 @@
                     <ul class="feed-pessoas">
                         <?php foreach ($gente as $u): ?>
                             <li><a href="perfil.php?id=<?= (int)$u['id'] ?>"><img src="<?= e($u['foto']) ?>" alt=""><span><strong><?= e($u['username']) ?></strong><small><?= $u['em_comum'] ? (int)$u['em_comum'] . ' em comum' : (int)$u['seguidores'] . ' seguidores' ?></small></span></a></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </section>
+                <?php endif; ?>
+
+                <?php if ($noticias = noticiasDosFavoritos($conn, $idLogadoHeader)): ?>
+                <section class="feed-bloco">
+                    <h2>Notícias dos seus favoritos</h2>
+                    <ul class="feed-noticias">
+                        <?php foreach ($noticias as $n): ?>
+                            <li><a href="<?= e($n['link']) ?>" target="_blank" rel="noopener noreferrer nofollow"><strong><?= e($n['titulo']) ?></strong><small><?= e($n['fonte'] ? $n['fonte'] . ' · ' : '') . e(tempoRelativo($n['data'])) ?></small></a></li>
                         <?php endforeach; ?>
                     </ul>
                 </section>
@@ -203,7 +201,7 @@
             <div class="container hero-conteudo">
                 <h1>Cine Brasil</h1>
                 <p>Indique, salve e avalie seus filmes nacionais favoritos.</p>
-                <div class="d-flex flex-wrap gap-2 justify-content-center">
+                <div class="d-flex flex-wrap gap-2">
                     <?php if (!$idLogadoHeader): ?>
                         <a href="cadastro.php" class="btn btn-primary btn-lg">Criar conta</a>
                         <a href="login.php" class="btn btn-outline-light btn-lg">Entrar</a>
@@ -223,13 +221,13 @@
 
         <section class="container page-section">
             <div class="row g-4">
-                <?php foreach ($recursos as [$href, $img, $classeImg, $titulo, $texto]): ?>
+                <?php foreach ($recursos as [$href, $img, $classeImg, $titulo, $texto, $acao]): ?>
                     <div class="col-12 col-md-6 col-lg-4">
                         <a href="<?= $href ?>" class="feature-card">
                             <span class="feature-icon"><img src="<?= $img ?>" alt="" class="<?= $classeImg ?>"></span>
                             <h2 class="feature-title"><?= $titulo ?></h2>
                             <p class="feature-description"><?= $texto ?></p>
-                            <span class="feature-link">Ver <i class="bi bi-arrow-right"></i></span>
+                            <span class="feature-link"><?= $acao ?></span>
                         </a>
                     </div>
                 <?php endforeach; ?>
@@ -237,7 +235,7 @@
         </section>
 
         <section class="container page-section">
-            <div class="card-soft app-cta">
+            <div class="card-soft app-cta so-navegador">
                 <div>
                     <h2 class="mb-0">Cine Brasil no seu celular</h2>
                 </div>
@@ -251,13 +249,19 @@
         (() => {
             const slides = document.querySelectorAll('.hero-slide');
             const legendas = document.querySelectorAll('.hero-legenda a');
-            if (slides.length < 2) return;
+            if (slides.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            // cada foto só baixa quando está para entrar: a primeira já veio, a próxima espera a página terminar
+            const preparar = i => slides[i % slides.length].classList.add('pronto');
+            preparar(0);
+            addEventListener('load', () => preparar(1));
             let atual = 0;
             setInterval(() => {
                 slides[atual].classList.remove('ativo');
                 legendas[atual]?.classList.remove('ativo');
                 atual = (atual + 1) % slides.length;
                 slides[atual].classList.add('ativo');
+                preparar(atual);
+                preparar(atual + 1);
                 legendas[atual]?.classList.add('ativo');
             }, 5000);
         })();
